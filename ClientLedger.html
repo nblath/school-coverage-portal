@@ -1,0 +1,90 @@
+<script>
+  /**
+   * School Coverage Portal — Activity Log / Event Ledger View (`ClientLedger.html`)
+   */
+  let LEDGER = null;
+  let ledgerFilter = 'ALL';
+
+  const LEDGER_ACTION_META = {
+    CLAIM:           { cls: 'bg-emerald-100 text-emerald-800 border-emerald-200', cat: 'COVERAGE' },
+    ASSIGN:          { cls: 'bg-indigo-100 text-indigo-800 border-indigo-200',   cat: 'COVERAGE' },
+    OPEN:            { cls: 'bg-sky-100 text-sky-800 border-sky-200',             cat: 'COVERAGE' },
+    RELEASE:         { cls: 'bg-amber-100 text-amber-800 border-amber-200',       cat: 'COVERAGE' },
+    REQUEST_RELEASE: { cls: 'bg-amber-100 text-amber-900 border-amber-300',       cat: 'COVERAGE' },
+    DENY_RELEASE:    { cls: 'bg-red-100 text-red-800 border-red-200',             cat: 'COVERAGE' },
+    CANCEL_RELEASE:   { cls: 'bg-slate-100 text-slate-700 border-slate-200',       cat: 'COVERAGE' },
+    SILENCE_ADVISORY: { label: 'SILENCE ADVISORY', cls: 'bg-slate-200 text-slate-700 border-slate-300', cat: 'COVERAGE' },
+    GRANT_ADMIN:      { cls: 'bg-indigo-100 text-indigo-800 border-indigo-200',    cat: 'ADMIN' },
+    REVOKE_ADMIN:    { cls: 'bg-rose-100 text-rose-800 border-rose-200',          cat: 'ADMIN' },
+    EXEMPT:          { cls: 'bg-purple-100 text-purple-800 border-purple-200',    cat: 'EXEMPT' },
+    UNEXEMPT:        { cls: 'bg-teal-100 text-teal-800 border-teal-200',          cat: 'EXEMPT' },
+    ROSTER_EDIT:     { cls: 'bg-blue-100 text-blue-800 border-blue-200',          cat: 'ROSTER' },
+    ROSTER_DELETE:   { cls: 'bg-red-100 text-red-800 border-red-200',             cat: 'ROSTER' },
+    ROSTER_IMPORT:   { cls: 'bg-indigo-100 text-indigo-800 border-indigo-200',    cat: 'ROSTER' },
+    ROSTER_RESTORE:  { cls: 'bg-amber-100 text-amber-900 border-amber-300',       cat: 'ROSTER' },
+    SETTINGS_UPDATE: { cls: 'bg-slate-200 text-slate-800 border-slate-300',       cat: 'ROSTER' },
+    SYSTEM_UPGRADE:  { label: 'SYSTEM UPGRADE', cls: 'bg-indigo-100 text-indigo-800 border-indigo-200', cat: 'ADMIN' }
+  };
+
+  // ------------------------------------------------------------------ ledger
+  async function loadLedger(silent) {
+    if (!RBAC.can(PERMISSIONS.VIEW_ACTIVITY_LEDGER)) return;
+    const task = async () => {
+      try {
+        LEDGER = await run('getActivityLedger', 150);
+        renderLedger();
+      } catch (err) {
+        if (!silent) showBanner('Could not load ledger: ' + (err.message || err), 'error');
+      }
+    };
+    return silent ? task() : withBusy(task);
+  }
+  window.loadLedger = loadLedger;
+
+  function setLedgerFilter(filterKey) {
+    ledgerFilter = filterKey || 'ALL';
+    document.querySelectorAll('.ledger-filter-btn').forEach(btn => {
+      const active = btn.dataset.filter === ledgerFilter;
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btn.className = active
+        ? 'ledger-filter-btn px-2.5 py-1 rounded-md font-semibold bg-white text-indigo-700 shadow-sm'
+        : 'ledger-filter-btn px-2.5 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900';
+    });
+    renderLedger();
+  }
+
+  function renderLedger() {
+    const list = LEDGER;
+    if (!list) return;
+    const filtered = ledgerFilter === 'ALL'
+      ? list
+      : list.filter(ev => {
+          const meta = LEDGER_ACTION_META[ev.action] || { cat: 'COVERAGE' };
+          return (meta.cat || '').toUpperCase() === ledgerFilter.toUpperCase();
+        });
+
+    $('ledgerCount').textContent = ledgerFilter === 'ALL'
+      ? `${list.length} recent events`
+      : `${filtered.length} of ${list.length} events`;
+
+    $('ledgerBody').innerHTML = filtered.length ? filtered.map(ev => {
+      const meta = LEDGER_ACTION_META[ev.action] || { cls: 'bg-blue-100 text-blue-800 border-blue-200', cat: 'COVERAGE' };
+      return `<tr class="hover:bg-slate-50">
+        <td class="px-4 py-2.5 text-slate-500">${esc(ev.timestamp)}</td>
+        <td class="px-4 py-2.5 font-sans">${esc(ev.dateStr)}</td>
+        <td class="px-4 py-2.5 font-sans font-semibold">${esc(ev.periodLabel)}</td>
+        <td class="px-4 py-2.5 font-sans font-medium text-slate-800"><span data-tooltip="${esc(staffRoleTooltip(ev.absentTeacher))}">${esc(ev.absentTeacher)}</span></td>
+        <td class="px-4 py-2.5 font-sans text-slate-600">${esc(ev.location)}</td>
+        <td class="px-4 py-2.5 font-sans"><span class="px-2 py-0.5 rounded border text-[10px] font-bold tracking-wide whitespace-nowrap inline-block ${meta.cls}">${esc(meta.label || ev.action)}</span></td>
+        <td class="px-4 py-2.5 font-sans"><span class="font-medium" data-tooltip="${esc(staffRoleTooltip(ev.actorEmail || ev.actorName))}">${esc(ev.actorName)}</span> <span class="text-slate-500">(${esc(ev.actorEmail)})</span></td>
+        <td class="px-4 py-2.5 text-slate-500 truncate max-w-[140px]" title="${esc(ev.offerId)}">${esc(ev.offerId)}</td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="8" class="px-4 py-6 text-center text-slate-500 font-sans">No matching events in this category.</td></tr>';
+  }
+
+  // ------------------------------------------------------------------ UI event registrations
+  registerActions({
+    'refresh-ledger': () => withBusy(loadLedger),
+    'filter-ledger': (el) => setLedgerFilter(el.dataset.filter)
+  }, { busySafe: ['filter-ledger'] });
+</script>

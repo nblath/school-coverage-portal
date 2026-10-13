@@ -1,0 +1,13 @@
+# clasp push uploads ONLY Apps Script sources: *.gs, *.html templates and appsscript.json.
+node_modules/**
+tests/**
+scripts/**
+docs/**
+.github/**
+demo.html
+demo-server.js
+package*.json
+*.md
+LICENSE
+.eslintrc.json
+.gitignore

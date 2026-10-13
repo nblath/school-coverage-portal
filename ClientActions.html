@@ -1,0 +1,492 @@
+<script>
+  /**
+   * School Coverage Portal — Slot Actions: Claim, Release Requests, Approve/Deny, Cancel & Bulk (`ClientActions.html`)
+   */
+  function handleResult(res) {
+    if (res && res.adminHtml && typeof window.hydrateAdminUi === 'function') window.hydrateAdminUi(res.adminHtml);
+    if (res && res.data) applyState(res.data);
+    if (res && res.ok && typeof window.publishBoardMutation === 'function') window.publishBoardMutation(res.data && res.data.boardRevision);
+    if (res && res.message) showBanner(res.message, res.ok ? 'success' : 'error');
+    if (res && res.ok && RBAC.isAdmin()) {
+      if (typeof window.loadAnalytics === 'function') window.loadAnalytics(true);
+      if (activeTab === 'ledger' && typeof window.loadLedger === 'function') window.loadLedger(true);
+      if (typeof scheduleBackgroundTabPrefetch === 'function') scheduleBackgroundTabPrefetch(false);
+    }
+    return res;
+  }
+
+  async function handleClaim(offerId) {
+    if (typeof isPreviewMode === 'function' && isPreviewMode()) { showBanner("Disabled while previewing another teacher's view.", 'warn'); return; }
+    const slot = (STATE.slots || []).find(s => s.offerId === offerId);
+    if (!slot) return;
+
+    if (slot.myEval && slot.myEval.hasWarnings) {
+      const selfEv = typeof formatSelfEval === 'function' ? formatSelfEval(slot.myEval) : slot.myEval;
+      const ok = await askConfirm(
+        'Confirm Coverage Claim',
+        `<p class="mb-2">You are about to claim <b>${esc(slot.periodLabel)}</b> for <b>${esc(slot.absentTeacher)}</b> (${esc(slot.location)}) on ${esc(fmtDate(slot.dateStr))}.</p>
+         <ul class="text-xs space-y-1.5 list-disc pl-4 text-slate-700">${evalMessages(selfEv)}</ul>
+         <p class="mt-3 text-xs text-slate-600 font-medium">Please confirm you want to claim this coverage period despite the schedule warning above.</p>`,
+        'Confirm & Claim'
+      );
+      if (!ok) return;
+    }
+
+    withBusy(async () => {
+      const res = await run('claimCoverageSlot', offerId, '', { acknowledgeWarnings: true });
+      if (res && res.status === 'NEEDS_CONFIRMATION') {
+        const selfEv = typeof formatSelfEval === 'function' ? formatSelfEval(res.evaluation || slot.myEval) : (res.evaluation || slot.myEval);
+        const ok = await askConfirm(
+          'Confirm Coverage Claim',
+          `<p class="mb-2">You are about to claim <b>${esc(slot.periodLabel)}</b> for <b>${esc(slot.absentTeacher)}</b> (${esc(slot.location)}) on ${esc(fmtDate(slot.dateStr))}.</p>
+           <ul class="text-xs space-y-1.5 list-disc pl-4 text-slate-700">${evalMessages(selfEv)}</ul>
+           <p class="mt-3 text-xs text-slate-600 font-medium">Please confirm you want to claim this coverage period despite the schedule warning above.</p>`,
+          'Confirm & Claim'
+        );
+        if (ok) {
+          handleResult(await run('claimCoverageSlot', offerId, '', { acknowledgeWarnings: true }));
+        }
+        return;
+      }
+      handleResult(res);
+    });
+  }
+
+  /**
+   * Teacher Action: Request out of an assigned coverage with a mandatory reason for admin approval.
+   */
+  async function handleRequestRelease(offerId) {
+    if (typeof isPreviewMode === 'function' && isPreviewMode()) { showBanner("Disabled while previewing another teacher's view.", 'warn'); return; }
+    const slot = (STATE.slots || []).find(s => s.offerId === offerId);
+    if (!slot) return;
+    const reason = await askPrompt(
+      'Request Coverage Release (Admin Approval Required)',
+      `You are currently scheduled to cover <b>${esc(slot.absentTeacher)}&#39;s ${esc(slot.periodLabel)}</b> (${esc(slot.location)}) on ${esc(fmtDate(slot.dateStr))}.<br/><br/>Please enter the reason you need to be released so an administrator can review and re-assign the class:`,
+      'e.g. Emergency IEP parent meeting, medical appointment, schedule conflict…',
+      'Submit Release Request'
+    );
+    if (reason === null) return;
+    if (!reason) {
+      showBanner('Please enter a reason to request a coverage release.', 'warn');
+      return;
+    }
+    withBusy(async () => {
+      handleResult(await run('requestSlotRelease', offerId, reason));
+    });
+  }
+
+  /**
+   * Teacher Action: Cancel their own pending release request and keep the coverage slot.
+   */
+  async function handleCancelReleaseRequest(offerId) {
+    if (typeof isPreviewMode === 'function' && isPreviewMode()) { showBanner("Disabled while previewing another teacher's view.", 'warn'); return; }
+    const slot = (STATE.slots || []).find(s => s.offerId === offerId);
+    const label = slot ? `${slot.periodLabel} (${slot.absentTeacher})` : 'this period';
+    const ok = await askConfirm(
+      'Cancel Pending Release Request',
+      `<p>Withdraw your release request for <b>${esc(label)}</b> and remain scheduled to cover the class?</p>`,
+      'Yes, Keep Coverage'
+    );
+    if (!ok) return;
+    withBusy(async () => {
+      handleResult(await run('cancelSlotReleaseRequest', offerId));
+    });
+  }
+
+  async function handleApproveRelease(offerId) {
+    const slot = (STATE.slots || []).find(s => s.offerId === offerId);
+    if (!slot) return;
+    const ok = await askConfirm(
+      'Approve Coverage Release Request',
+      `<p>Approve <b>${esc(slot.coveringName)}&#39;s</b> request to be released from <b>${esc(slot.periodLabel)}</b> (${esc(slot.absentTeacher)})?</p>
+       ${slot.releaseReason ? `<div class="mt-2 p-2.5 bg-amber-50 border border-amber-200 rounded text-xs text-amber-900"><b>Reason:</b> "${esc(slot.releaseReason)}"</div>` : ''}
+       <p class="mt-2 text-xs text-slate-500">This will release the slot and re-open it with a fresh Offer ID so another teacher can cover it.</p>`,
+      'Approve & Re-open Slot'
+    );
+    if (!ok) return;
+    withBusy(async () => {
+      handleResult(await run('approveSlotRelease', offerId));
+    });
+  }
+
+  async function handleDenyRelease(offerId) {
+    const slot = (STATE.slots || []).find(s => s.offerId === offerId);
+    if (!slot) return;
+    const note = await askPrompt(
+      'Deny Release Request',
+      `Deny <b>${esc(slot.coveringName)}&#39;s</b> release request for <b>${esc(slot.periodLabel)}</b> (${esc(slot.absentTeacher)}). Optionally provide a note:`,
+      'Optional note (e.g. No other staff available during Period ' + slot.period + ')',
+      'Deny Request'
+    );
+    if (note === null) return;
+    withBusy(async () => {
+      handleResult(await run('denySlotRelease', offerId, note || ''));
+    });
+  }
+
+  async function handleRelease(offerId) {
+    const slot = (STATE.slots || []).find(s => s.offerId === offerId);
+    if (!slot) return;
+    const ok = await askConfirm(
+      'Confirm Slot Release (Admin)',
+      `<p>Release <b>${esc(slot.periodLabel)}</b> (${esc(slot.absentTeacher)}) back to the coverage board so other teachers can claim it?</p>`,
+      'Yes, Release Slot',
+      true
+    );
+    if (!ok) return;
+    withBusy(async () => {
+      handleResult(await run('releaseCoverageSlot', offerId));
+    });
+  }
+
+  async function handleCancel(offerId) {
+    const slot = (STATE.slots || []).find(s => s.offerId === offerId);
+    if (!slot) return;
+    const ok = await askConfirm(
+      'Remove Coverage Need',
+      `<p>Permanently remove <b>${esc(slot.periodLabel)}</b> need for <b>${esc(slot.absentTeacher)}</b>? This will cancel the slot entirely without re-opening it.</p>`,
+      'Remove Slot',
+      true
+    );
+    if (!ok) return;
+    withBusy(async () => {
+      handleResult(await run('cancelCoverageNeed', offerId));
+    });
+  }
+
+  // ------------------------------------------------------------------ Bulk Actions & Global RL Auto-Scheduler
+  function handleBulkSelectFilter(mode) {
+    if (!STATE) return;
+    const viewDate = selectedDate || STATE.today;
+    const slots = (STATE.slots || []).filter(sl => sl.dateStr === viewDate);
+    SELECTED_OFFERS.clear();
+    if (mode === 'all') {
+      slots.forEach(sl => SELECTED_OFFERS.add(sl.offerId));
+    } else if (mode === 'open') {
+      slots.filter(sl => sl.isOpen).forEach(sl => SELECTED_OFFERS.add(sl.offerId));
+    } else if (mode === 'covered') {
+      slots.filter(sl => !sl.isOpen).forEach(sl => SELECTED_OFFERS.add(sl.offerId));
+    }
+    renderBoard();
+  }
+
+  async function handleBulkRelease() {
+    if (!STATE) return;
+    const viewDate = selectedDate || STATE.today;
+    const slots = (STATE.slots || []).filter(sl => sl.dateStr === viewDate && SELECTED_OFFERS.has(sl.offerId) && !sl.isOpen);
+    if (!slots.length) {
+      showBanner('Select at least one covered slot to release.', 'warn');
+      return;
+    }
+    const ok = await askConfirm(
+      `Release ${slots.length} Covered Slot(s)`,
+      `<p>Release <b>${slots.length} covered period(s)</b> back to the board with fresh Offer IDs so other teachers can claim them?</p>`,
+      `Release ${slots.length} Slot(s)`,
+      true
+    );
+    if (!ok) return;
+    withBusy(async () => {
+      const res = await run('bulkReleaseSlots', slots.map(s => s.offerId));
+      SELECTED_OFFERS.clear();
+      handleResult(res);
+    });
+  }
+
+  async function handleBulkCancel() {
+    if (!STATE) return;
+    const viewDate = selectedDate || STATE.today;
+    const slots = (STATE.slots || []).filter(sl => sl.dateStr === viewDate && SELECTED_OFFERS.has(sl.offerId));
+    if (!slots.length) {
+      showBanner('Select at least one coverage need to remove.', 'warn');
+      return;
+    }
+    const ok = await askConfirm(
+      `Remove ${slots.length} Coverage Need(s)`,
+      `<p>Permanently remove <b>${slots.length} selected coverage slot(s)</b> without re-opening them?</p>`,
+      `Remove ${slots.length} Slot(s)`,
+      true
+    );
+    if (!ok) return;
+    withBusy(async () => {
+      const res = await run('bulkCancelNeeds', slots.map(s => s.offerId));
+      SELECTED_OFFERS.clear();
+      handleResult(res);
+    });
+  }
+
+  // ------------------------------------------------------------------ Optimization advisory dismissal (admin)
+  const SILENCE_REASON_PRESETS = ['Teacher requested this period', 'Room / hallway proximity', 'Subject / class continuity', 'Already notified staff'];
+
+  async function handleSilenceAdvisory(offerId) {
+    const slot = (STATE.slots || []).find(s => s.offerId === offerId);
+    if (!slot) return;
+    const adv = slot.optimizationAdvisory || {};
+    const pills = SILENCE_REASON_PRESETS.map(r =>
+      `<button type="button" data-action="quick-silence-reason" data-reason="${esc(r)}" class="px-2 py-1 rounded-full border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 text-[11px] font-medium">${esc(r)}</button>`
+    ).join('');
+    const ok = await openModal({
+      title: 'Dismiss Optimization Advisory',
+      body: `
+        <div class="space-y-3 text-xs">
+          <p class="text-slate-700">Keep <b>${esc(slot.coveringName)}</b> on <b>${esc(slot.periodLabel)}</b> (${esc(slot.absentTeacher)})${adv.recommendedName ? ` instead of the suggested <b>${esc(adv.recommendedName)}</b>` : ''}?</p>
+          <p class="text-slate-500">The advisory will be hidden for this slot and the dismissal recorded in the Activity Ledger.</p>
+          <div class="flex flex-wrap gap-1.5">${pills}</div>
+          <div>
+            <label for="silenceReasonInput" class="block font-semibold text-slate-600 mb-1">Reason <span class="font-normal text-slate-400">(optional)</span></label>
+            <input id="silenceReasonInput" type="text" maxlength="200" placeholder="e.g. Teacher prefers this room" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+          </div>
+        </div>`,
+      buttons: [
+        { label: 'Cancel', value: false },
+        { label: '🔕 Silence Advisory', value: true, cls: 'bg-indigo-600 text-white hover:bg-indigo-500' }
+      ]
+    });
+    if (!ok) return;
+    const input = $('silenceReasonInput');
+    const reason = input ? input.value.trim() : '';
+    withBusy(async () => {
+      handleResult(await run('silenceOptimizationAdvisory', offerId, reason));
+    });
+  }
+
+  async function handleEditSlotDetails(offerId) {
+    if (typeof isPreviewMode === 'function' && isPreviewMode()) { showBanner("Disabled while previewing another teacher's view.", 'warn'); return; }
+    const slot = (STATE && STATE.slots || []).find(s => s.offerId === offerId);
+    if (!slot) return;
+    const ok = await openModal({
+      title: `Edit Coverage Details — ${slot.periodLabel} (${slot.absentTeacher})`,
+      body: `
+        <div class="space-y-3.5 text-xs">
+          <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-600 flex items-center justify-between">
+            <span><b>Absent:</b> ${esc(slot.absentTeacher)} · <b>${esc(slot.periodLabel)}</b> (${esc(fmtDate(slot.dateStr))})</span>
+            <span class="chip ${slot.isOpen ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900'} text-[10px] font-bold">${slot.isOpen ? 'Open Slot' : 'Covered by ' + esc(slot.coveringName)}</span>
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="editSlotLocationInput" class="font-bold text-slate-700 uppercase tracking-wider text-[11px]">Course &amp; Room Location (This Slot Only)</label>
+              <span class="text-[10px] font-semibold text-indigo-600">Master_Schedule unchanged</span>
+            </div>
+            <input id="editSlotLocationInput" type="text" maxlength="120" value="${esc(slot.location)}" placeholder="e.g. Biology - Relocated to Library Rm 204" class="w-full h-9 px-3 border border-slate-300 rounded-lg text-sm bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+            <p class="mt-1 text-[11px] text-slate-500">Modifies the room or course location for this coverage period without permanently altering <code>Master_Schedule</code>.</p>
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="editSlotNoteInput" class="font-bold text-slate-700 uppercase tracking-wider text-[11px]">🔒 Private Coverage Note</label>
+              <span class="text-[10px] font-semibold text-emerald-700">Visible only to Admins &amp; Covering Teacher</span>
+            </div>
+            <textarea id="editSlotNoteInput" rows="3" maxlength="300" placeholder="Add lesson plan location, sub folder details, or room instructions for the covering teacher…" class="w-full p-2.5 border border-slate-300 rounded-lg text-xs bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">${esc(slot.coverageNote || '')}</textarea>
+            <p class="mt-1 text-[11px] text-slate-500">Strictly gated: omitted from the DOM for all other staff and unassigned viewers.</p>
+          </div>
+        </div>`,
+      buttons: [
+        { label: 'Cancel', value: false },
+        { label: 'Save Details', value: true, cls: 'bg-indigo-600 text-white hover:bg-indigo-500' }
+      ]
+    });
+    if (!ok) return;
+    const locEl = $('editSlotLocationInput');
+    const noteEl = $('editSlotNoteInput');
+    const newLoc = locEl ? locEl.value.trim() : slot.location;
+    const newNote = noteEl ? noteEl.value.trim() : '';
+    if (!newLoc) {
+      showBanner('Please enter a Course & Room Location.', 'warn');
+      return;
+    }
+    withBusy(async () => {
+      handleResult(await run('updateCoverageSlotDetails', offerId, newLoc, newNote));
+    });
+  }
+
+  function renderGuestBlockedState(s) {
+    const ps = (s && s.portalSettings) || {};
+    const signInMode = ps.externalSignInMode || 'DISABLED';
+    const canEmailRequest = signInMode !== 'DISABLED';
+    const userEmail = (s && s.currentUser) || '';
+    if ($('boardTitle')) $('boardTitle').textContent = '🔒 Staff-Only Coverage Portal';
+    if ($('boardCounts')) $('boardCounts').textContent = 'Access restricted to verified teachers, substitutes, and administrators.';
+    if ($('dateChips')) $('dateChips').innerHTML = '';
+    if ($('autoScheduleAllBtn')) $('autoScheduleAllBtn').classList.add('hidden');
+    if ($('boardSelectAllTh')) $('boardSelectAllTh').classList.add('hidden');
+    if ($('boardSchedCheckTh')) $('boardSchedCheckTh').classList.add('hidden');
+    if ($('bulkActionBar')) $('bulkActionBar').classList.add('hidden');
+    const tbody = $('boardBody');
+    if (!tbody) return;
+    const msg = userEmail
+      ? `Your signed-in account (<b>${esc(userEmail)}</b>) is not listed on the <code>Master_Schedule</code> staff roster, and guest board viewing is disabled.`
+      : (canEmailRequest
+        ? (signInMode === 'ROSTER_ONLY'
+          ? 'Sign in with your verified school or substitute email address (or enter an in-person code from an administrator) to access the Coverage Board.'
+          : 'Sign in with your verified Google or email address (or enter an in-person code from an administrator) to continue.')
+        : 'Please sign in with your school Google Workspace account, or click below to enter a 6-digit in-person verification code provided by an administrator.');
+    tbody.innerHTML = `<tr><td colspan="6" class="px-6 py-12 text-center">
+      <div class="max-w-md mx-auto space-y-3">
+        <div class="inline-flex items-center justify-center w-11 h-11 rounded-full bg-amber-100 text-amber-800 text-lg font-bold">🔒</div>
+        <h3 class="text-sm font-bold text-slate-900">Coverage Board Restricted to Verified Staff</h3>
+        <p class="text-xs text-slate-600 leading-relaxed">${msg}</p>
+        <div class="pt-1"><button type="button" data-action="open-external-signin" class="h-9 px-4 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-500 shadow-2xs transition-colors">🔑 Sign In / Enter Verification Code</button></div>
+      </div>
+    </td></tr>`;
+  }
+  window.renderGuestBlockedState = renderGuestBlockedState;
+
+  function ensureGoogleGsiLoaded_(clientId, nonce) {
+    if (!clientId) return;
+    const renderBtn = () => {
+      const box = $('gsiSignInButtonBox');
+      if (!box || !window.google || !window.google.accounts || !window.google.accounts.id) return;
+      window.google.accounts.id.initialize({
+        client_id: clientId,
+        nonce: nonce || '',
+        callback: async resp => {
+          if (!resp || !resp.credential) return;
+          closeModal(false);
+          await withBusy(async () => {
+            try {
+              const res = await run('verifyGoogleIdToken', resp.credential);
+              handleResult(res);
+            } catch (err) {
+              showBanner(err && err.message ? err.message : String(err), 'error');
+            }
+          });
+        }
+      });
+      window.google.accounts.id.renderButton(box, { theme: 'outline', size: 'large', text: 'signin_with', shape: 'rectangular', width: 280 });
+    };
+    if (window.google && window.google.accounts && window.google.accounts.id) {
+      setTimeout(renderBtn, 40);
+      return;
+    }
+    const existing = document.getElementById('googleGsiScript');
+    if (existing) { existing.addEventListener('load', renderBtn, { once: true }); return; }
+    const s = document.createElement('script');
+    s.id = 'googleGsiScript';
+    s.src = 'https:' + '/' + '/accounts.google.com/gsi/client';
+    s.async = true;
+    s.defer = true;
+    s.onload = renderBtn;
+    document.head.appendChild(s);
+  }
+
+  function setExtSignInStatus_(msg, tone) {
+    const el = $('extSignInStatusMsg');
+    if (!el) return;
+    el.textContent = msg;
+    const cls = tone === 'error' ? 'text-rose-700 font-semibold' : (tone === 'success' ? 'text-emerald-700 font-semibold' : 'text-slate-600');
+    el.className = 'text-[11px] leading-snug ' + cls;
+  }
+
+  function openExternalSignInModal(e) {
+    if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+    const ps = (STATE && STATE.portalSettings) || {};
+    const mode = ps.externalSignInMode || 'DISABLED';
+    const allowSelfEmail = mode !== 'DISABLED';
+    const clientId = allowSelfEmail ? String(ps.googleClientId || '').trim() : '';
+    const nonce = (STATE && STATE.googleSignInNonce) || '';
+    const policyNote = mode === 'DISABLED'
+      ? 'Self-service email codes are disabled in Portal Settings, but you can still sign in below using a <b>6-digit in-person code</b> generated for your email by a portal administrator.'
+      : (mode === 'ROSTER_ONLY'
+        ? 'Only verified emails listed on the <b>Master_Schedule</b> roster (teachers, substitutes, or admins) may request a code — or enter a 6-digit code given to you in person by an admin.'
+        : 'Enter a 6-digit code given to you by an admin, or request a code by email (limit: 1 email per 15m · max 5 tries per code · 10 lifetime attempts).');
+    openModal({
+      title: '🔑 Sign In to Coverage Portal',
+      body: `<div class="space-y-3.5 text-xs">
+        <div class="p-2.5 rounded-lg bg-indigo-50/70 border border-indigo-200 text-indigo-950 leading-relaxed">${policyNote}</div>
+        ${clientId ? `<div class="space-y-1.5 text-center pb-3 border-b border-slate-200"><div class="text-[11px] font-bold text-slate-700">Option 1: One-Click Sign in with Google</div><div id="gsiSignInButtonBox" class="flex justify-center min-h-[42px] items-center text-slate-400">Loading Google Sign-In…</div></div>` : ''}
+        <div class="space-y-2.5">
+          <div>
+            <label for="extSignInEmailInput" class="block font-bold text-slate-700 mb-1">${clientId ? 'Option 2: Email Address & 6-Digit Verification Code' : 'Step 1: Your Email Address'}</label>
+            <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+              <input id="extSignInEmailInput" type="email" placeholder="e.g. substitute@gmail.com" class="flex-1 min-w-[180px] h-9 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-800" />
+              ${allowSelfEmail ? `<button type="button" id="extSendCodeBtn" data-action="send-ext-signin-code" class="h-9 px-3 rounded-lg bg-slate-800 text-white font-semibold hover:bg-slate-700 shrink-0">📧 Email Me a Code</button>` : ''}
+            </div>
+          </div>
+          <div id="extSignInCodeBox" class="p-2.5 rounded-lg border border-slate-200 bg-slate-50/80 space-y-1.5">
+            <label for="extSignInCodeInput" class="block font-bold text-slate-700">Step 2: 6-Digit Verification Code <span class="font-normal text-slate-500">(from Admin in person or Email)</span></label>
+            <div class="flex items-center gap-2">
+              <input id="extSignInCodeInput" type="text" maxlength="6" inputmode="numeric" placeholder="6-digit code (e.g. 482910)" class="flex-1 h-9 px-3 border border-slate-300 rounded-lg text-sm font-mono tracking-widest bg-white text-slate-800" />
+              <button type="button" id="extVerifyCodeBtn" data-action="verify-ext-signin-code" class="h-9 px-4 rounded-lg bg-indigo-600 text-white font-bold hover:bg-indigo-500 shrink-0 shadow-2xs">Verify &amp; Sign In</button>
+            </div>
+            <div id="extSignInStatusMsg" class="text-[11px] text-slate-600 leading-snug">${allowSelfEmail ? 'Already have a code from an admin? Enter your email + code above and click "Verify & Sign In" (no email needed). Otherwise click "Email Me a Code" (1 per 15m).' : 'Ask a portal administrator to generate a 6-digit in-person code for your email in ⚙️ Settings → Access, Sign-In & Guests.'}</div>
+          </div>
+        </div>
+      </div>`,
+      buttons: [{ label: 'Close', value: false }]
+    });
+    if (clientId) ensureGoogleGsiLoaded_(clientId, nonce);
+    setTimeout(() => { if ($('extSignInEmailInput')) $('extSignInEmailInput').focus(); }, 30);
+  }
+  window.openExternalSignInModal = openExternalSignInModal;
+
+  async function handleSendExtSignInCode() {
+    const email = ($('extSignInEmailInput') && $('extSignInEmailInput').value.trim()) || '';
+    if (!email || email.indexOf('@') === -1) {
+      setExtSignInStatus_('Please enter your email address first before requesting a code.', 'error');
+      showBanner('Please enter your email address first.', 'warn');
+      if ($('extSignInEmailInput')) $('extSignInEmailInput').focus();
+      return;
+    }
+    await withBusy(async () => {
+      try {
+        const res = await run('requestEmailSignIn', email);
+        setExtSignInStatus_((res && res.message) || '6-digit verification code sent! Check your email and enter it above.', 'success');
+        showBanner((res && res.message) || 'Verification code sent.', 'info');
+        if ($('extSignInCodeInput')) $('extSignInCodeInput').focus();
+      } catch (err) {
+        const msg = err && err.message ? err.message : String(err);
+        setExtSignInStatus_(msg, 'error'); showBanner(msg, 'error');
+      }
+    });
+  }
+
+  async function handleVerifyExtSignInCode() {
+    const email = ($('extSignInEmailInput') && $('extSignInEmailInput').value.trim()) || '';
+    const code = ($('extSignInCodeInput') && $('extSignInCodeInput').value.trim()) || '';
+    if (!email || email.indexOf('@') === -1) {
+      setExtSignInStatus_('Please enter your email address in Step 1.', 'error'); showBanner('Please enter your email address.', 'warn');
+      if ($('extSignInEmailInput')) $('extSignInEmailInput').focus();
+      return;
+    }
+    if (!/^\d{6}$/.test(code)) {
+      setExtSignInStatus_('Please enter the 6-digit numeric verification code in Step 2 (either from an admin or from your email).', 'error'); showBanner('Please enter a valid 6-digit numeric verification code.', 'warn');
+      if ($('extSignInCodeInput')) $('extSignInCodeInput').focus();
+      return;
+    }
+    await withBusy(async () => {
+      try {
+        const res = await run('verifyEmailSignIn', email, code);
+        closeModal(false); handleResult(res);
+      } catch (err) {
+        const msg = err && err.message ? err.message : String(err);
+        setExtSignInStatus_(msg, 'error'); showBanner(msg, 'error');
+      }
+    });
+  }
+
+  async function handleExternalSignOut() {
+    await withBusy(async () => handleResult(await run('signOutPortalSession')));
+  }
+
+  registerActions({
+    'quick-silence-reason': btn => { const input = $('silenceReasonInput'); if (input) { input.value = btn.dataset.reason || ''; input.focus(); } },
+    'open-external-signin': () => openExternalSignInModal(),
+    'send-ext-signin-code': () => handleSendExtSignInCode(),
+    'verify-ext-signin-code': () => handleVerifyExtSignInCode(),
+    'signout-external-session': () => handleExternalSignOut()
+  }, { busySafe: true });
+
+  // ------------------------------------------------------------------ UI event registrations
+  registerActions({
+    'edit-slot-details': btn => handleEditSlotDetails(btn.dataset.offer),
+    'silence-advisory': btn => handleSilenceAdvisory(btn.dataset.offer),
+    'claim': btn => handleClaim(btn.dataset.offer),
+    'request-release': btn => handleRequestRelease(btn.dataset.offer),
+    'cancel-release-request': btn => handleCancelReleaseRequest(btn.dataset.offer),
+    'approve-release': btn => handleApproveRelease(btn.dataset.offer),
+    'deny-release': btn => handleDenyRelease(btn.dataset.offer),
+    'release': btn => handleRelease(btn.dataset.offer),
+    'cancel': btn => handleCancel(btn.dataset.offer),
+    'bulk-select-filter': btn => handleBulkSelectFilter(btn.dataset.filter),
+    'bulk-release': () => handleBulkRelease(),
+    'bulk-cancel': () => handleBulkCancel()
+  });
+</script>

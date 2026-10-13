@@ -1,0 +1,76 @@
+<!-- Guided 3-Step Master Schedule Import / Merge Wizard Modal -->
+<div id="importScheduleModal" role="dialog" aria-modal="true" aria-labelledby="importScheduleModalTitle" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl shadow-xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+    <div class="p-5 border-b border-slate-200 flex items-center justify-between">
+      <div>
+        <h2 id="importScheduleModalTitle" class="font-bold text-slate-900 text-base flex items-center gap-2">
+          <span aria-hidden="true">📥</span> <span>Guided Master Schedule Import &amp; Merge Wizard</span>
+        </h2>
+        <p class="text-xs text-slate-500 mt-0.5">Upload a CSV or paste rows from Excel/Google Sheets, inspect cell-by-cell diffs, and choose how to merge.</p>
+      </div>
+      <button data-action="import-schedule-close" aria-label="Close import schedule wizard" class="text-slate-500 hover:text-slate-800 text-lg leading-none">✕</button>
+    </div>
+
+    <div class="p-5 overflow-y-auto space-y-4 text-xs">
+      <!-- Step 1: Input CSV / TSV -->
+      <div id="importStep1" class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <div>
+            <div class="font-bold text-slate-800">Step 1: Provide CSV, TSV, Semicolon, or Pipe-Separated Schedule Data</div>
+            <div class="text-[11px] text-slate-500">Supports any column order via header aliases, split <code class="font-mono">First_Name</code> + <code class="font-mono">Last_Name</code>, or copy-pasted Google Sheets/Excel rows.</div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" data-action="download-schedule-template" class="h-8 bg-emerald-50 border border-emerald-300 text-emerald-900 px-3 rounded-lg text-xs font-semibold hover:bg-emerald-100 inline-flex items-center gap-1 shadow-2xs">
+              <span>📄 Download CSV Template</span>
+            </button>
+            <label for="importCsvFile" class="cursor-pointer h-8 bg-white border border-slate-300 text-slate-700 px-3 rounded-lg text-xs font-semibold hover:bg-slate-50 inline-flex items-center gap-1.5 shadow-2xs">
+              <span>📂 Upload .csv/.tsv</span>
+              <input id="importCsvFile" type="file" accept=".csv,.tsv,.txt" class="hidden" />
+            </label>
+            <button type="button" data-action="load-sample-import" class="h-8 border border-indigo-200 bg-indigo-50 text-indigo-800 px-3 rounded-lg text-xs font-semibold hover:bg-indigo-100">
+              Load Sample Diff Demo
+            </button>
+          </div>
+        </div>
+        <div class="rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-[11px] text-slate-600 grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div><b class="text-slate-800">Flexible Headers:</b> <code class="font-mono">Email</code>, <code class="font-mono">Name</code> (or <code class="font-mono">First_Name</code> + <code class="font-mono">Last_Name</code> or <code class="font-mono">"Doe, Alice"</code>), <code class="font-mono">Dept</code>/<code class="font-mono">Subject</code>, <code class="font-mono">HR</code>/<code class="font-mono">Advisory</code></div>
+          <div><b class="text-slate-800">Period Aliases:</b> <code class="font-mono">P1..P9</code>, <code class="font-mono">Period 1..9</code>, <code class="font-mono">Per 1..9</code>, <code class="font-mono">Block 1..9</code>, or <code class="font-mono">1..9</code> in any column order</div>
+          <div><b class="text-slate-800">Auto-Normalized Cells:</b> <code class="font-mono">Prep</code>/<code class="font-mono">Planning</code>/<code class="font-mono">Conference</code> → <code class="font-mono">PREP</code>; <code class="font-mono">Cafeteria/Hall/Office Duty</code> → <code class="font-mono">DUTY_*</code></div>
+        </div>
+        <textarea id="importCsvTextarea" aria-label="Paste schedule data in CSV or TSV format" rows="7" placeholder="Paste CSV or Tab-Separated rows here (with or without header row)..." class="w-full border border-slate-300 rounded-xl p-3 font-mono text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"></textarea>
+        <div class="flex justify-end">
+          <button type="button" data-action="preview-import-schedule" class="h-9 bg-indigo-600 text-white px-4 rounded-lg text-xs font-semibold hover:bg-indigo-500 shadow-2xs">
+            Inspect Diff &amp; Merge Preview →
+          </button>
+        </div>
+      </div>
+
+      <!-- Step 2: Diff & Confirmation Preview -->
+      <div id="importStep2" class="hidden space-y-4">
+        <div id="importPreviewSummary" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
+
+        <div class="bg-indigo-50/70 border border-indigo-200 p-3.5 rounded-xl flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <label for="importMergeMode" class="block font-bold text-indigo-950 text-xs">Merge Strategy</label>
+            <p class="text-[11px] text-indigo-800">Choose how incoming rows should be applied to <code class="font-mono">Master_Schedule</code>.</p>
+          </div>
+          <select id="importMergeMode" class="h-9 border border-indigo-300 bg-white rounded-lg px-3 text-xs font-semibold text-slate-800">
+            <option value="MERGE_UPDATE">Merge &amp; Update (Add new + update modified teachers)</option>
+            <option value="ADD_ONLY">Add New Only (Keep existing teacher schedules untouched)</option>
+            <option value="REPLACE_ALL">Replace Entire Roster (Overwrite Master_Schedule with import)</option>
+          </select>
+        </div>
+
+        <div id="importDiffContainer" class="space-y-3 max-h-72 overflow-y-auto pr-1"></div>
+      </div>
+    </div>
+
+    <div class="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <button type="button" id="importBackBtn" data-action="import-back-step1" class="hidden px-3 py-1.5 border border-slate-300 rounded-lg hover:bg-slate-100 font-medium text-slate-700">← Back to Edit CSV</button>
+      <div class="flex flex-wrap items-center gap-2 ml-auto">
+        <button type="button" data-action="import-schedule-close" class="px-3 py-1.5 border border-slate-300 rounded-lg hover:bg-slate-100 font-medium text-slate-700">Cancel</button>
+        <button type="button" id="applyImportScheduleBtn" data-action="apply-import-schedule" class="hidden px-4 py-1.5 bg-emerald-600 text-white rounded-lg font-semibold hover:bg-emerald-500 shadow-2xs">✓ Confirm &amp; Apply Merge</button>
+      </div>
+    </div>
+  </div>
+</div>

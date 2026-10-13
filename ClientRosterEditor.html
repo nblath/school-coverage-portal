@@ -1,0 +1,484 @@
+<script>
+  /**
+   * School Coverage Portal — Teacher Schedule Editor, Guided Import Wizard & Schedule CSV Export (`ClientRosterEditor.html`)
+   */
+  let EDITING_TEACHER_EMAIL = null;
+  let LAST_FOCUSED_PERIOD_INPUT = null;
+  let IMPORT_PREVIEW_DATA = null;
+  let SUB_ACTIVE_DAYS = new Set(['MON', 'TUE', 'WED', 'THU', 'FRI']);
+
+  // ------------------------------------------------------------------ Master Schedule Editor & Guided Import/Merge Wizard
+  function syncSubModalUi() {
+    const isSub = $('editTeacherRole') && $('editTeacherRole').value === 'SUB';
+    const emailLbl = $('editTeacherEmailLabel');
+    if (emailLbl) emailLbl.textContent = isSub ? 'Substitute Email (Optional — leave blank if no email)' : 'Teacher Email (@school.edu)';
+    if ($('editTeacherEmail')) $('editTeacherEmail').placeholder = isSub ? 'Optional — leave blank if no school email' : 'e.g. adoe@school.edu';
+    if ($('subAvailabilitySection')) $('subAvailabilitySection').classList.toggle('hidden', !isSub);
+    document.querySelectorAll('.sub-day-btn').forEach(btn => {
+      const active = SUB_ACTIVE_DAYS.has(btn.dataset.day);
+      btn.className = `sub-day-btn px-2.5 py-1 rounded-md border text-xs font-bold transition-colors ${
+        active ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+      }`;
+    });
+  }
+
+  function openTeacherModal(email, asSub) {
+    if (!RBAC.can(PERMISSIONS.MANAGE_SCHEDULE)) return;
+    lastFocusedEl = document.activeElement;
+    EDITING_TEACHER_EMAIL = email ? String(email).trim().toLowerCase() : null;
+
+    let teacher = null;
+    if (EDITING_TEACHER_EMAIL && MASTER_SCHEDULE && MASTER_SCHEDULE.teachers) {
+      teacher = MASTER_SCHEDULE.teachers.find(t => t.email.toLowerCase() === EDITING_TEACHER_EMAIL);
+    }
+    if (!teacher && EDITING_TEACHER_EMAIL && STATE && STATE.roster) {
+      teacher = STATE.roster.find(t => t.email.toLowerCase() === EDITING_TEACHER_EMAIL);
+    }
+
+    const isAddingSub = asSub && !teacher;
+    $('teacherModalTitle').textContent = teacher
+      ? `Edit Schedule — ${teacher.name}`
+      : (isAddingSub ? 'Add Substitute to Master Schedule & Available List' : 'Add Teacher to Master Schedule');
+    const isNoEmail = teacher && typeof isNoEmailAddress === 'function' && isNoEmailAddress(teacher.email);
+    $('editTeacherEmail').value = teacher ? (isNoEmail ? '' : teacher.email) : '';
+    $('editTeacherEmail').readOnly = !!teacher && !isNoEmail;
+    $('editTeacherEmail').classList.toggle('bg-slate-100', !!teacher && !isNoEmail);
+    $('editTeacherName').value = teacher ? teacher.name : '';
+    $('editTeacherDept').value = teacher ? teacher.department : (isAddingSub ? 'Substitute' : '');
+    $('editTeacherRole').value = teacher
+      ? ((teacher.role === 'ADMIN' || teacher.role === 'SUB') ? teacher.role : 'TEACHER')
+      : (isAddingSub ? 'SUB' : 'TEACHER');
+
+    if (typeof window.syncBellCycleUi === 'function') window.syncBellCycleUi();
+    const maxP = Math.min(16, Math.max(1, Number((STATE && STATE.portalSettings && STATE.portalSettings.maxPeriods) || 9)));
+    $('editPeriodHR').value = teacher ? (teacher.homeroom || (teacher.periods && teacher.periods.HR) || '') : '';
+    for (let i = 1; i <= maxP; i++) {
+      const k = String(i), el = $('editPeriod' + k);
+      if (el) el.value = (teacher && teacher.periods && teacher.periods[k]) ? teacher.periods[k] : (isAddingSub && i === 5 ? 'LUNCH' : 'PREP');
+    }
+
+    const isSubTeacher = teacher && (teacher.subSchedule || teacher.role === 'SUB');
+    const sched = isSubTeacher ? (teacher.subSchedule || {}) : null;
+    SUB_ACTIVE_DAYS = new Set(sched && sched.daysOfWeek && sched.daysOfWeek.length ? sched.daysOfWeek : ['MON', 'TUE', 'WED', 'THU', 'FRI']);
+    if ($('editSubStart')) $('editSubStart').value = sched ? (sched.startDate || teacher.exemptStart || '') : '';
+    if ($('editSubUntil')) $('editSubUntil').value = sched ? (sched.untilDate || teacher.exemptUntil || '') : '';
+    if ($('editSubNote')) $('editSubNote').value = sched ? (sched.note || '') : (isAddingSub ? 'Visiting Substitute' : '');
+    syncSubModalUi();
+
+    const allTeachers = (MASTER_SCHEDULE && MASTER_SCHEDULE.teachers) || (STATE && STATE.roster) || [];
+    const uniqueDepts = Array.from(new Set(allTeachers.map(t => String(t.department || '').trim()).filter(Boolean))).sort();
+    if ($('editTeacherDeptList')) $('editTeacherDeptList').innerHTML = uniqueDepts.map(d => `<option value="${esc(d)}"></option>`).join('');
+    if ($('editTeacherDeptPills')) {
+      $('editTeacherDeptPills').innerHTML = uniqueDepts.length
+        ? `<span class="text-[10px] font-semibold text-slate-400 mr-0.5">In use:</span>` + uniqueDepts.map(d =>
+            `<button type="button" data-action="pick-teacher-dept" data-dept="${esc(d)}" class="px-2 py-0.5 rounded-full border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-300 hover:text-indigo-800 text-[10px] font-medium text-slate-600 transition-colors">${esc(d)}</button>`
+          ).join('')
+        : '';
+    }
+    if ($('editPeriodValueList')) {
+      const periodSuggestions = new Set(['PREP', 'LUNCH', 'DUTY_OFFICE', 'DUTY_CAF', 'DUTY_HALL']);
+      allTeachers.forEach(t => { if (t && t.periods) Object.values(t.periods).forEach(v => { if (v && String(v).trim()) periodSuggestions.add(String(v).trim()); }); });
+      $('editPeriodValueList').innerHTML = Array.from(periodSuggestions).slice(0, 60).map(v => `<option value="${esc(v)}"></option>`).join('');
+    }
+
+    if ($('deleteTeacherBtn')) $('deleteTeacherBtn').classList.toggle('hidden', !teacher);
+    LAST_FOCUSED_PERIOD_INPUT = $('editPeriod1');
+    $('teacherModal').classList.remove('hidden');
+    ((teacher || asSub) ? $('editTeacherName') : $('editTeacherEmail')).focus();
+    if (typeof window.syncPeriodPreviews === 'function') window.syncPeriodPreviews();
+  }
+
+  function closeTeacherModal() {
+    $('teacherModal').classList.add('hidden');
+    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') lastFocusedEl.focus();
+  }
+
+  async function saveTeacherRow() {
+    let email = $('editTeacherEmail').value.trim().toLowerCase();
+    const name = $('editTeacherName').value.trim();
+    const role = $('editTeacherRole').value || 'TEACHER';
+    const dept = $('editTeacherDept').value.trim() || (role === 'SUB' ? 'Substitute' : 'General');
+    if (role === 'SUB') {
+      if (!name) { showBanner('Please provide the substitute\'s full name.', 'warn'); return; }
+      if (email && !email.includes('@')) { showBanner('Enter a valid email or leave blank for this substitute.', 'warn'); return; }
+      if (!email && EDITING_TEACHER_EMAIL) email = EDITING_TEACHER_EMAIL;
+    } else if (!email || !email.includes('@') || !name) {
+      showBanner('Please provide a valid teacher email and full name.', 'warn');
+      return;
+    }
+    if (role === 'SUB' && SUB_ACTIVE_DAYS.size === 0) {
+      showBanner('Select at least one weekday the substitute is in the building.', 'warn');
+      return;
+    }
+    const maxP = Math.min(16, Math.max(1, Number((STATE && STATE.portalSettings && STATE.portalSettings.maxPeriods) || 9)));
+    const periods = { HR: $('editPeriodHR').value.trim() };
+    for (let i = 1; i <= maxP; i++) {
+      const el = $('editPeriod' + i);
+      if (el) periods[String(i)] = el.value.trim();
+    }
+
+    const payload = { email, name, department: dept, homeroom: periods.HR, periods, role };
+    if (role === 'SUB') {
+      payload.subDays = Array.from(SUB_ACTIVE_DAYS);
+      payload.subStart = $('editSubStart') ? $('editSubStart').value : '';
+      payload.subUntil = $('editSubUntil') ? $('editSubUntil').value : '';
+      payload.subNote = $('editSubNote') ? $('editSubNote').value.trim() : '';
+    }
+
+    closeTeacherModal();
+    withBusy(async () => {
+      const res = await run('saveTeacherScheduleRow', payload);
+      if (res && res.scheduleData) {
+        MASTER_SCHEDULE = res.scheduleData;
+        renderMasterSchedule();
+      }
+      applyState(await run('getDashboardData', viewAsEmail || ''));
+      if (typeof schedView !== 'undefined' && schedView === 'finder' && typeof runAvailabilityFinder === 'function') {
+        runAvailabilityFinder();
+      }
+      showBanner((res && res.message) || `Saved schedule for ${name}.`, 'success');
+    });
+  }
+
+  async function deleteTeacherRow() {
+    if (!EDITING_TEACHER_EMAIL) return;
+    const name = $('editTeacherName').value.trim() || EDITING_TEACHER_EMAIL;
+    closeTeacherModal();
+    const ok = await askConfirm(
+      'Delete Teacher from Master Schedule',
+      `<p>Remove <b>${esc(name)}</b> (<span class="font-mono text-xs">${esc(EDITING_TEACHER_EMAIL)}</span>) from <code class="font-mono">Master_Schedule</code>?</p>`,
+      'Delete Teacher',
+      true
+    );
+    if (!ok) return;
+    withBusy(async () => {
+      const res = await run('deleteTeacherScheduleRow', EDITING_TEACHER_EMAIL);
+      if (res && res.scheduleData) {
+        MASTER_SCHEDULE = res.scheduleData;
+        renderMasterSchedule();
+        syncRosterBackupBtn();
+      }
+      applyState(await run('getDashboardData', viewAsEmail || ''));
+      showBanner((res && res.message) || `Removed ${name} from Master_Schedule.`, 'success');
+    });
+  }
+
+  function exportMasterScheduleCsv() {
+    const teachers = (MASTER_SCHEDULE && MASTER_SCHEDULE.teachers) || (STATE && STATE.roster) || [];
+    if (!teachers.length) { showBanner('No Master_Schedule rows loaded yet.', 'warn'); return; }
+    const headers = ['Teacher_Email', 'Teacher_Name', 'Department', 'Homeroom', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'Role'];
+    const rows = teachers.map(t => [
+      sanitizeCsvCell(t.email), sanitizeCsvCell(t.name), sanitizeCsvCell(t.department),
+      sanitizeCsvCell(t.homeroom || (t.periods && t.periods.HR) || ''),
+      ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => sanitizeCsvCell((t.periods && t.periods[String(i)]) || '')),
+      sanitizeCsvCell(t.role || 'TEACHER')
+    ]);
+    const blob = new Blob([[headers.join(',')].concat(rows.map(r => r.join(','))).join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `master_schedule_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    showBanner(`Exported ${teachers.length} teacher schedules to CSV.`, 'success');
+  }
+
+  function openImportScheduleModal() {
+    if (!RBAC.can(PERMISSIONS.MANAGE_SCHEDULE)) return;
+    lastFocusedEl = document.activeElement;
+    IMPORT_PREVIEW_DATA = null;
+    ['importStep2', 'importBackBtn', 'applyImportScheduleBtn'].forEach(id => $(id) && $(id).classList.add('hidden'));
+    ['importStep1', 'importScheduleModal'].forEach(id => $(id) && $(id).classList.remove('hidden'));
+    $('importCsvTextarea').focus();
+  }
+
+  function closeImportScheduleModal() {
+    $('importScheduleModal').classList.add('hidden');
+    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') {
+      lastFocusedEl.focus();
+    }
+  }
+
+  function loadSampleImportDiff() {
+    const sampleRows = [
+      'Teacher_Email,Teacher_Name,Department,Homeroom,P1,P2,P3,P4,P5,P6,P7,P8,P9,Role',
+      'adoe@school.edu,Alice Doe,Science,HR - Rm 101,AP Biology - Rm 101,Biology - Rm 101,PREP,LUNCH,Honors Bio - Rm 101,DUTY_HALL,Biology - Rm 101,PREP,Biology - Rm 101,TEACHER',
+      'bsmith@school.edu,Brian Smith,Mathematics,HR - Rm 204,PREP,Algebra I - Rm 204,Geometry - Rm 204,LUNCH,AP Calculus - Rm 204,PREP,DUTY_OFFICE,Algebra I - Rm 204,Geometry - Rm 204,TEACHER',
+      'mramos@school.edu,Mateo Ramos,World Languages,HR - Rm 119,Spanish III - Rm 119,PREP,Spanish III - Rm 119,LUNCH,AP Spanish - Rm 119,DUTY_OFFICE,Spanish II - Rm 119,PREP,Spanish II - Rm 119,TEACHER'
+    ].join('\n');
+    $('importCsvTextarea').value = sampleRows;
+  }
+
+  async function downloadScheduleImportTemplate() {
+    return withBusy(async () => {
+      let csv = '';
+      try {
+        const res = await run('getScheduleImportTemplateCsv');
+        if (res && res.csv) csv = res.csv;
+      } catch (_) {
+        // Fallback client template if offline
+      }
+      if (!csv) {
+        csv = [
+          'Teacher_Email,Teacher_Name,Department,Homeroom,P1,P2,P3,P4,P5,P6,P7,P8,P9,Role',
+          'adoe@school.edu,Alice Doe,Science,HR - Rm 101,Biology - Rm 101,PREP,Biology - Rm 101,LUNCH,Chemistry - Rm 102,DUTY_HALL,Biology - Rm 101,PREP,Biology - Rm 101,TEACHER',
+          'bsmith@school.edu,Brian Smith,Mathematics,HR - Rm 204,PREP,Algebra I - Rm 204,Geometry - Rm 204,LUNCH,Algebra II - Rm 204,PREP,DUTY_OFFICE,Algebra I - Rm 204,Geometry - Rm 204,TEACHER'
+        ].join('\n');
+      }
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.setAttribute('href', url);
+      link.setAttribute('download', 'master_schedule_import_template.csv');
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showBanner('Downloaded Master Schedule CSV import template.', 'info');
+    });
+  }
+
+  async function previewImportSchedule() {
+    const raw = $('importCsvTextarea').value.trim();
+    if (!raw) {
+      showBanner('Please paste CSV/TSV schedule rows or upload a file first.', 'warn');
+      return;
+    }
+    withBusy(async () => {
+      const res = await run('previewScheduleImport', raw);
+      IMPORT_PREVIEW_DATA = res;
+      renderImportPreview(res);
+    });
+  }
+
+  function renderImportPreview(res) {
+    if (!res) return;
+    $('importStep1').classList.add('hidden');
+    $('importStep2').classList.remove('hidden');
+    $('importBackBtn').classList.remove('hidden');
+    $('applyImportScheduleBtn').classList.remove('hidden');
+
+    const fmt = res.formatInfo || {};
+    const fmtBanner = fmt.delimiterLabel
+      ? `<div class="col-span-2 sm:col-span-4 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+           <span>🔎 <b>Detected Format:</b> ${esc(fmt.delimiterLabel)} · ${fmt.hasHeader ? 'Mapped via Header Row Aliases' : 'Positional Column Mapping'}</span>
+           <span class="font-mono font-semibold text-slate-700">${esc(res.totalIncoming || 0)} valid teacher row(s) parsed</span>
+         </div>`
+      : '';
+
+    $('importPreviewSummary').innerHTML = fmtBanner + `
+      <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+        <div class="text-[10px] font-bold uppercase text-emerald-700">New Teachers to Add</div>
+        <div class="text-xl font-bold text-emerald-900 mt-0.5">+${res.addedCount}</div>
+      </div>
+      <div class="bg-amber-50 border border-amber-200 rounded-xl p-3">
+        <div class="text-[10px] font-bold uppercase text-amber-800">Existing Teachers Modified</div>
+        <div class="text-xl font-bold text-amber-950 mt-0.5">${res.updatedCount}</div>
+      </div>
+      <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+        <div class="text-[10px] font-bold uppercase text-slate-500">Unchanged Rows</div>
+        <div class="text-xl font-bold text-slate-700 mt-0.5">${res.unchangedCount}</div>
+      </div>
+      <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-3">
+        <div class="text-[10px] font-bold uppercase text-indigo-700">Current Roster Size</div>
+        <div class="text-xl font-bold text-indigo-950 mt-0.5">${res.existingTotal}</div>
+      </div>
+    `;
+
+    const sections = [];
+    if (res.added && res.added.length) {
+      sections.push(`
+        <div class="border border-emerald-200 rounded-xl overflow-hidden">
+          <div class="bg-emerald-50 px-3.5 py-2 font-bold text-emerald-900 border-b border-emerald-200">
+            ✨ New Teachers to Add (${res.added.length})
+          </div>
+          <div class="divide-y divide-emerald-100 bg-white">
+            ${res.added.map(t => `
+              <div class="px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
+                <div><span class="font-bold text-slate-900">${esc(t.name)}</span> <span class="font-mono text-slate-500">(${esc(t.email)})</span> · <span class="text-emerald-800 font-semibold">${esc(t.department)}</span></div>
+                <span class="chip bg-emerald-100 text-emerald-900 text-[10px]">NEW ROW</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `);
+    }
+
+    if (res.updated && res.updated.length) {
+      sections.push(`
+        <div class="border border-amber-200 rounded-xl overflow-hidden">
+          <div class="bg-amber-50 px-3.5 py-2 font-bold text-amber-950 border-b border-amber-200">
+            🔄 Existing Teachers with Schedule Diffs (${res.updated.length})
+          </div>
+          <div class="divide-y divide-amber-100 bg-white">
+            ${res.updated.map(u => {
+              const changes = u.changes || u.diffs || [];
+              return `
+              <div class="px-3.5 py-2.5 space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <div><span class="font-bold text-slate-900">${esc(u.name)}</span> <span class="font-mono text-slate-500">(${esc(u.email)})</span></div>
+                  <span class="chip bg-amber-100 text-amber-900 text-[10px]">${changes.length} field(s) changed</span>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${changes.map(d => {
+                    const beforeVal = (d.oldVal !== undefined ? d.oldVal : d.before) || 'Empty';
+                    const afterVal = (d.newVal !== undefined ? d.newVal : d.after) || 'Empty';
+                    return `
+                    <span class="inline-flex flex-wrap items-center gap-1 break-all sm:break-normal px-2 py-0.5 rounded bg-slate-50 border border-slate-200 text-[11px]">
+                      <b class="text-slate-700">${esc(d.field)}:</b>
+                      <span class="line-through text-red-600">${esc(beforeVal)}</span>
+                      <span aria-hidden="true">→</span>
+                      <span class="font-semibold text-emerald-700">${esc(afterVal)}</span>
+                    </span>
+                  `;
+                  }).join('')}
+                </div>
+              </div>
+            `;
+            }).join('')}
+          </div>
+        </div>
+      `);
+    }
+
+    if (res.removedIfReplaceCount > 0) {
+      sections.push(`
+        <div class="p-3 bg-amber-50 border border-amber-300 rounded-xl text-amber-950 text-[11px]">
+          <span class="font-bold">🛡️ Active-Day Roster Protection:</span>
+          <b>${esc(res.removedIfReplaceCount)} existing teacher(s)</b> are not in this CSV. Using <b>Merge &amp; Update Existing (Recommended)</b> keeps them untouched; choosing <b>Replace Entire Master Schedule</b> will remove them (an automatic backup snapshot is saved first).
+        </div>
+      `);
+    }
+
+    if (!sections.length) {
+      sections.push('<div class="p-4 text-center text-slate-500 bg-slate-50 rounded-xl border border-slate-200">All imported rows match existing Master_Schedule records with 0 changes.</div>');
+    }
+    $('importDiffContainer').innerHTML = sections.join('');
+  }
+
+  function syncRosterBackupBtn() {
+    const btn = $('restoreRosterBackupBtn');
+    if (!btn) return;
+    const meta = MASTER_SCHEDULE && MASTER_SCHEDULE.rosterBackupMeta;
+    btn.classList.toggle('hidden', !meta);
+    if (meta) {
+      btn.setAttribute('data-tooltip', `Restore ${meta.teacherCount} teachers from automatic backup (${meta.timestamp} — ${meta.reason})`);
+    }
+  }
+
+  async function applyImportSchedule() {
+    const raw = $('importCsvTextarea').value.trim();
+    const mode = $('importMergeMode').value || 'MERGE_UPDATE';
+    if (!raw) return;
+    const remCount = (IMPORT_PREVIEW_DATA && IMPORT_PREVIEW_DATA.removedIfReplaceCount) || 0;
+    closeImportScheduleModal();
+
+    if (mode === 'REPLACE_ALL' && remCount > 0) {
+      const ok = await askConfirm(
+        'Confirm Full Master Schedule Replacement',
+        `<div class="space-y-2 text-xs">
+          <p class="text-red-700 font-semibold">⚠️ You selected <b>Replace Entire Master Schedule (REPLACE_ALL)</b>.</p>
+          <p>This will remove <b>${esc(remCount)} existing teacher(s)</b> not present in the imported CSV. (If you only wanted to update or add rows, cancel and choose <b>Merge &amp; Update Existing</b> instead.)</p>
+          <p class="text-slate-600">An automatic backup snapshot will be saved so you can click <b>↺ Restore Backup</b> if needed.</p>
+        </div>`,
+        `Replace & Remove ${remCount} Teacher(s)`,
+        true
+      );
+      if (!ok) return;
+    }
+
+    withBusy(async () => {
+      const res = await run('applyScheduleImport', raw, mode, { confirmReplaceAll: true });
+      if (res && res.scheduleData) {
+        MASTER_SCHEDULE = res.scheduleData;
+        renderMasterSchedule();
+        syncRosterBackupBtn();
+      }
+      applyState(await run('getDashboardData', viewAsEmail || ''));
+      showBanner((res && res.message) || 'Schedule import applied.', 'success');
+    });
+  }
+
+  async function handleRestoreRosterBackup() {
+    const meta = (MASTER_SCHEDULE && MASTER_SCHEDULE.rosterBackupMeta) || {};
+    const ok = await askConfirm('Restore Master Schedule Backup', `<p class="text-xs">Restore <b>${esc(meta.teacherCount || 'all')} teacher(s)</b> from snapshot at <b>${esc(meta.timestamp || 'recent')}</b>?</p>`, 'Restore Backup', false);
+    if (!ok) return;
+    withBusy(async () => {
+      const res = await run('restoreRosterBackup');
+      if (res && res.scheduleData) {
+        MASTER_SCHEDULE = res.scheduleData;
+        renderMasterSchedule();
+        syncRosterBackupBtn();
+      }
+      applyState(await run('getDashboardData', viewAsEmail || ''));
+      showBanner((res && res.message) || 'Restored Master_Schedule from backup.', 'success');
+    });
+  }
+
+  // ------------------------------------------------------------------ UI event registrations
+  registerActions({
+    'open-add-teacher': () => openTeacherModal(null),
+    'open-add-sub': () => openTeacherModal(null, true),
+    'open-edit-teacher': btn => openTeacherModal(btn.dataset.email),
+    'toggle-sub-day': btn => {
+      const d = btn.dataset.day;
+      if (d) { if (SUB_ACTIVE_DAYS.has(d)) SUB_ACTIVE_DAYS.delete(d); else SUB_ACTIVE_DAYS.add(d); syncSubModalUi(); }
+    },
+    'preset-sub-days': btn => {
+      SUB_ACTIVE_DAYS = new Set((btn.dataset.days || '').split(',').map(s => s.trim()).filter(Boolean));
+      syncSubModalUi();
+    },
+    'sub-fill-all-prep': () => {
+      const maxP = Math.min(16, Math.max(1, Number((STATE && STATE.portalSettings && STATE.portalSettings.maxPeriods) || 9)));
+      for (let i = 1; i <= maxP; i++) { const el = $('editPeriod' + i); if (el) el.value = (i === 5 ? 'LUNCH' : 'PREP'); }
+      showBanner(`Set periods 1–${maxP} to PREP (Lunch P5).`, 'info');
+    },
+    'pick-teacher-dept': btn => { if ($('editTeacherDept')) { $('editTeacherDept').value = btn.dataset.dept || ''; $('editTeacherDept').focus(); } },
+    'quick-fill-period': btn => { if (LAST_FOCUSED_PERIOD_INPUT) { LAST_FOCUSED_PERIOD_INPUT.value = btn.dataset.val || ''; LAST_FOCUSED_PERIOD_INPUT.focus(); } },
+    'save-teacher-row': () => saveTeacherRow(),
+    'delete-teacher-row': () => deleteTeacherRow(),
+    'export-schedule-csv': () => exportMasterScheduleCsv(),
+    'download-schedule-template': () => downloadScheduleImportTemplate(),
+    'restore-roster-backup': () => handleRestoreRosterBackup(),
+    'open-import-schedule': () => openImportScheduleModal(),
+    'load-sample-import': () => loadSampleImportDiff(),
+    'preview-import-schedule': () => previewImportSchedule(),
+    'import-back-step1': () => {
+      ['importStep2', 'importBackBtn', 'applyImportScheduleBtn'].forEach(id => $(id) && $(id).classList.add('hidden'));
+      $('importStep1').classList.remove('hidden');
+    },
+    'apply-import-schedule': () => applyImportSchedule()
+  });
+  registerActions({
+    'teacher-modal-close': () => closeTeacherModal(),
+    'import-schedule-close': () => closeImportScheduleModal()
+  }, { busySafe: true, noBusyDim: true });
+
+  registerChangeHandlers({
+    editTeacherRole: () => syncSubModalUi(),
+    importCsvFile: target => {
+      const file = target.files && target.files[0];
+      if (file) {
+        const reader = new FileReader();
+        reader.onload = ev => {
+          $('importCsvTextarea').value = String((ev.target && ev.target.result) || '');
+          target.value = '';
+        };
+        reader.readAsText(file);
+      }
+    }
+  });
+
+  // Track last focused period input in Teacher Schedule Editor modal
+  registerFocusInHandler(e => {
+    if (e.target && e.target.hasAttribute && e.target.hasAttribute('data-period-input')) {
+      LAST_FOCUSED_PERIOD_INPUT = e.target;
+    }
+  });
+
+  registerEscapeHandler(() => {
+    if ($('teacherModal') && !$('teacherModal').classList.contains('hidden')) { closeTeacherModal(); return true; }
+    if ($('importScheduleModal') && !$('importScheduleModal').classList.contains('hidden')) { closeImportScheduleModal(); return true; }
+    return false;
+  }, 40);
+</script>

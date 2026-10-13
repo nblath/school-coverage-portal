@@ -1,0 +1,493 @@
+<script>
+  /**
+   * School Coverage Portal — Admin Assignment & Swap Modal (`ClientAssign.html`)
+   */
+  let assignSlotState = null;
+  let assignCandidatesCache = [];
+  let assignTopRecommended = [];
+  let assignSelectedCandidate = null;
+  const assignExpandedSchedules = new Set();
+
+  function handleAssign(offerId) { return openAssignModalForSlot(offerId, false); }
+  function handleModifySlot(offerId, recommendedEmail) { return openAssignModalForSlot(offerId, true, recommendedEmail); }
+
+  async function openAssignModalForSlot(offerId, isSwap, preselectEmail) {
+    const slot = (STATE && STATE.slots || []).find(s => s.offerId === offerId);
+    if (!slot) return;
+    lastFocusedEl = document.activeElement;
+    const isSwapMode = !!isSwap || !slot.isOpen;
+    const advisedEmail = isSwapMode ? String(preselectEmail || (slot.optimizationAdvisory && slot.optimizationAdvisory.recommendedEmail) || '').toLowerCase() : '';
+    assignSlotState = Object.assign({}, slot, { isSwap: isSwapMode, advisedEmail });
+    assignCandidatesCache = []; assignTopRecommended = []; assignSelectedCandidate = null;
+    assignExpandedSchedules.clear();
+
+    if ($('assignModalTitleText')) $('assignModalTitleText').textContent = assignSlotState.isSwap ? 'Modify / Swap Coverage' : 'Assign Coverage';
+    $('assignSlotDetail').textContent = `${slot.periodLabel} · ${slot.absentTeacher} · ${slot.location} · ${fmtDate(slot.dateStr)}`;
+
+    const swapBanner = $('assignSwapBanner');
+    if (swapBanner) {
+      if (assignSlotState.isSwap) {
+        swapBanner.innerHTML = `<div class="flex flex-wrap items-center gap-1.5"><span class="px-2 py-0.5 rounded bg-indigo-600 text-white font-bold text-[10px] uppercase">⇄ Swap Mode</span><span>Currently covered by <b>${esc(slot.coveringName || slot.coveringEmail || 'Assigned Staff')}</b> — choose a replacement teacher to swap atomically.</span></div>`;
+        swapBanner.classList.remove('hidden');
+      } else {
+        swapBanner.classList.add('hidden');
+        swapBanner.innerHTML = '';
+      }
+    }
+
+    showAssignStep1(false);
+    $('assignList').innerHTML = '<div class="p-6 text-center text-slate-500"><span class="spinner mr-2" aria-hidden="true"></span>Scoring candidates with Contextual Bandit RL engine…</div>';
+    if ($('assignRecommendations')) $('assignRecommendations').classList.add('hidden');
+    $('assignSearch').value = '';
+    $('assignModal').classList.remove('hidden');
+    $('assignSearch').focus();
+
+    await withBusy(async () => {
+      try {
+        const res = await run('getAssignmentCandidates', offerId);
+        assignCandidatesCache = (res && res.candidates) || [];
+        assignTopRecommended = (res && res.topRecommended) || [];
+        if (advisedEmail) {
+          const recIdx = assignTopRecommended.findIndex(c => String(c.email || '').toLowerCase() === advisedEmail);
+          if (recIdx > 0) assignTopRecommended.unshift(assignTopRecommended.splice(recIdx, 1)[0]);
+          else if (recIdx === -1) {
+            const matchCand = assignCandidatesCache.find(c => String(c.email || '').toLowerCase() === advisedEmail && !c.evaluation.hardBlock && !c.evaluation.isExempt);
+            if (matchCand) assignTopRecommended = [matchCand, ...assignTopRecommended].slice(0, 3);
+          }
+        }
+        if (!isSwapMode && preselectEmail) selectCandidateForReview(preselectEmail);
+        else renderAssignCandidates(assignCandidatesCache);
+      } catch (err) {
+        $('assignList').innerHTML = `<div class="p-4 bg-red-50 text-red-700 rounded-lg text-xs">${esc(err.message || err)}</div>`;
+      }
+    });
+  }
+
+  function closeAssignModal() {
+    $('assignModal').classList.add('hidden');
+    assignSelectedCandidate = null;
+    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') lastFocusedEl.focus();
+  }
+
+  function showAssignStep1(reRender) {
+    assignSelectedCandidate = null;
+    if ($('assignStep1')) $('assignStep1').classList.remove('hidden');
+    if ($('assignStep2')) $('assignStep2').classList.add('hidden');
+    if ($('assignFooterStep1')) $('assignFooterStep1').classList.remove('hidden');
+    if ($('assignFooterStep2')) $('assignFooterStep2').classList.add('hidden');
+    if (reRender) renderAssignCandidates(assignCandidatesCache);
+  }
+
+  function getCandidatePeriodsMap(c, dateStr) {
+    const dStr = dateStr || (assignSlotState && assignSlotState.dateStr) || selectedDate || (STATE && STATE.today);
+    const email = String((c && c.email) || '').toLowerCase();
+    const rosterT = ((STATE && STATE.roster) || []).find(t => String(t.email || '').toLowerCase() === email);
+    const rawPeriods = (rosterT && rosterT.periods) || (c && c.periods) || (c && c.evaluation && c.evaluation.periods) || {};
+    const out = {};
+    const activeKeys = typeof window.getClientActivePeriods === 'function' ? window.getClientActivePeriods(dStr) : PERIOD_KEYS.slice(0, 10);
+    activeKeys.forEach(p => {
+      if (p === 'HR') out[p] = (rosterT && rosterT.homeroom) || rawPeriods.HR || '';
+      else if (rosterT && typeof window.resolveClientTeacherPeriod === 'function') out[p] = window.resolveClientTeacherPeriod(rosterT, p, dStr).value || '';
+      else out[p] = rawPeriods[p] || '';
+    });
+    return out;
+  }
+
+  function describeCandidatePeriod(email, p, periodsMap, slot) {
+    const normEmail = String(email || '').toLowerCase();
+    const day = (slot && slot.dateStr) || selectedDate || (STATE && STATE.today);
+    const otherCov = ((STATE && STATE.slots) || []).find(s =>
+      s.dateStr === day && !s.isOpen && String(s.period) === String(p) &&
+      String(s.coveringEmail || '').toLowerCase() === normEmail && (!slot || s.offerId !== slot.offerId)
+    );
+    if (otherCov) return { text: `Covering ${otherCov.absentTeacher} (${otherCov.location})`, kind: 'COVERING' };
+    const val = String((periodsMap && periodsMap[p]) || '').trim();
+    if (!val) return { text: 'Free Period', kind: 'FREE' };
+    const kind = typeof window.classifyClientPeriodKind === 'function' ? window.classifyClientPeriodKind(val) : 'CLASS';
+    return { text: val, kind: kind || 'CLASS' };
+  }
+
+  function buildCandidateScheduleStrip(c, slot) {
+    if (!c || !slot) return '';
+    const periodsMap = getCandidatePeriodsMap(c, slot && slot.dateStr);
+    const targetP = String(slot.period || '1');
+    const activeKeys = typeof window.getClientActivePeriods === 'function' ? window.getClientActivePeriods(slot && slot.dateStr) : PERIOD_KEYS.slice(0, 10);
+    const idx = activeKeys.indexOf(targetP);
+    const prevP = idx > 0 ? activeKeys[idx - 1] : null;
+    const nextP = (idx >= 0 && idx < activeKeys.length - 1) ? activeKeys[idx + 1] : null;
+    const prevInfo = prevP ? describeCandidatePeriod(c.email, prevP, periodsMap, slot) : null;
+    const nextInfo = nextP ? describeCandidatePeriod(c.email, nextP, periodsMap, slot) : null;
+    const prevText = prevP ? `${periodShort(prevP)}: ${prevInfo.text}` : 'Start of School Day';
+    const targetText = `${periodShort(targetP)}: Cover ${slot.absentTeacher} (${slot.location})`;
+    const nextText = nextP ? `${periodShort(nextP)}: ${nextInfo.text}` : 'End of School Day';
+
+    const pillStyles = {
+      FREE: 'bg-emerald-50 border-emerald-200 text-emerald-900',
+      PREP: 'bg-emerald-50 border-emerald-200 text-emerald-900',
+      LUNCH: 'bg-purple-50 border-purple-200 text-purple-900',
+      DUTY_OFFICE: 'bg-sky-50 border-sky-200 text-sky-900',
+      DUTY_BLOCK: 'bg-orange-50 border-orange-200 text-orange-950',
+      COVERING: 'bg-amber-50 border-amber-300 text-amber-950 font-semibold',
+      CLASS: 'bg-white border-slate-200 text-slate-800'
+    };
+
+    const gridPills = activeKeys.map(p => {
+      const info = describeCandidatePeriod(c.email, p, periodsMap, slot);
+      const isTarget = p === targetP;
+      let cls = pillStyles[info.kind] || pillStyles.CLASS;
+      let tag = '';
+      if (isTarget) {
+        cls = 'bg-indigo-600 border-indigo-700 text-white ring-2 ring-indigo-300 font-semibold';
+        tag = '<span class="text-[9px] uppercase px-1 rounded bg-white/20 text-white font-bold">Target</span>';
+      } else if (p === prevP) {
+        tag = '<span class="text-[9px] uppercase px-1 rounded bg-slate-200 text-slate-700 font-bold">From</span>';
+      } else if (p === nextP) {
+        tag = '<span class="text-[9px] uppercase px-1 rounded bg-slate-200 text-slate-700 font-bold">Next</span>';
+      }
+      const displayVal = isTarget ? `Cover: ${slot.location} (was ${info.text})` : info.text;
+      return `<div class="border rounded-lg p-1.5 text-[10px] leading-tight ${cls}" data-tooltip="${esc(periodLabel(p) + ': ' + displayVal)}"><div class="flex items-center justify-between gap-1 font-bold"><span>${esc(periodShort(p))}</span>${tag}</div><div class="truncate mt-0.5 opacity-95">${esc(isTarget ? slot.location : info.text)}</div></div>`;
+    }).join('');
+
+    const rangeLbl = activeKeys.length ? `${activeKeys[0] === 'HR' ? 'HR' : 'P' + activeKeys[0]} – ${activeKeys[activeKeys.length - 1] === 'HR' ? 'HR' : 'P' + activeKeys[activeKeys.length - 1]}` : 'HR – P9';
+
+    return `
+      <div class="mt-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/90 space-y-2.5 text-xs">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center justify-between">
+          <span>📅 Room Transition &amp; Daily Bell Schedule (${esc(c.name)})</span>
+          <span class="font-normal text-slate-400">${esc(rangeLbl)}</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div class="p-2 rounded-lg bg-white border border-slate-200"><div class="text-[10px] font-bold uppercase text-slate-500">Coming From (Prev)</div><div class="font-semibold text-slate-800 mt-0.5 truncate" title="${esc(prevText)}">${esc(prevText)}</div></div>
+          <div class="p-2 rounded-lg bg-indigo-50 border border-indigo-200"><div class="text-[10px] font-bold uppercase text-indigo-700">🎯 Target Coverage Slot</div><div class="font-bold text-indigo-950 mt-0.5 truncate" title="${esc(targetText)}">${esc(targetText)}</div></div>
+          <div class="p-2 rounded-lg bg-white border border-slate-200"><div class="text-[10px] font-bold uppercase text-slate-500">Going To (Next)</div><div class="font-semibold text-slate-800 mt-0.5 truncate" title="${esc(nextText)}">${esc(nextText)}</div></div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5">${gridPills}</div>
+      </div>`;
+  }
+
+  function toggleCandidateSchedule(email) {
+    if (!email) return;
+    if (assignExpandedSchedules.has(email)) assignExpandedSchedules.delete(email);
+    else assignExpandedSchedules.add(email);
+    renderAssignCandidates(assignCandidatesCache);
+  }
+
+  function renderAssignCandidates(candidates) {
+    const list = candidates || assignCandidatesCache || [];
+    const q = ($('assignSearch').value || '').toLowerCase().trim();
+    const filtered = list.filter(c =>
+      !q || c.name.toLowerCase().includes(q) || c.department.toLowerCase().includes(q) || c.email.toLowerCase().includes(q)
+    );
+    const isSwap = !!(assignSlotState && assignSlotState.isSwap);
+    const curCovEmail = isSwap && assignSlotState.coveringEmail ? String(assignSlotState.coveringEmail).toLowerCase() : '';
+
+    const recBox = $('assignRecommendations');
+    if (recBox) {
+      const topRecs = (assignTopRecommended || []).filter(c => String(c.email || '').toLowerCase() !== curCovEmail);
+      if (!q && topRecs.length > 0) {
+        recBox.innerHTML = `
+          <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-indigo-900">
+            <span>🤖 Top Recommended Candidates (Contextual Bandit RL)</span>
+            <span class="text-[10px] font-normal text-indigo-700">Balances load &amp; preserves breaks</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            ${topRecs.map((c, idx) => {
+              const rl = c.rl || { rlScore: 85, matchBadge: 'BEST MATCH', reasons: [] };
+              const reasonsTip = (rl.reasons || []).join(' • ');
+              const pacing = rl.pacing || (c.evaluation && c.evaluation.pacing);
+              const pacingLine = pacing && !pacing.createsLongStreak
+                ? `✓ ${pacing.streakWithSlot} in a row (${pacing.streakRangeLabel}) · Keeps Break`
+                : ((rl.reasons || [])[0] || rl.matchBadge);
+              const isExpanded = assignExpandedSchedules.has(c.email);
+              return `
+                <div class="bg-white border border-indigo-200 rounded-xl p-2.5 shadow-2xs flex flex-col justify-between gap-2 text-xs">
+                  <div>
+                    <div class="flex items-center justify-between gap-1">
+                      <span class="font-bold text-slate-900 truncate" data-tooltip="${esc(staffRoleTooltip(c.email || c.name, c))}">${idx === 0 ? '⭐ ' : ''}${esc(c.name)}</span>
+                      <span class="chip bg-indigo-100 text-indigo-900 text-[10px]" data-tooltip="${esc(reasonsTip)}">${rl.rlScore}%</span>
+                    </div>
+                    <div class="text-[10px] text-slate-500 truncate">${esc(c.department)} · ${esc(c.evaluation.scheduleValue || 'Free')}</div>
+                    <div class="text-[10px] text-indigo-700 mt-1 line-clamp-2" data-tooltip="${esc(reasonsTip)}">${esc(pacingLine)}</div>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <button type="button" data-action="assign-toggle-schedule" data-email="${esc(c.email)}" aria-label="View schedule for ${esc(c.name)}" aria-expanded="${isExpanded ? 'true' : 'false'}" class="px-2 py-1 border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-md text-[10px] font-medium" title="View schedule">📅</button>
+                    <button type="button" data-action="assign-pick" data-email="${esc(c.email)}" data-name="${esc(c.name)}" class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white py-1 px-2 rounded-md text-[11px] font-semibold shadow-2xs">
+                      ${isSwap ? 'Swap & Review →' : 'Select & Review →'}
+                    </button>
+                  </div>
+                </div>`;
+            }).join('')}
+          </div>`;
+        recBox.classList.remove('hidden');
+      } else {
+        recBox.classList.add('hidden');
+      }
+    }
+
+    $('assignList').innerHTML = filtered.length ? filtered.map(c => {
+      const ev = c.evaluation || {};
+      const rl = c.rl || null;
+      const pacing = (rl && rl.pacing) || ev.pacing || null;
+      const isCurrent = !!(c.isCurrentCoverer || (curCovEmail && c.email.toLowerCase() === curCovEmail));
+      const isExempt = !!(ev.isExempt || ev.code === 'STATUS_EXEMPT' || c.exemption);
+      const isHard = !!ev.hardBlock;
+      const isExpanded = assignExpandedSchedules.has(c.email);
+
+      let btnCls = 'bg-indigo-600 hover:bg-indigo-500 text-white';
+      let btnLabel = isSwap ? 'Select for Swap →' : 'Select & Review →';
+      if (isCurrent) {
+        btnCls = 'bg-slate-200 text-slate-500 cursor-not-allowed';
+        btnLabel = 'Currently Covering';
+      } else if (isHard) {
+        btnCls = 'bg-red-600 hover:bg-red-500 text-white';
+        const busyMsg = (ev.flags || []).filter(f => f.code === 'STATUS_CONFLICT_BUSY').map(f => f.message).join(' ');
+        btnLabel = /absent/i.test(busyMsg) ? 'Override (Absent)…' : (/already covering/i.test(busyMsg) ? 'Override (Double-Book)…' : 'Override (Teaching)…');
+      } else if (isExempt) {
+        btnCls = 'bg-slate-700 hover:bg-slate-600 text-white';
+        btnLabel = 'Override (Exempt)…';
+      } else if (ev.dutyBlock) {
+        btnCls = 'bg-amber-700 hover:bg-amber-600 text-white';
+        btnLabel = 'Override (Duty)…';
+      } else if (ev.hasWarnings) {
+        btnCls = 'bg-amber-700 hover:bg-amber-600 text-white';
+        btnLabel = isSwap ? 'Swap (Warn)…' : 'Select (Warn)…';
+      }
+
+      const rlBadge = rl
+        ? `<span class="chip ${rl.rlScore >= 80 ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-100 text-slate-700'} text-[10px]" data-tooltip="${esc((rl.reasons || []).join(' • '))}">🤖 ${rl.rlScore}% ${esc(rl.matchBadge)}</span>`
+        : '';
+      let pacingBadge = '';
+      if (pacing && !isHard && (!assignSlotState || assignSlotState.period !== 'HR')) {
+        if (pacing.createsLongStreak) {
+          pacingBadge = `<span class="chip bg-amber-100 text-amber-900 text-[10px]" data-tooltip="${esc('Creates ' + pacing.streakWithSlot + ' consecutive active periods (' + pacing.streakRangeLabel + ') without a Prep/Lunch break')}">⚠️ ${pacing.streakWithSlot} Back-to-Back (${esc(pacing.streakRangeLabel)})</span>`;
+        } else {
+          pacingBadge = `<span class="chip bg-emerald-50 text-emerald-800 text-[10px]" data-tooltip="${esc('Healthy pacing: ' + pacing.streakWithSlot + ' consecutive period(s) (' + pacing.streakRangeLabel + '), ' + pacing.remainingPreps + ' Prep & ' + pacing.remainingLunches + ' Lunch remaining')}">✓ ${pacing.streakWithSlot} in a row (${esc(pacing.streakRangeLabel)})</span>`;
+        }
+      }
+
+      return `
+        <div class="p-3 rounded-xl hover:bg-slate-50/80 transition-colors">
+          <div class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-semibold text-slate-800 text-sm" data-tooltip="${esc(staffRoleTooltip(c.email || c.name, c))}">${esc(c.name)}</span>
+                <span class="text-xs text-slate-500">${esc(c.department)}</span>
+                ${isCurrent ? '<span class="chip bg-emerald-100 text-emerald-900 text-[10px]">Current Coverer</span>' : ''}
+                ${rlBadge}
+                ${pacingBadge}
+              </div>
+              <div class="mt-1 flex flex-wrap gap-1">
+                ${evalChips(ev)}
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" data-action="assign-toggle-schedule" data-email="${esc(c.email)}" aria-expanded="${isExpanded ? 'true' : 'false'}" class="px-2.5 py-1.5 border ${isExpanded ? 'border-indigo-300 bg-indigo-50 text-indigo-800' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'} rounded-lg text-xs font-medium whitespace-nowrap">
+                📅 ${isExpanded ? 'Hide Schedule' : 'View Schedule'}
+              </button>
+              <button type="button" ${isCurrent ? 'disabled' : `data-action="assign-pick" data-email="${esc(c.email)}" data-name="${esc(c.name)}"`} aria-label="${esc(btnLabel)} ${esc(c.name)} to cover ${esc(assignSlotState ? assignSlotState.periodLabel : '')}" class="${btnCls} text-xs px-3 py-1.5 rounded-lg font-semibold shadow-2xs whitespace-nowrap">
+                ${esc(btnLabel)}
+              </button>
+            </div>
+          </div>
+          ${isExpanded ? buildCandidateScheduleStrip(c, assignSlotState) : ''}
+        </div>`;
+    }).join('') : '<div class="p-4 text-center text-slate-500 text-xs">No matching staff members.</div>';
+  }
+
+  function selectCandidateForReview(email) {
+    if (!assignSlotState || !email) return;
+    const norm = String(email).toLowerCase();
+    let cand = (assignCandidatesCache || []).find(c => String(c.email || '').toLowerCase() === norm);
+    if (!cand) {
+      const rosterT = ((STATE && STATE.roster) || []).find(t => String(t.email || '').toLowerCase() === norm);
+      if (rosterT) {
+        cand = { email: rosterT.email, name: rosterT.name, department: rosterT.department, evaluation: { flags: [], scheduleValue: 'Free' }, rl: null };
+      }
+    }
+    if (!cand) return;
+    assignSelectedCandidate = cand;
+    renderAssignStep2();
+  }
+
+  function renderAssignStep2() {
+    const c = assignSelectedCandidate;
+    const slot = assignSlotState;
+    if (!c || !slot) return;
+
+    if ($('assignStep1')) $('assignStep1').classList.add('hidden');
+    if ($('assignStep2')) $('assignStep2').classList.remove('hidden');
+    if ($('assignFooterStep1')) $('assignFooterStep1').classList.add('hidden');
+    if ($('assignFooterStep2')) $('assignFooterStep2').classList.remove('hidden');
+
+    const ev = c.evaluation || {};
+    const rl = c.rl || null;
+    const isExempt = !!(ev.isExempt || ev.code === 'STATUS_EXEMPT' || c.exemption);
+    const needsOverride = !!(ev.hardBlock || ev.dutyBlock || isExempt);
+    const hasWarn = !!(needsOverride || ev.hasWarnings || (ev.flags && ev.flags.length));
+
+    const confirmBtn = $('assignConfirmSaveBtn');
+    if (confirmBtn) {
+      const label = slot.isSwap
+        ? (needsOverride ? '⇄ Override & Confirm Swap' : '⇄ Confirm Coverage Swap')
+        : (needsOverride ? '⚠️ Override & Confirm Assignment' : '✓ Confirm Assignment');
+      confirmBtn.innerHTML = `<span>${esc(label)}</span>`;
+      confirmBtn.className = `px-4 py-2 text-white rounded-lg font-semibold shadow-2xs inline-flex items-center gap-1.5 ${
+        ev.hardBlock ? 'bg-red-600 hover:bg-red-500' : (needsOverride ? 'bg-amber-700 hover:bg-amber-600' : 'bg-indigo-600 hover:bg-indigo-500')
+      }`;
+    }
+
+    const swapSummary = slot.isSwap ? `
+      <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 flex flex-wrap items-center justify-between gap-2 text-indigo-950">
+        <div>
+          <div class="text-[10px] font-bold uppercase tracking-wider text-indigo-700">Atomic Coverage Swap</div>
+          <div class="font-semibold text-xs mt-0.5">
+            Releasing <b>${esc(slot.coveringName || slot.coveringEmail)}</b> <span aria-hidden="true">→</span> Assigning <b>${esc(c.name)}</b> for <b>${esc(slot.periodLabel)}</b> (${esc(slot.absentTeacher)} · ${esc(slot.location)})
+          </div>
+        </div>
+      </div>` : '';
+
+    const warnBox = hasWarn ? `
+      <div class="p-3.5 rounded-xl border ${ev.hardBlock ? 'bg-red-50 border-red-200 text-red-950' : 'bg-amber-50 border-amber-200 text-amber-950'} space-y-2">
+        <div class="font-bold text-xs uppercase tracking-wider flex items-center gap-1.5">
+          <span>${ev.hardBlock ? '⛔ Administrative Double-Book Override Required' : (needsOverride ? '⚠️ Administrative Schedule / Exemption Override' : '⚠️ Schedule & Workload Notice')}</span>
+        </div>
+        <ul class="text-xs space-y-1.5 list-disc pl-4">${evalMessages(ev)}</ul>
+        ${needsOverride ? `
+          <label class="mt-2 flex items-start gap-2 p-2.5 rounded-lg bg-white border ${ev.hardBlock ? 'border-red-300' : 'border-amber-300'} cursor-pointer select-none">
+            <input id="assignOverrideAck" type="checkbox" checked class="mt-0.5 rounded border-slate-400 text-indigo-600 focus:ring-indigo-500" />
+            <span class="text-xs font-semibold text-slate-800">I acknowledge this conflict and authorize an administrative override for <b>${esc(c.name)}</b>.</span>
+          </label>` : ''}
+      </div>` : `
+      <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 font-medium flex items-center gap-2">
+        <span>✓</span> <span><b>${esc(c.name)}</b> is conflict-free and available during <b>${esc(slot.periodLabel)}</b> (${esc(ev.scheduleValue || 'Free')}).</span>
+      </div>`;
+
+    $('assignStep2').innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-700">Step 2 of 2 · Review &amp; Verify Schedule</span>
+          <h3 class="font-bold text-slate-900 text-sm mt-0.5">${esc(c.name)} <span class="text-xs font-normal text-slate-500">· ${esc(c.department)} (${esc(c.email)})</span></h3>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          ${rl ? `<span class="chip bg-indigo-100 text-indigo-900 text-xs">🤖 ${rl.rlScore}% ${esc(rl.matchBadge)}</span>` : ''}
+          ${evalChips(ev)}
+        </div>
+      </div>
+      ${swapSummary}
+      ${buildCandidateScheduleStrip(c, slot)}
+      ${warnBox}
+    `;
+  }
+
+  async function confirmAssignStep2() {
+    if (!assignSlotState || !assignSelectedCandidate) return;
+    const c = assignSelectedCandidate;
+    const ev = c.evaluation || {};
+    const isExempt = !!(ev.isExempt || ev.code === 'STATUS_EXEMPT' || c.exemption);
+    const needsOverride = !!(ev.hardBlock || ev.dutyBlock || isExempt);
+    const ackBox = $('assignOverrideAck');
+    if (needsOverride && ackBox && !ackBox.checked) {
+      showBanner('Please check the override acknowledgement box to confirm this assignment.', 'warn');
+      ackBox.focus();
+      return;
+    }
+    await executeAssignment(c.email, c.name, true, needsOverride);
+  }
+
+  async function executeAssignment(teacherEmail, teacherName, acknowledge, forceOverride) {
+    if (!assignSlotState) return;
+    const slot = assignSlotState;
+    const isSwap = !!slot.isSwap;
+    const cached = (assignCandidatesCache || []).find(c => c.email === teacherEmail);
+    const ev = cached ? cached.evaluation : null;
+    const isExempt = !!(ev && (ev.isExempt || ev.code === 'STATUS_EXEMPT'));
+    const override = !!(forceOverride || (ev && (ev.hardBlock || ev.dutyBlock || isExempt)));
+    const rpcMethod = isSwap ? 'swapCoverageSlot' : 'assignCoverageSlot';
+
+    closeAssignModal();
+
+    withBusy(async () => {
+      const res = await run(rpcMethod, slot.offerId, teacherEmail, { acknowledgeWarnings: !!acknowledge, override: override });
+      if (res && res.status === 'NEEDS_CONFIRMATION') {
+        const isDouble = !!(res.isDoubleBooked || (res.evaluation && res.evaluation.hardBlock));
+        const ok = await askConfirm(
+          isDouble ? '⚠️ Confirm Administrative Double-Book Override' : 'Confirm Assignment with Warnings',
+          `<p class="mb-2"><b>${esc(teacherName)}</b> has the following schedule notice(s) for <b>${esc(slot.periodLabel)}</b>:</p>
+           <ul class="text-xs space-y-1.5 list-disc pl-4 text-slate-700">${evalMessages(res.evaluation)}</ul>`,
+          isSwap ? 'Confirm Coverage Swap' : (isDouble ? 'Acknowledge & Double-Book' : 'Confirm Assignment'),
+          isDouble
+        );
+        if (ok) {
+          const res2 = await run(rpcMethod, slot.offerId, teacherEmail, { acknowledgeWarnings: true, override: true });
+          handleResult(res2);
+        }
+      } else {
+        handleResult(res);
+      }
+    });
+  }
+
+  async function handleQuickAssignFromFinder(teacherEmail, teacherName, period, dateStr) {
+    if (!teacherEmail || !RBAC.can(PERMISSIONS.ASSIGN_COVERAGE)) return;
+    const day = dateStr || selectedDate || STATE.today;
+    const openSlots = (STATE.slots || []).filter(s => s.dateStr === day && String(s.period) === String(period) && s.isOpen);
+
+    if (openSlots.length === 0) {
+      await setGlobalDate(day);
+      switchTab('board');
+      if ($('periodInput')) $('periodInput').value = period;
+      if ($('quickDate')) $('quickDate').value = day;
+      showBanner(`No open coverage need is posted yet for ${periodLabel(period)} on ${fmtDate(day)}. Post an absence or quick-add a slot first, then assign ${teacherName}.`, 'info');
+      return;
+    }
+
+    let targetSlot = openSlots[0];
+    if (openSlots.length > 1) {
+      const buttons = [{ label: 'Cancel', value: null }].concat(
+        openSlots.map(s => ({
+          label: `${s.absentTeacher} (${s.location})`,
+          value: s.offerId,
+          cls: 'bg-indigo-600 text-white hover:bg-indigo-500'
+        }))
+      );
+      const chosenOfferId = await openModal({
+        title: `Assign ${teacherName} — Choose Open Class`,
+        body: `<p>There are <b>${openSlots.length} open coverage needs</b> during <b>${esc(periodLabel(period))}</b> on ${esc(fmtDate(day))}. Which class should <b>${esc(teacherName)}</b> cover?</p>`,
+        buttons: buttons
+      });
+      if (!chosenOfferId) return;
+      targetSlot = openSlots.find(s => s.offerId === chosenOfferId) || openSlots[0];
+    }
+
+    await setGlobalDate(day);
+    switchTab('board');
+    await openAssignModalForSlot(targetSlot.offerId, false, teacherEmail);
+  }
+
+  // ------------------------------------------------------------------ UI event registrations
+  registerActions({
+    'assign': btn => handleAssign(btn.dataset.offer),
+    'modify-slot': btn => handleModifySlot(btn.dataset.offer, btn.dataset.email),
+    'assign-toggle-schedule': btn => toggleCandidateSchedule(btn.dataset.email),
+    'assign-pick': btn => selectCandidateForReview(btn.dataset.email),
+    'assign-back': () => showAssignStep1(true),
+    'assign-confirm-save': () => confirmAssignStep2(),
+    'quick-assign-finder': btn => handleQuickAssignFromFinder(btn.dataset.email, btn.dataset.name, btn.dataset.period, btn.dataset.date)
+  });
+  registerActions({ 'assign-close': () => closeAssignModal() }, { busySafe: true });
+
+  registerInputHandlers({
+    assignSearch: () => renderAssignCandidates(assignCandidatesCache)
+  });
+
+  registerEscapeHandler(() => {
+    if (!($('assignModal') && !$('assignModal').classList.contains('hidden'))) return false;
+    if (assignSelectedCandidate) {
+      showAssignStep1(true);
+      return true;
+    }
+    closeAssignModal();
+    return true;
+  }, 20);
+</script>
+

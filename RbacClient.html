@@ -1,0 +1,132 @@
+<script>
+  /**
+   * Client-Side Role-Based Access Control (RBAC) Class (`RbacClient.html`)
+   */
+  const PERMISSIONS = Object.freeze({
+    VIEW_BOARD: 'view_board',
+    CLAIM_COVERAGE: 'claim_coverage',
+    REQUEST_RELEASE: 'request_release',
+    RELEASE_OWN: 'release_own',
+    APPROVE_RELEASE: 'approve_release',
+    VIEW_MASTER_SCHEDULE: 'view_master_schedule',
+    VIEW_AVAILABILITY_FINDER: 'view_availability_finder',
+    ASSIGN_COVERAGE: 'assign_coverage',
+    RELEASE_ANY: 'release_any',
+    CANCEL_NEED: 'cancel_need',
+    REPORT_ABSENCE: 'report_absence',
+    POST_ABSENCE: 'report_absence',
+    QUICK_ADD_SLOT: 'quick_add_slot',
+    VIEW_ADMIN_ANALYTICS: 'view_admin_analytics',
+    VIEW_ACTIVITY_LEDGER: 'view_activity_ledger',
+    EXPORT_PAYROLL_CSV: 'export_payroll_csv',
+    SYSTEM_MAINTENANCE: 'system_maintenance',
+    MANAGE_SCHEDULE: 'manage_schedule',
+    MANAGE_ADMINS: 'manage_admins',
+    MANAGE_EXEMPTIONS: 'manage_exemptions'
+  });
+
+  const TAB_PERMISSIONS = Object.freeze({
+    'board': PERMISSIONS.VIEW_BOARD,
+    'schedule': PERMISSIONS.VIEW_MASTER_SCHEDULE,
+    'analytics': PERMISSIONS.VIEW_ADMIN_ANALYTICS,
+    'ledger': PERMISSIONS.VIEW_ACTIVITY_LEDGER,
+    'permissions': PERMISSIONS.MANAGE_ADMINS,
+    'settings': PERMISSIONS.SYSTEM_MAINTENANCE
+  });
+
+  class ClientRbac {
+    constructor(role = 'GUEST', permissions = []) {
+      this.role = role.toUpperCase();
+      this.permissions = new Set(permissions);
+    }
+
+    update(role, permissions = []) {
+      this.role = (role || 'GUEST').toUpperCase();
+      this.permissions = new Set(permissions || []);
+      this.applyGuards();
+    }
+
+    can(permission) {
+      if (!permission) return false;
+      return this.permissions.has(permission);
+    }
+
+    require(permission, message) {
+      if (!this.can(permission)) {
+        throw new Error(message || `Access denied: missing permission "${permission}".`);
+      }
+    }
+
+    isAdmin() {
+      return this.role === 'ADMIN';
+    }
+
+    isTeacher() {
+      return this.role === 'TEACHER';
+    }
+
+    isGuest() {
+      return this.role === 'GUEST';
+    }
+
+    canViewTab(tabId) {
+      if (tabId === 'board') return true;
+      const required = TAB_PERMISSIONS[tabId];
+      return !required || this.can(required);
+    }
+
+     /**
+     * Applies DOM guards to all elements decorated with data-permission or data-role.
+     * Guaranteed never to leak administrative controls to teachers, while preserving
+     * inactive tabpanel visibility.
+     */
+    applyGuards() {
+      const currentTab = window.activeTab || 'board';
+      const tabPanelMap = {
+        tabViewBoard: 'board',
+        tabViewSchedule: 'schedule',
+        tabViewAnalytics: 'analytics',
+        tabViewLedger: 'ledger',
+        tabViewPermissions: 'permissions',
+        tabViewSettings: 'settings'
+      };
+
+      // 1. Guard elements with data-permission
+      document.querySelectorAll('[data-permission]').forEach(el => {
+        const perm = el.dataset.permission;
+        const allowed = this.can(perm);
+        if (el.getAttribute('role') === 'tabpanel') {
+          const panelTab = tabPanelMap[el.id];
+          const shouldShow = (panelTab === 'board' || allowed) && panelTab === currentTab;
+          el.classList.toggle('hidden', !shouldShow);
+          if (!shouldShow) el.setAttribute('aria-hidden', 'true');
+          else el.removeAttribute('aria-hidden');
+          return;
+        }
+        el.classList.toggle('hidden', !allowed);
+        if (!allowed) el.setAttribute('aria-hidden', 'true');
+        else el.removeAttribute('aria-hidden');
+      });
+
+      // 2. Guard elements with data-role
+      document.querySelectorAll('[data-role]').forEach(el => {
+        const requiredRole = el.dataset.role.toUpperCase();
+        const allowed = (requiredRole === 'ADMIN') ? this.isAdmin() : (this.role === requiredRole);
+        el.classList.toggle('hidden', !allowed);
+        if (!allowed) el.setAttribute('aria-hidden', 'true');
+        else el.removeAttribute('aria-hidden');
+      });
+
+      // 3. Tab security: If currently viewing an admin tab that the user lacks permissions for, kick back to board
+      if (window.activeTab && !this.canViewTab(window.activeTab)) {
+        console.warn(`RBAC: User with role "${this.role}" cannot access tab "${window.activeTab}". Redirecting to "board".`);
+        if (typeof window.switchTab === 'function') {
+          window.switchTab('board');
+        }
+      }
+    }
+  }
+
+  // Global client RBAC instance
+  const RBAC = new ClientRbac();
+</script>

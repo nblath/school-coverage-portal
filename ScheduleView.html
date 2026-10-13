@@ -1,0 +1,154 @@
+<!-- =================================================================== -->
+<!-- TAB 2: MASTER SCHEDULE & AVAILABILITY VIEW                          -->
+<!-- =================================================================== -->
+<div id="tabViewSchedule" role="tabpanel" aria-labelledby="tabBtnSchedule" class="hidden space-y-5">
+  <div class="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 id="scheduleTitle" class="font-bold text-slate-900 text-base">Master Schedule &amp; Staff Availability</h2>
+        <p class="text-xs text-slate-500 mt-0.5">Live bell-schedule matrix for conflict validation, duty monitoring, and prep triage.</p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- ADMIN_ONLY_START -->
+        <!-- Admin Schedule Management Actions -->
+        <div data-permission="manage_schedule" class="hidden flex flex-wrap items-center gap-1.5">
+          <button type="button" data-action="open-add-teacher" class="h-8 bg-indigo-600 text-white px-3 rounded-lg text-xs font-semibold hover:bg-indigo-500 shadow-2xs inline-flex items-center gap-1 transition-colors">
+            <span>+ Add Teacher</span>
+          </button>
+          <button type="button" data-action="open-add-sub" class="h-8 bg-emerald-600 text-white px-3 rounded-lg text-xs font-semibold hover:bg-emerald-500 shadow-2xs inline-flex items-center gap-1 transition-colors">
+            <span>+ Add Substitute</span>
+          </button>
+          <button type="button" data-action="open-import-schedule" data-tooltip="Guided CSV/TSV Import &amp; Merge wizard with cell-by-cell diff preview before applying changes." class="h-8 border border-indigo-200 bg-indigo-50 text-indigo-800 px-3 rounded-lg text-xs font-semibold hover:bg-indigo-100 inline-flex items-center gap-1 transition-colors">
+            <span aria-hidden="true">📥</span> <span>Import / Merge CSV</span>
+          </button>
+          <button type="button" data-action="export-schedule-csv" data-tooltip="Export current Master_Schedule as a CSV template for editing or backup." class="h-8 border border-slate-300 bg-white text-slate-700 px-2.5 rounded-lg text-xs font-medium hover:bg-slate-50 inline-flex items-center gap-1 transition-colors">
+            <span aria-hidden="true">⬇️</span> <span>CSV</span>
+          </button>
+          <button type="button" id="restoreRosterBackupBtn" data-action="restore-roster-backup" data-tooltip="Restore Master_Schedule from the most recent automatic pre-import/pre-delete snapshot." class="hidden h-8 border border-amber-300 bg-amber-50 text-amber-900 px-2.5 rounded-lg text-xs font-semibold hover:bg-amber-100 inline-flex items-center gap-1 transition-colors">
+            <span aria-hidden="true">↺</span> <span>Restore Backup</span>
+          </button>
+        </div>
+        <!-- ADMIN_ONLY_END -->
+
+        <!-- Schedule Sub-view Toggle -->
+        <div role="group" aria-label="Schedule View Mode" class="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-lg text-xs font-semibold border border-slate-200/70">
+          <button data-action="toggle-sched-view" data-view="matrix" id="btnSchedMatrix" aria-pressed="true" class="bg-white text-slate-900 px-3 py-1.5 rounded-md shadow-2xs transition-all">
+            Staff Bell Matrix
+          </button>
+          <button data-action="toggle-sched-view" data-view="finder" id="btnSchedFinder" aria-pressed="false" class="text-slate-600 hover:text-slate-900 px-3 py-1.5 rounded-md transition-all">
+            Period Availability Finder
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MATRIX VIEW -->
+    <div id="schedMatrixContainer" class="p-5 space-y-4">
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="w-full sm:w-auto">
+          <label for="schedSearch" class="sr-only">Search teacher, room, or course</label>
+          <input id="schedSearch" type="search" aria-label="Search teacher, room, or course" placeholder="Search teacher, room, or course…" class="h-9 border border-slate-300 rounded-lg px-3 text-sm w-full sm:w-72 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
+        </div>
+        <div class="w-full sm:w-auto">
+          <label for="schedDeptFilter" class="sr-only">Filter by department</label>
+          <select id="schedDeptFilter" aria-label="Filter by department" class="h-9 w-full sm:w-auto border border-slate-300 rounded-lg px-3 text-sm bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+            <option value="">All departments</option>
+          </select>
+        </div>
+
+        <div class="inline-flex flex-wrap items-center gap-1.5 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs max-w-full">
+          <label for="schedPreviewDate" class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Preview Day:</label>
+          <div id="schedCyclePills" role="group" aria-label="Quick preview by weekday or cycle day" class="inline-flex flex-wrap items-center gap-1"></div>
+          <input id="schedPreviewDate" type="date" aria-label="Preview master schedule on date" class="h-7 border border-slate-300 rounded px-2 text-xs bg-white text-slate-800" />
+          <span id="schedBellCycleBadge" role="status" aria-live="polite" class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 font-bold text-[10px]">M–F</span>
+        </div>
+
+        <!-- Master Schedule Color Key -->
+        <div id="schedColorKey" class="flex flex-wrap items-center gap-2.5 text-[11px] bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
+          <span class="font-bold text-slate-600 uppercase tracking-wider text-[10px]">Color Key:</span>
+          <span class="inline-flex items-center gap-1.5 font-medium text-emerald-900"><span class="w-3 h-3 rounded-xs bg-emerald-200 border border-emerald-400"></span> Prep</span>
+          <span class="inline-flex items-center gap-1.5 font-medium text-sky-900"><span class="w-3 h-3 rounded-xs bg-sky-200 border border-sky-400"></span> Office Duty</span>
+          <span class="inline-flex items-center gap-1.5 font-medium text-purple-900"><span class="w-3 h-3 rounded-xs bg-purple-200 border border-purple-400"></span> Lunch</span>
+          <span class="inline-flex items-center gap-1.5 font-medium text-orange-950"><span class="w-3 h-3 rounded-xs bg-orange-200 border border-orange-400"></span> Caf/Hall Duty</span>
+          <span class="inline-flex items-center gap-1.5 font-medium text-slate-700"><span class="w-3 h-3 rounded-xs bg-slate-200 border border-slate-400"></span> Class</span>
+          <!-- ADMIN_ONLY_START -->
+          <button type="button" data-permission="system_maintenance" data-action="customize-schedule-chips" class="hidden ml-1 text-[10px] font-bold text-indigo-600 hover:underline">✏️ Customize</button>
+          <!-- ADMIN_ONLY_END -->
+        </div>
+
+        <span id="schedTeacherCount" role="status" aria-live="polite" class="text-xs font-medium text-slate-500 ml-auto"></span>
+      </div>
+
+      <div class="overflow-x-auto border border-slate-200 rounded-xl shadow-2xs">
+        <table class="w-full text-left text-xs whitespace-nowrap" aria-labelledby="scheduleTitle">
+          <thead class="bg-slate-100/90 text-slate-600 text-[11px] uppercase font-bold tracking-wider border-b border-slate-200">
+            <tr>
+              <th scope="col" class="px-3.5 py-2.5 sticky left-0 bg-slate-100 z-10 border-r border-slate-200 sticky-col-shadow">Teacher</th>
+              <th scope="col" class="px-3 py-2.5 border-r border-slate-200">Dept</th>
+              <th scope="col" data-period-col="HR" class="px-2.5 py-2.5 border-r border-slate-200 text-center">HR</th>
+              <th scope="col" data-period-col="1" class="px-3 py-2.5 border-r border-slate-200">Period 1</th>
+              <th scope="col" data-period-col="2" class="px-3 py-2.5 border-r border-slate-200">Period 2</th>
+              <th scope="col" data-period-col="3" class="px-3 py-2.5 border-r border-slate-200">Period 3</th>
+              <th scope="col" data-period-col="4" class="px-3 py-2.5 border-r border-slate-200">Period 4</th>
+              <th scope="col" data-period-col="5" class="px-3 py-2.5 border-r border-slate-200">Period 5</th>
+              <th scope="col" data-period-col="6" class="px-3 py-2.5 border-r border-slate-200">Period 6</th>
+              <th scope="col" data-period-col="7" class="px-3 py-2.5 border-r border-slate-200">Period 7</th>
+              <th scope="col" data-period-col="8" class="px-3 py-2.5 border-r border-slate-200">Period 8</th>
+              <th scope="col" data-period-col="9" class="px-3 py-2.5 border-r border-slate-200">Period 9</th>
+              <!-- ADMIN_ONLY_START -->
+              <th id="schedEditTh" scope="col" data-permission="manage_schedule" class="hidden px-3 py-2.5 text-right">Actions</th>
+              <!-- ADMIN_ONLY_END -->
+            </tr>
+          </thead>
+          <tbody id="schedMatrixBody" class="divide-y divide-slate-200">
+            <tr><td colspan="13" class="px-4 py-8 text-center text-slate-500">Loading master schedule...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- AVAILABILITY FINDER VIEW -->
+    <div id="schedFinderContainer" class="hidden p-5 space-y-4">
+      <div class="flex flex-wrap items-center gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+        <div class="flex items-center gap-2">
+          <label for="finderPeriod" class="text-xs font-bold uppercase tracking-wider text-slate-600">Period</label>
+          <select id="finderPeriod" class="h-8 border border-slate-300 bg-white rounded-lg px-3 text-xs font-medium text-slate-800">
+            <option value="HR">Homeroom</option>
+            <option value="1">Period 1</option>
+            <option value="2">Period 2</option>
+            <option value="3">Period 3</option>
+            <option value="4">Period 4</option>
+            <option value="5">Period 5</option>
+            <option value="6">Period 6</option>
+            <option value="7">Period 7</option>
+            <option value="8">Period 8</option>
+            <option value="9">Period 9</option>
+          </select>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Date</span>
+          <div class="inline-flex items-center h-8 rounded-lg border border-slate-300 bg-white shadow-2xs overflow-hidden text-xs">
+            <button type="button" data-action="shift-date" data-delta="-1" aria-label="Previous school day" data-tooltip="Previous school day" class="h-full px-2.5 text-slate-700 hover:bg-slate-100 border-r border-slate-200 font-semibold">◀</button>
+            <label for="finderDate" class="sr-only">Availability Finder Date</label>
+            <input id="finderDate" type="date" aria-label="Availability finder date" class="date-seg h-full px-2 text-xs text-slate-800 font-medium" />
+            <button type="button" data-action="shift-date" data-delta="0" aria-label="Today" data-tooltip="Jump to Today" class="h-full px-2.5 text-indigo-700 hover:bg-indigo-50 border-l border-r border-slate-200 font-semibold">Today</button>
+            <button type="button" data-action="shift-date" data-delta="1" aria-label="Next school day" data-tooltip="Next school day" class="h-full px-2.5 text-slate-700 hover:bg-slate-100 font-semibold">▶</button>
+          </div>
+        </div>
+        <button data-action="run-finder" class="h-8 bg-indigo-600 text-white px-4 rounded-lg text-xs font-semibold hover:bg-indigo-500 shadow-2xs transition-colors">
+          Find Available Staff
+        </button>
+        <!-- ADMIN_ONLY_START -->
+        <button type="button" data-permission="manage_schedule" data-action="open-add-sub" class="hidden h-8 bg-emerald-600 text-white px-3 rounded-lg text-xs font-semibold hover:bg-emerald-500 shadow-2xs inline-flex items-center gap-1 transition-colors ml-auto">
+          <span>+ Add Substitute to Available List</span>
+        </button>
+        <!-- ADMIN_ONLY_END -->
+      </div>
+
+      <div id="finderResults" role="region" aria-live="polite" class="space-y-4 pt-1">
+        <!-- Partitioned cards inserted by JS -->
+      </div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,28 @@
+<!-- System Health, Maintenance & Admin Access Modal -->
+<div id="healthModal" role="dialog" aria-modal="true" aria-labelledby="healthModalTitle" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl shadow-xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+    <div class="p-5 border-b border-slate-200 flex items-center justify-between">
+      <div>
+        <h2 id="healthModalTitle" class="font-bold text-slate-800 flex items-center gap-2">
+          <span aria-hidden="true">⚙️</span> System Health, Admins &amp; Maintenance
+        </h2>
+        <p class="text-xs text-slate-500 mt-0.5">Workbook verification, Administrator RBAC management, and nightly archive controls.</p>
+      </div>
+      <button data-action="health-close" aria-label="Close system health modal" class="text-slate-500 hover:text-slate-800 text-lg leading-none">✕</button>
+    </div>
+    <div id="healthContent" class="p-5 overflow-y-auto space-y-4 text-xs">
+      <div class="text-center py-6 text-slate-500"><span class="spinner mr-2" aria-hidden="true"></span>Running diagnostic checks...</div>
+    </div>
+    <div class="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap gap-2">
+        <button data-action="health-repair" class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-indigo-500">
+          Re-inject Formulas &amp; Bootstrap
+        </button>
+        <button data-action="health-archive" class="bg-slate-700 text-white px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-slate-600">
+          Run Archive Now
+        </button>
+      </div>
+      <button data-action="health-close" class="px-3 py-1.5 border border-slate-300 rounded-lg text-xs hover:bg-white">Close</button>
+    </div>
+  </div>
+</div>

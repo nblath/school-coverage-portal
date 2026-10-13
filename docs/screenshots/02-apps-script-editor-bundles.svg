@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" width="1200" height="680">
+  
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="125%" height="130%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0f172a" flood-opacity="0.22"/>
+    </filter>
+    <filter id="cardShadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+  <rect width="1200" height="680" fill="#ffffff" rx="12"/>
+  <!-- Top Step Header -->
+  <rect width="1200" height="44" fill="#1e1b4b"/>
+  <rect x="20" y="9" width="118" height="26" rx="6" fill="#4f46e5"/>
+  <text x="79" y="26" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="800" fill="#ffffff">SETUP STEP 2 OF 4</text>
+  <text x="152" y="27" font-family="Inter, sans-serif" font-size="14" font-weight="700" fill="#ffffff">Paste the Single-File Bundle (dist/Code.bundle.gs) into Code.gs &amp; Save</text>
+  <text x="1180" y="27" text-anchor="end" font-family="Inter, sans-serif" font-size="12" fill="#a5b4fc">Zero CLI / 1-File Browser Setup</text>
+
+  <!-- Apps Script Header -->
+  <rect x="0" y="44" width="1200" height="58" fill="#ffffff" stroke="#dadce0"/>
+  <rect x="20" y="55" width="36" height="36" rx="8" fill="#1a73e8"/>
+  <text x="38" y="78" text-anchor="middle" font-family="Inter, sans-serif" font-size="15" font-weight="900" fill="#ffffff">&lt;/&gt;</text>
+  <rect x="68" y="57" width="230" height="32" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
+  <text x="80" y="78" font-family="Inter, sans-serif" font-size="16" font-weight="700" fill="#202124">School Coverage Portal</text>
+  
+    <g transform="translate(310, 59)">
+      <rect x="0" y="0" width="338" height="28" rx="14" fill="#dc2626" stroke="#ffffff" stroke-width="2" filter="url(#shadow)"/>
+      <circle cx="15" cy="14" r="9.5" fill="#ffffff"/>
+      <text x="15" y="18" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" font-weight="900" fill="#dc2626">1</text>
+      <text x="31" y="18.5" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="800" fill="#ffffff">Rename project from &quot;Untitled project&quot;</text>
+    </g>
+
+  <rect x="1078" y="56" width="102" height="34" rx="6" fill="#1a73e8"/>
+  <text x="1129" y="78" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="#ffffff">Deploy ▾</text>
+
+  <!-- Left Rail -->
+  <rect x="0" y="102" width="56" height="578" fill="#f8f9fa" stroke="#dadce0"/>
+  <rect x="10" y="152" width="36" height="36" rx="8" fill="#e8f0fe"/>
+  <text x="28" y="175" text-anchor="middle" font-family="Inter, sans-serif" font-size="15" font-weight="800" fill="#1967d2">&lt;/&gt;</text>
+  <text x="28" y="225" text-anchor="middle" font-family="Inter, sans-serif" font-size="16">⏰</text>
+  <text x="28" y="270" text-anchor="middle" font-family="Inter, sans-serif" font-size="16">⚙️</text>
+
+  <!-- Files Sidebar -->
+  <rect x="56" y="102" width="250" height="578" fill="#ffffff" stroke="#dadce0"/>
+  <text x="74" y="134" font-family="Inter, sans-serif" font-size="14" font-weight="800" fill="#202124">Files</text>
+
+  <!-- Code.gs item (Only 1 file needed!) -->
+  <rect x="68" y="152" width="226" height="38" rx="6" fill="#e8f0fe" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="80" y="176" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="#1967d2">📄 Code.gs</text>
+  <rect x="206" y="162" width="78" height="18" rx="4" fill="#1967d2"/>
+  <text x="245" y="175" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" font-weight="700" fill="#ffffff">All-in-One</text>
+
+  <!-- Single-File Info Card in Sidebar -->
+  <rect x="68" y="206" width="226" height="106" rx="8" fill="#ecfdf5" stroke="#a7f3d0"/>
+  <text x="80" y="228" font-family="Inter, sans-serif" font-size="11.5" font-weight="800" fill="#065f46">✨ Single-File Bundle:</text>
+  <text x="80" y="248" font-family="Inter, sans-serif" font-size="11" fill="#065f46">• Only <tspan font-family="monospace" font-weight="700">Code.gs</tspan> is required!</text>
+  <text x="80" y="268" font-family="Inter, sans-serif" font-size="11" fill="#065f46">• All 20 .gs modules + full</text>
+  <text x="80" y="284" font-family="Inter, sans-serif" font-size="11" fill="#065f46">  HTML UI are bundled inside</text>
+  <text x="80" y="300" font-family="Inter, sans-serif" font-size="11" fill="#065f46">  <tspan font-family="monospace" font-weight="700">dist/Code.bundle.gs</tspan></text>
+
+  <!-- Editor Action Bar -->
+  <rect x="306" y="102" width="894" height="44" fill="#ffffff" stroke="#dadce0"/>
+  <rect x="324" y="110" width="156" height="28" rx="5" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
+  <text x="402" y="128" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="800" fill="#dc2626">💾 Save project (Ctrl+S)</text>
+  <text x="500" y="128" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#5f6368">▶️ Run</text>
+  <text x="560" y="128" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#5f6368">🐞 Debug</text>
+  <rect x="630" y="111" width="136" height="26" rx="4" fill="#ffffff" stroke="#dadce0"/>
+  <text x="698" y="128" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#202124">setupWorkbook ▾</text>
+  
+    <g transform="translate(782, 110)">
+      <rect x="0" y="0" width="315" height="28" rx="14" fill="#dc2626" stroke="#ffffff" stroke-width="2" filter="url(#shadow)"/>
+      <circle cx="15" cy="14" r="9.5" fill="#ffffff"/>
+      <text x="15" y="18" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" font-weight="900" fill="#dc2626">3</text>
+      <text x="31" y="18.5" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="800" fill="#ffffff">Click Save project (Cmd+S / Ctrl+S)</text>
+    </g>
+
+  <!-- Code Editor Pane -->
+  <rect x="306" y="146" width="894" height="534" fill="#f8fafc"/>
+
+  <!-- Editor Card: Code.gs -->
+    <g transform="translate(328, 162)">
+      <rect x="0" y="0" width="564" height="28" rx="14" fill="#dc2626" stroke="#ffffff" stroke-width="2" filter="url(#shadow)"/>
+      <circle cx="15" cy="14" r="9.5" fill="#ffffff"/>
+      <text x="15" y="18" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" font-weight="900" fill="#dc2626">2</text>
+      <text x="31" y="18.5" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="800" fill="#ffffff">Paste dist/Code.bundle.gs into Code.gs (replaces default myFunction)</text>
+    </g>
+  <rect x="328" y="202" width="848" height="450" rx="8" fill="#ffffff" stroke="#cbd5e1" filter="url(#cardShadow)"/>
+  <rect x="328" y="202" width="848" height="32" rx="8" fill="#eff6ff"/>
+  <text x="344" y="223" font-family="Inter, sans-serif" font-size="12" font-weight="800" fill="#1d4ed8">📄 Code.gs — Single-File All-in-One Bundle (dist/Code.bundle.gs)</text>
+  <text x="1160" y="223" text-anchor="end" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#059669">✓ Pasted</text>
+  <g font-family="Menlo, Monaco, Consolas, monospace" font-size="11.5" transform="translate(344, 260)">
+    <text x="0" y="0" fill="#94a3b8"> 1</text><text x="32" y="0" fill="#64748b">/** School Coverage Portal — Single-File Apps Script Bundle (Code.bundle.gs) * @OnlyCurrentDoc */</text>
+    <text x="0" y="26" fill="#94a3b8"> 2</text><text x="32" y="26" fill="#0f172a"><tspan fill="#7c3aed" font-weight="700">const</tspan> PORTAL_VERSION = <tspan fill="#059669">'1.0.0'</tspan>;</text>
+    <text x="0" y="52" fill="#94a3b8"> 3</text><text x="32" y="52" fill="#0f172a"><tspan fill="#7c3aed" font-weight="700">const</tspan> TABS = Object.freeze({ EVENT_LOG: <tspan fill="#059669">'Event_Log'</tspan>, MATERIALIZED_VIEW: <tspan fill="#059669">'Materialized_View'</tspan> });</text>
+    <text x="0" y="78" fill="#94a3b8"> 4</text><text x="32" y="78" fill="#0f172a"><tspan fill="#2563eb" font-weight="700">function</tspan> <tspan font-weight="700">doGet</tspan>() { <tspan fill="#7c3aed" font-weight="700">return</tspan> HtmlService.createHtmlOutput(globalThis.BUNDLED_INDEX_HTML_); }</text>
+    <text x="0" y="104" fill="#94a3b8"> 5</text><text x="32" y="104" fill="#0f172a"><tspan fill="#2563eb" font-weight="700">function</tspan> <tspan font-weight="700">setupWorkbook</tspan>() { <tspan fill="#64748b">/* Auto-creates all 5 tabs &amp; CQRS formulas */</tspan> }</text>
+    <text x="0" y="130" fill="#94a3b8"> 6</text><text x="32" y="130" fill="#0f172a"><tspan fill="#2563eb" font-weight="700">function</tspan> <tspan font-weight="700">onOpen</tspan>() { SpreadsheetApp.getUi().createMenu(<tspan fill="#059669">'Coverage Admin'</tspan>).addToUi(); }</text>
+    <text x="0" y="156" fill="#94a3b8"> 7</text><text x="32" y="156" fill="#0f172a">globalThis.BUNDLED_INDEX_HTML_ = <tspan fill="#059669">"&lt;!DOCTYPE html&gt;&lt;html lang=\"en\"&gt;..."</tspan>;</text>
+  </g>
+</svg>

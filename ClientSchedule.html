@@ -1,0 +1,492 @@
+<script>
+  /**
+   * School Coverage Portal — Master Schedule Matrix & Availability Finder (`ClientSchedule.html`)
+   */
+  /**
+   * Renders the dynamic color key legend bar in ScheduleView and the quick-fill buttons in TeacherEditModal.
+   */
+  function renderScheduleLegendAndQuickFill() {
+    const chips = (typeof ACTIVE_SCHEDULE_CHIPS !== 'undefined' && Array.isArray(ACTIVE_SCHEDULE_CHIPS)) ? ACTIVE_SCHEDULE_CHIPS.filter(c => c.enabled !== false) : [];
+    const keyEl = $('schedColorKey');
+    if (keyEl) {
+      const canCustomize = (typeof RBAC !== 'undefined' && typeof PERMISSIONS !== 'undefined') && RBAC.can(PERMISSIONS.SYSTEM_MAINTENANCE);
+      const seen = new Set(), uniqueChips = [];
+      chips.forEach(c => {
+        const k = `${(c.label || c.code).trim().toLowerCase()}|${c.color}`;
+        if (!seen.has(k)) { seen.add(k); uniqueChips.push(c); }
+      });
+      const itemsHtml = uniqueChips.map(c => {
+        const sw = (typeof COLOR_SWATCH_MAP !== 'undefined' && COLOR_SWATCH_MAP[c.color]) || {};
+        return `<span class="inline-flex items-center gap-1.5 font-medium text-slate-800"><span class="w-3 h-3 rounded-xs border border-black/20 dark:border-white/25 shrink-0" style="background-color: ${esc(sw.hex || sw.ring || '#94a3b8')}"></span> ${esc(c.label || c.code)}</span>`;
+      }).join(' ');
+      const classItem = `<span class="inline-flex items-center gap-1.5 font-medium text-slate-700"><span class="w-3 h-3 rounded-xs bg-slate-200 border border-slate-400 shrink-0"></span> Class</span>`;
+      const customizeBtn = `<button type="button" data-permission="system_maintenance" data-action="customize-schedule-chips" class="${canCustomize ? '' : 'hidden '}ml-1 text-[10px] font-bold text-indigo-600 hover:underline">✏️ Customize</button>`;
+      keyEl.innerHTML = `<span class="font-bold text-slate-600 uppercase tracking-wider text-[10px]">Color Key:</span> ${itemsHtml} ${classItem} ${customizeBtn}`;
+    }
+    const qfBar = $('editTeacherQuickFillBar');
+    if (qfBar) {
+      qfBar.innerHTML = chips.map(c => {
+        const sw = (typeof COLOR_SWATCH_MAP !== 'undefined' && COLOR_SWATCH_MAP[c.color]) || { cls: 'bg-slate-100 text-slate-800' };
+        return `<button type="button" data-action="quick-fill-period" data-val="${esc(c.code)}" class="px-2 py-0.5 rounded ${esc(sw.cls || 'bg-slate-100 text-slate-800')} font-bold text-[10px] hover:opacity-85">${esc(c.code)}</button>`;
+      }).join(' ');
+    }
+  }
+  window.renderScheduleLegendAndQuickFill = renderScheduleLegendAndQuickFill;
+
+  // ------------------------------------------------------------------ Bell Cycle & Period Rule Engine
+  function resolveClientBellCycle(dateStr) {
+    const ps = (STATE && STATE.portalSettings) || (typeof PORTAL_SETTINGS_DATA !== 'undefined' && PORTAL_SETTINGS_DATA && PORTAL_SETTINGS_DATA.settings) || {};
+    const cfg = (STATE && STATE.bellCycleConfig) || (typeof MASTER_SCHEDULE !== 'undefined' && MASTER_SCHEDULE && MASTER_SCHEDULE.bellCycleConfig) || { mode: 'MON_FRI', anchorDate: (STATE && STATE.today) || '', anchorCycle: 'A', skipDates: [], dateOverrides: {} };
+    const maxPeriods = String(ps.maxPeriods || cfg.maxPeriods || '9');
+    const includeHomeroom = !(ps.includeHomeroom === false || cfg.includeHomeroom === false);
+    const targetDate = dateStr || selectedDate || (STATE && STATE.today) || new Date().toISOString().slice(0, 10);
+    const [y, m, d] = targetDate.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d)), dayIndex = dt.getUTCDay();
+    const WEEKDAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'], SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const weekdayCode = WEEKDAYS[dayIndex] || 'MON', shortDay = SHORT_DAYS[dayIndex] || 'Mon';
+    const mode = ps.bellCycleMode || cfg.mode || 'MON_FRI', override = cfg.dateOverrides && cfg.dateOverrides[targetDate];
+    let cycleCode = '';
+    if (override) {
+      cycleCode = override;
+    } else if (mode === 'MON_FRI') {
+      cycleCode = weekdayCode;
+    } else {
+      const seq = mode === 'A_B_C' ? ['A', 'B', 'C'] : (mode === 'DAY_1_6' ? ['D1', 'D2', 'D3', 'D4', 'D5', 'D6'] : ['A', 'B']);
+      const anchorDate = ps.bellAnchorDate || cfg.anchorDate || targetDate, startIdx = Math.max(0, seq.indexOf(ps.bellAnchorCycle || cfg.anchorCycle || seq[0]));
+      if (targetDate === anchorDate) {
+        cycleCode = seq[startIdx];
+      } else {
+        const [ay, am, ad] = anchorDate.split('-').map(Number);
+        const aDt = new Date(Date.UTC(ay, am - 1, ad)), forward = dt >= aDt, skipSet = new Set(Array.isArray(cfg.skipDates) ? cfg.skipDates : []);
+        let curTime = aDt.getTime() + (forward ? 86400000 : -86400000), steps = 0, endTime = dt.getTime();
+        while (forward ? curTime <= endTime : curTime >= endTime) {
+          const cDt = new Date(curTime), dow = cDt.getUTCDay();
+          if (dow >= 1 && dow <= 5 && !skipSet.has(cDt.toISOString().slice(0, 10))) steps++;
+          curTime += forward ? 86400000 : -86400000;
+        }
+        cycleCode = seq[(((startIdx + (forward ? steps : -steps)) % seq.length) + seq.length) % seq.length];
+      }
+    }
+    const isOverridden = !!override;
+    const badgeLabel = mode === 'MON_FRI' ? `🗓️ M–F · ${shortDay}` : (mode === 'DAY_1_6' ? `Day ${cycleCode.replace('D', '')}${isOverridden ? ' ✏️' : ''}` : `${cycleCode} Day${isOverridden ? ' ✏️' : ''}`);
+    const cycleLabel = mode === 'MON_FRI' ? `Standard M–F (${shortDay})` : (mode === 'DAY_1_6' ? `Day ${cycleCode.replace('D', '')}${isOverridden ? ' (Override)' : ''}` : `${cycleCode} Day${isOverridden ? ' (Override)' : ''}`);
+    const halfDayMaxPeriod = String(ps.halfDayMaxPeriod || cfg.halfDayMaxPeriod || '4');
+    const halfDayDismissalMode = ps.halfDayDismissalMode || cfg.halfDayDismissalMode || 'DISMISS_PM';
+    const isHalfDay = Array.isArray(cfg.halfDayDates) && cfg.halfDayDates.indexOf(targetDate) !== -1;
+    const halfDayLabel = isHalfDay ? (halfDayDismissalMode === 'SHORTENED_ALL' ? `Half-Day (Shortened P1–P${maxPeriods})` : `Half-Day (${includeHomeroom ? 'HR' : 'P1'}–P${halfDayMaxPeriod})`) : '';
+    const fullBadge = badgeLabel + (isHalfDay ? (' · 🕒 ' + halfDayLabel) : '');
+    return { mode, dateStr: targetDate, weekdayCode, shortDay, cycleCode, cycleLabel, badgeLabel: fullBadge, isOverridden, isOverride: isOverridden, isHalfDay, halfDayMaxPeriod, halfDayDismissalMode, halfDayLabel, maxPeriods, includeHomeroom };
+  }
+  window.resolveClientBellCycle = resolveClientBellCycle;
+
+  function getClientActivePeriods(dateStr) {
+    const cycle = resolveClientBellCycle(dateStr), maxP = Math.min(16, Math.max(1, Number(cycle.maxPeriods) || 9)), keys = [];
+    if (cycle.includeHomeroom) keys.push('HR');
+    for (let i = 1; i <= maxP; i++) keys.push(String(i));
+    return keys;
+  }
+  window.getClientActivePeriods = getClientActivePeriods;
+
+  const RULE_DAY_TOKENS = new Set(['MON','TUE','WED','THU','FRI','SAT','SUN','A','B','C','D1','D2','D3','D4','D5','D6','DAY1','DAY2','DAY3','DAY4','DAY5','DAY6','DEFAULT','OTHER','ELSE']);
+
+  function parseClientPeriodRules(rawCell) {
+    if (!rawCell || typeof rawCell !== 'string') return { hasRules: false, segments: [], fallback: '' };
+    const rawParts = rawCell.trim().split(/[/;]/).map(p => p.trim()).filter(Boolean);
+    if (!rawParts.length) return { hasRules: false, segments: [], fallback: '' };
+    let foundRule = false, fallbackVal = '';
+    const segments = [];
+    for (let i = 0; i < rawParts.length; i++) {
+      const part = rawParts[i], colonIdx = part.indexOf(':');
+      if (colonIdx !== -1) {
+        const pfx = part.slice(0, colonIdx).trim().toUpperCase(), val = part.slice(colonIdx + 1).trim();
+        const tokens = pfx.split(',').map(t => t.trim().toUpperCase()).filter(Boolean);
+        if (tokens.length && tokens.every(t => RULE_DAY_TOKENS.has(t))) {
+          foundRule = true;
+          const norm = tokens.map(t => t.startsWith('DAY') ? ('D' + t.slice(3)) : t);
+          segments.push({ raw: part, tokens: norm, value: val, isLab: /\blab\b/i.test(val) });
+          if (norm.some(t => t === 'DEFAULT' || t === 'OTHER' || t === 'ELSE')) fallbackVal = val;
+          continue;
+        }
+      }
+      segments.push({ raw: part, tokens: ['DEFAULT'], value: part, isLab: /\blab\b/i.test(part) });
+      if (!fallbackVal) fallbackVal = part;
+    }
+    if (!foundRule) return { hasRules: false, segments: [], fallback: rawCell.trim() };
+    return { hasRules: true, segments, fallback: fallbackVal || (segments[segments.length - 1] && segments[segments.length - 1].value) || rawCell.trim() };
+  }
+  window.parseClientPeriodRules = parseClientPeriodRules;
+
+  function resolveClientTeacherPeriod(teacher, period, dateStr) {
+    const t = teacher || {}, p = period || '1';
+    const rawValue = p === 'HR' ? (t.homeroom || (t.periods && t.periods.HR) || '') : ((t.periods && t.periods[p]) || (typeof t[p] === 'string' ? t[p] : ''));
+    const cycleInfo = resolveClientBellCycle(dateStr), parsed = parseClientPeriodRules(rawValue);
+    if (!parsed.hasRules) return { rawValue, value: rawValue, kind: typeof classifyClientPeriodKind === 'function' ? classifyClientPeriodKind(rawValue) : 'CLASS', hasRules: false, hasLab: false, isLab: false, matchedToken: '', segments: [], cycleInfo };
+    const segs = parsed.segments;
+    const matched = (cycleInfo.cycleCode && segs.find(s => s.tokens.includes(cycleInfo.cycleCode))) ||
+                    (cycleInfo.weekdayCode && segs.find(s => s.tokens.includes(cycleInfo.weekdayCode))) ||
+                    segs.find(s => s.tokens.some(tk => tk === 'DEFAULT' || tk === 'OTHER' || tk === 'ELSE'));
+    const matchedToken = matched ? (matched.tokens.includes(cycleInfo.cycleCode) ? cycleInfo.cycleCode : (matched.tokens.includes(cycleInfo.weekdayCode) ? cycleInfo.weekdayCode : matched.tokens[0])) : 'OTHER';
+    const value = matched ? matched.value : (parsed.fallback || 'PREP'), kind = typeof classifyClientPeriodKind === 'function' ? classifyClientPeriodKind(value) : 'CLASS';
+    const isLab = /\blab\b/i.test(value), hasLab = segs.some(s => /\blab\b/i.test(s.value)) || /\blab\b/i.test(rawValue);
+    return { rawValue, value, kind, hasRules: true, hasLab, isLab, matchedToken, segments: segs, cycleInfo };
+  }
+  window.resolveClientTeacherPeriod = resolveClientTeacherPeriod;
+
+  function syncBellCycleUi() {
+    const bDate = selectedDate || (STATE && STATE.today) || '', bCycle = resolveClientBellCycle(bDate), bBadge = $('boardBellCycleBadge');
+    if (bBadge) { bBadge.textContent = bCycle.badgeLabel; bBadge.setAttribute('data-tooltip', `Active cycle: ${bCycle.cycleLabel} for ${fmtDate(bCycle.dateStr)}`); }
+    const canManage = (typeof RBAC !== 'undefined' && typeof PERMISSIONS !== 'undefined') && RBAC.can(PERMISSIONS.MANAGE_SCHEDULE);
+    if ($('boardBellCycleAdminBox')) $('boardBellCycleAdminBox').classList.toggle('hidden', !canManage);
+    if ($('boardBellModeSelect')) $('boardBellModeSelect').value = bCycle.mode;
+    const exDate = ($('settingsBellExceptionDate') && $('settingsBellExceptionDate').value) || bDate, exCycle = resolveClientBellCycle(exDate), flipBtn = $('boardFlipCycleBtn');
+    if (flipBtn) {
+      flipBtn.classList.toggle('hidden', !canManage);
+      if (exCycle.isOverride || exCycle.isOverridden) flipBtn.textContent = `↺ Reset (${exCycle.cycleCode} Override)`;
+      else if (exCycle.mode === 'A_B') flipBtn.textContent = exCycle.cycleCode === 'A' ? 'Flip to B Day' : 'Flip to A Day';
+      else if (exCycle.mode === 'A_B_C') flipBtn.textContent = `Flip to ${exCycle.cycleCode === 'A' ? 'B' : (exCycle.cycleCode === 'B' ? 'C' : 'A')} Day`;
+      else if (exCycle.mode === 'DAY_1_6') flipBtn.textContent = `Flip to Day ${((parseInt((exCycle.cycleCode || 'D1').replace('D', ''), 10)) % 6) + 1}`;
+      else flipBtn.textContent = 'Switch to A/B';
+    }
+    const hBtn = $('boardHalfDayBtn');
+    if (hBtn) {
+      hBtn.classList.toggle('hidden', !canManage); hBtn.setAttribute('aria-pressed', exCycle.isHalfDay ? 'true' : 'false');
+      hBtn.textContent = exCycle.isHalfDay ? '🕒 Half-Day ✓' : '🕒 Half-Day';
+      hBtn.classList.toggle('bg-amber-100', exCycle.isHalfDay); hBtn.classList.toggle('border-amber-400', exCycle.isHalfDay); hBtn.classList.toggle('bg-white', !exCycle.isHalfDay);
+    }
+    const maxP = Math.min(16, Math.max(1, Number(bCycle.maxPeriods) || 9));
+    ['periodSelect', 'periodInput', 'finderPeriod', 'labBuilderPeriod'].forEach(id => {
+      const sel = $(id);
+      if (!sel) return;
+      for (let i = 1; i <= maxP; i++) {
+        if (!Array.from(sel.options).some(o => o.value === String(i))) {
+          const opt = document.createElement('option'); opt.value = String(i); opt.textContent = id === 'labBuilderPeriod' ? `Period ${i} (P${i})` : `Period ${i}`; sel.appendChild(opt);
+        }
+      }
+      Array.from(sel.options).forEach(opt => { opt.hidden = (opt.value === 'HR' && !bCycle.includeHomeroom) || (opt.value !== 'HR' && opt.value !== '' && Number(opt.value) > maxP); opt.disabled = opt.hidden; });
+    });
+    const editTh = $('schedEditTh'), p9Box = document.querySelector('[data-period-box="9"]');
+    for (let i = 10; i <= maxP; i++) {
+      if (editTh && editTh.parentElement && !document.querySelector(`[data-period-col="${i}"]`)) {
+        const th = document.createElement('th'); th.scope = 'col'; th.dataset.periodCol = String(i); th.className = 'px-3 py-2.5 border-r border-slate-200'; th.textContent = `Period ${i}`; editTh.parentElement.insertBefore(th, editTh);
+      }
+      if (p9Box && p9Box.parentElement && !document.querySelector(`[data-period-box="${i}"]`)) {
+        const div = document.createElement('div'); div.dataset.periodBox = String(i);
+        div.innerHTML = `<div class="flex items-center justify-between mb-0.5"><label for="editPeriod${i}" class="block text-[10px] font-bold uppercase text-slate-500">Period ${i}</label><button type="button" data-action="open-period-lab-builder" data-period="${i}" class="text-[10px] font-semibold text-indigo-600 hover:underline">🧪 Lab/A-B</button></div><input id="editPeriod${i}" data-period-input="${i}" list="editPeriodValueList" type="text" placeholder="Course - Rm" class="period-sched-input w-full h-8 border border-slate-300 rounded-md px-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" /><div id="editPeriodPreview${i}" class="text-[10px] text-indigo-700 font-medium truncate mt-0.5 min-h-[14px]"></div>`;
+        p9Box.parentElement.appendChild(div);
+      }
+    }
+    document.querySelectorAll('[data-period-col]').forEach(el => { const col = el.dataset.periodCol, hide = col === 'HR' ? !bCycle.includeHomeroom : Number(col) > maxP; el.hidden = hide; el.classList.toggle('hidden', hide); });
+    document.querySelectorAll('[data-period-box]').forEach(el => { const col = el.dataset.periodBox, hide = col === 'HR' ? !bCycle.includeHomeroom : Number(col) > maxP; el.hidden = hide; el.classList.toggle('hidden', hide); });
+    if ($('absenceSelectAmBtn')) $('absenceSelectAmBtn').textContent = '🌅 AM Half (' + (bCycle.includeHomeroom ? 'HR' : 'P1') + '–P' + bCycle.halfDayMaxPeriod + ')';
+    if ($('absenceSelectPmBtn')) $('absenceSelectPmBtn').textContent = '🌇 PM Half (P' + Math.min(maxP, Number(bCycle.halfDayMaxPeriod) + 1) + '–P' + maxP + ')';
+    const prevInput = $('schedPreviewDate');
+    if (prevInput) {
+      if (!prevInput.value) prevInput.value = bDate;
+      const sCycle = resolveClientBellCycle(prevInput.value);
+      const sBadge = $('schedBellCycleBadge');
+      if (sBadge) { sBadge.textContent = sCycle.badgeLabel; sBadge.setAttribute('data-tooltip', `Master schedule preview: ${sCycle.cycleLabel} for ${fmtDate(sCycle.dateStr)}`); }
+      const pillsContainer = $('schedCyclePills');
+      if (pillsContainer) {
+        const pills = [];
+        if (sCycle.mode === 'A_B' || sCycle.mode === 'A_B_C') {
+          pills.push({ type: 'cycle', code: 'A', label: '🅰️ A Day' }, { type: 'cycle', code: 'B', label: '🅱️ B Day' });
+          if (sCycle.mode === 'A_B_C') pills.push({ type: 'cycle', code: 'C', label: '🅲 C Day' });
+        } else if (sCycle.mode === 'DAY_1_6') {
+          ['D1','D2','D3','D4','D5','D6'].forEach((c, i) => pills.push({ type: 'cycle', code: c, label: 'Day ' + (i + 1) }));
+        }
+        ['MON','TUE','WED','THU','FRI'].forEach((c, idx) => pills.push({ type: 'weekday', code: c, label: ['Mon','Tue','Wed','Thu','Fri'][idx] }));
+        pillsContainer.innerHTML = pills.map(p => {
+          const isActive = p.type === 'cycle' ? (sCycle.cycleCode === p.code) : (sCycle.weekdayCode === p.code);
+          const attr = p.type === 'cycle' ? `data-cycle="${esc(p.code)}"` : `data-weekday="${esc(p.code)}"`;
+          const cls = isActive ? 'bg-indigo-600 text-white font-bold border-indigo-600 shadow-2xs' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100';
+          return `<button type="button" data-action="sched-preview-jump" ${attr} aria-pressed="${isActive ? 'true' : 'false'}" class="h-6 px-2 text-[10px] rounded border transition-colors ${cls}">${esc(p.label)}</button>`;
+        }).join('');
+      }
+    }
+  }
+  window.syncBellCycleUi = syncBellCycleUi;
+
+  if (typeof window.applyState === 'function') { const _as = window.applyState; window.applyState = function(...a) { const r = _as.apply(this, a); syncBellCycleUi(); return r; }; }
+  if (typeof window.setGlobalDate === 'function') { const _gd = window.setGlobalDate; window.setGlobalDate = async function(...a) { const r = await _gd.apply(this, a); syncBellCycleUi(); return r; }; }
+
+  /**
+   * Renders a full-cell color-coded Master_Schedule cell (`<td>`).
+   */
+  function renderMatrixCell(val, kind, teacher, periodKey, previewDateStr) {
+    if (!val) {
+      const prepMeta = (typeof SCHEDULE_CELL_META !== 'undefined' && SCHEDULE_CELL_META.PREP) || { td: 'bg-emerald-50/40 text-emerald-700 border-r border-slate-100' };
+      return `<td class="px-3 py-2 font-mono text-[11px] align-middle ${esc(prepMeta.td)}" data-tooltip="Free Period — Available for coverage">Free</td>`;
+    }
+
+    const tObj = teacher || { periods: { [periodKey || '1']: val } };
+    const pKey = periodKey || '1';
+    const dateStr = previewDateStr || ($('schedPreviewDate') && $('schedPreviewDate').value) || selectedDate || (STATE && STATE.today) || '';
+    const meta = resolveClientTeacherPeriod(tObj, pKey, dateStr);
+
+    const effectiveVal = meta.hasRules ? meta.value : val;
+    const effectiveKind = meta.hasRules ? meta.kind : (kind || (typeof classifyClientPeriodKind === 'function' ? classifyClientPeriodKind(effectiveVal) : 'CLASS'));
+
+    let st = null;
+    let isClass = (effectiveKind === 'CLASS');
+    if (typeof ACTIVE_SCHEDULE_CHIPS !== 'undefined' && Array.isArray(ACTIVE_SCHEDULE_CHIPS)) {
+      const upper = String(effectiveVal).trim().toUpperCase();
+      const matchChip = ACTIVE_SCHEDULE_CHIPS.find(c => c.enabled !== false && (upper === c.code || upper.startsWith(c.code + ' ') || upper.startsWith(c.code + '-') || (c.label && upper === c.label.toUpperCase())));
+      if (matchChip) {
+        const sw = (typeof COLOR_SWATCH_MAP !== 'undefined' && COLOR_SWATCH_MAP[matchChip.color]) || { td: 'bg-slate-50/90 text-slate-900 border-r border-slate-100', badge: 'bg-slate-200 text-slate-950 font-bold' };
+        st = { td: sw.td || 'bg-slate-50/90 text-slate-900 border-r border-slate-100', badge: sw.badge || 'bg-slate-200 text-slate-950 font-bold', tag: matchChip.tag !== undefined ? matchChip.tag : matchChip.code, tip: (matchChip.label || matchChip.code) + ': ' + effectiveVal };
+        isClass = (matchChip.behavior === 'CLASS');
+      }
+    }
+
+    if (!st) {
+      const cellMeta = (typeof SCHEDULE_CELL_META !== 'undefined' && SCHEDULE_CELL_META[effectiveKind]) || {};
+      const defTags = { PREP: 'PREP', LUNCH: 'LUNCH', DUTY_BLOCK: 'DUTY', DUTY_OFFICE: 'OFFICE', CLASS: '' };
+      const defTd = { PREP: 'bg-emerald-50/90 text-emerald-900 border-r border-emerald-100/90', LUNCH: 'bg-purple-50/90 text-purple-900 border-r border-purple-100/90', DUTY_BLOCK: 'bg-orange-50/90 text-orange-950 border-r border-orange-100/90', DUTY_OFFICE: 'bg-sky-50/90 text-sky-900 border-r border-sky-100/90', CLASS: 'bg-white text-slate-700 border-r border-slate-100' };
+      const defBadges = { PREP: 'bg-emerald-200/85 text-emerald-950 font-bold', LUNCH: 'bg-purple-200/85 text-purple-950 font-bold', DUTY_BLOCK: 'bg-orange-200/90 text-orange-950 font-bold', DUTY_OFFICE: 'bg-sky-200/85 text-sky-950 font-semibold', CLASS: 'bg-slate-100 text-slate-700' };
+      st = { td: cellMeta.td || defTd[effectiveKind] || defTd.CLASS, badge: cellMeta.badge || defBadges[effectiveKind] || defBadges.CLASS, tag: cellMeta.label !== undefined ? cellMeta.label : (defTags[effectiveKind] || ''), tip: `${cellMeta.label || effectiveKind}: ${effectiveVal}` };
+    }
+
+    if (meta.hasRules) {
+      const cycleTitle = meta.cycleInfo ? meta.cycleInfo.cycleLabel : dateStr;
+      const tooltip = `Active rule for ${cycleTitle}: "${meta.value}" (${meta.matchedToken || 'Active'}). Full definition: ${meta.rawValue}`;
+      const otherSegs = (meta.segments || []).filter(s => !(s.tokens || []).includes(meta.matchedToken));
+      const altSummary = otherSegs.map(s => {
+        const isDef = (s.tokens || []).some(tk => tk === 'DEFAULT' || tk === 'OTHER' || tk === 'ALL');
+        const tag = isDef ? 'Other days' : (s.tokens || []).join('/');
+        return `${s.isLab ? '🧪 ' : ''}${tag}: ${s.value}`;
+      }).join(' · ');
+      const activeBadge = meta.isLab
+        ? `🧪 ${meta.matchedToken} LAB`
+        : `🔄 ${meta.matchedToken === 'DEFAULT' ? 'REG' : (meta.matchedToken || 'ACTIVE')}`;
+      return `<td class="px-2.5 py-1.5 align-middle ${esc(st.td)}" data-tooltip="${esc(tooltip)}">
+        <div class="min-w-[120px] max-w-[165px] space-y-0.5">
+          <div class="flex items-center gap-1.5">
+            <span class="px-1 py-0.5 rounded bg-indigo-100 text-indigo-900 font-bold text-[9px] shrink-0">${esc(activeBadge)}</span>
+            ${st.tag ? `<span class="px-1.5 py-0.5 rounded text-[9px] uppercase tracking-wider shrink-0 ${esc(st.badge)}">${esc(st.tag)}</span>` : ''}
+            <span class="truncate text-[11px] ${isClass ? 'font-medium text-slate-800' : ''}">${esc(effectiveVal)}</span>
+          </div>
+          <div class="text-[10px] text-slate-500 truncate" title="${esc(meta.rawValue)}">${esc(altSummary || meta.rawValue)}</div>
+        </div>
+      </td>`;
+    }
+
+    return `<td class="px-2.5 py-2 align-middle ${esc(st.td)}" data-tooltip="${esc(st.tip)}">
+      <div class="flex items-center gap-1.5 min-w-[115px] max-w-[155px]">
+        ${st.tag ? `<span class="px-1.5 py-0.5 rounded text-[9px] uppercase tracking-wider shrink-0 ${esc(st.badge)}">${esc(st.tag)}</span>` : ''}
+        <span class="truncate text-[11px] ${isClass ? 'font-medium text-slate-800' : ''}">${esc(val)}</span>
+      </div>
+    </td>`;
+  }
+
+  // ------------------------------------------------------------------ master schedule
+  async function loadMasterSchedule(silent) {
+    const task = async () => {
+      try {
+        MASTER_SCHEDULE = await run('getMasterScheduleData');
+        renderMasterSchedule();
+      } catch (err) {
+        $('schedMatrixBody').innerHTML = `<tr><td colspan="13" class="p-4 text-center text-red-600">Error loading schedule: ${esc(err.message || err)}</td></tr>`;
+      }
+    };
+    return silent ? task() : withBusy(task);
+  }
+
+  function renderMasterSchedule() {
+    renderScheduleLegendAndQuickFill();
+    syncBellCycleUi();
+    const data = MASTER_SCHEDULE;
+    if (!data) return;
+
+    const prevInput = $('schedPreviewDate');
+    if (prevInput && !prevInput.value) prevInput.value = selectedDate || (STATE && STATE.today) || '';
+    const previewDateStr = (prevInput && prevInput.value) || selectedDate || (STATE && STATE.today) || '';
+    const bCycle = resolveClientBellCycle(previewDateStr);
+    const maxP = Math.min(16, Math.max(1, Number(bCycle.maxPeriods) || 9));
+
+    const q = ($('schedSearch').value || '').toLowerCase().trim();
+    const dept = $('schedDeptFilter').value;
+    const canManage = RBAC.can(PERMISSIONS.MANAGE_SCHEDULE);
+    if ($('schedEditTh')) $('schedEditTh').classList.toggle('hidden', !canManage);
+
+    const depts = data.departments || [];
+    if ($('schedDeptFilter').options.length <= 1) {
+      $('schedDeptFilter').innerHTML = '<option value="">All departments</option>' + depts.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+    }
+
+    const filtered = data.teachers.filter(t => {
+      if (dept && t.department !== dept) return false;
+      if (!q) return true;
+      if (t.name.toLowerCase().includes(q) || t.email.toLowerCase().includes(q) || (t.homeroom && t.homeroom.toLowerCase().includes(q))) return true;
+      return Object.values(t.periods).some(v => v.toLowerCase().includes(q));
+    });
+
+    $('schedTeacherCount').textContent = `Showing ${filtered.length} of ${data.teachers.length} staff`;
+
+    const activeNumbered = Array.from({ length: maxP }, (_, i) => String(i + 1));
+    const colSpan = (canManage ? 1 : 0) + 2 + (bCycle.includeHomeroom ? 1 : 0) + maxP;
+    $('schedMatrixBody').innerHTML = filtered.length ? filtered.map(t => `
+      <tr class="group hover:bg-slate-50/80 transition-colors">
+        <td class="px-3.5 py-2.5 align-middle font-medium sticky left-0 bg-white group-hover:bg-slate-50 z-10 border-r border-slate-200 sticky-col-shadow">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-slate-900 font-semibold" data-tooltip="${esc(staffRoleTooltip(t.email || t.name, t))}">${esc(t.name)}</span>
+            ${(t.role === 'SUB' || t.subSchedule) ? `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 text-[9px] font-bold uppercase" data-tooltip="${esc('Substitute — In building: ' + (t.subSchedule ? t.subSchedule.daysLabel : 'Mon–Fri') + (t.subSchedule && t.subSchedule.note ? ' (' + t.subSchedule.note + ')' : ''))}">Sub · ${esc(t.subSchedule ? t.subSchedule.daysLabel : 'Mon–Fri')}</span>` : ''}
+            ${t.role === 'ADMIN' ? '<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[9px] font-bold uppercase">Admin</span>' : ''}
+            ${t.exemption && t.exemption.state === 'ACTIVE' ? `<span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[9px] font-bold uppercase" data-tooltip="${esc(t.exemption.label + (t.exemption.reason ? ': ' + t.exemption.reason : ''))}">Exempt</span>` : ''}
+          </div>
+          <div class="text-[10px] text-slate-500 font-mono">${esc(typeof formatDisplayEmail === 'function' ? formatDisplayEmail(t.email) : t.email)}</div>
+        </td>
+        <td class="px-3 py-2.5 align-middle text-slate-600 font-medium border-r border-slate-100">${esc(t.department)}</td>
+        ${bCycle.includeHomeroom ? `<td class="px-2.5 py-2.5 align-middle text-center border-r border-slate-100 ${t.homeroom ? 'bg-slate-50/90 font-semibold text-slate-800' : 'text-slate-300'}">${t.homeroom ? esc(t.homeroom) : '—'}</td>` : ''}
+        ${activeNumbered.map(p => renderMatrixCell(t.periods[p], t.periodKinds ? t.periodKinds[p] : undefined, t, p, previewDateStr)).join('')}
+        ${canManage ? `<td class="px-3 py-2 align-middle text-right border-l border-slate-100"><button type="button" data-action="open-edit-teacher" data-email="${esc(t.email)}" class="text-indigo-600 hover:text-indigo-900 font-semibold px-2.5 py-1.5 rounded hover:bg-indigo-50 whitespace-nowrap">✏️ Edit</button></td>` : ''}
+      </tr>`).join('') : `<tr><td colspan="${colSpan}" class="px-4 py-6 text-center text-slate-500">No matching teachers.</td></tr>`;
+  }
+
+  async function runAvailabilityFinder() {
+    return withBusy(async () => {
+      const p = $('finderPeriod').value;
+      const d = $('finderDate').value || selectedDate || (STATE && STATE.today);
+      if (d && d !== selectedDate) { selectedDate = d; if ($('boardDate')) $('boardDate').value = d; }
+      $('finderResults').innerHTML = '<div class="py-6 text-center text-slate-500"><span class="spinner mr-2"></span>Checking teacher availability &amp; RL affinities...</div>';
+      try {
+        const res = await run('getStaffAvailabilityByPeriod', p, d);
+        renderFinderResults(res);
+      } catch (err) {
+        $('finderResults').innerHTML = `<div class="p-4 bg-red-50 text-red-700 rounded-lg text-sm">${esc(err.message || err)}</div>`;
+      }
+    });
+  }
+
+  function renderFinderResults(res) {
+    const openSlots = res.openSlots || [];
+    const openBanner = openSlots.length
+      ? `<div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2"><div><b>${openSlots.length} Open Coverage Need(s)</b> for ${esc(res.periodLabel)} on ${esc(fmtDate(res.dateStr))}: ${openSlots.map(s => `<b data-tooltip="${esc(staffRoleTooltip(s.absentTeacher))}">${esc(s.absentTeacher)}</b> (${esc(s.location)})`).join(', ')}</div><span class="text-[11px] font-semibold text-indigo-700">Click Assign on any staff card to review &amp; cover</span></div>`
+      : `<div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-600">No open coverage slots posted for <b>${esc(res.periodLabel)}</b> on ${esc(fmtDate(res.dateStr))}.</div>`;
+
+    const section = (title, items, badgeCls, subtitle) => `
+      <div class="border border-slate-200 rounded-xl p-4 bg-white space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="font-semibold text-slate-800 text-sm flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full shrink-0 ${badgeCls}"></span><span>${esc(title)} (${(items || []).length})</span></h3>
+          <span class="text-xs text-slate-500">${esc(subtitle || '')}</span>
+        </div>
+        ${(items && items.length) ? `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 pt-1">
+          ${items.map(t => {
+            const rlScore = t.rl ? t.rl.rlScore : null, rlTip = t.rl && t.rl.reasons ? t.rl.reasons.join(' • ') : '';
+            const pacing = (t.rl && t.rl.pacing) || (t.evaluation && t.evaluation.pacing) || null;
+            let pacingChip = '';
+            if (pacing && res.period !== 'HR') {
+              if (pacing.createsLongStreak) pacingChip = `<span class="chip bg-amber-100 text-amber-900 text-[10px]" data-tooltip="${esc('Creates ' + pacing.streakWithSlot + ' consecutive active periods (' + pacing.streakRangeLabel + ') without a Prep/Lunch break')}">⚠️ ${pacing.streakWithSlot} in a row (${esc(pacing.streakRangeLabel)})</span>`;
+              else if (pacing.streakWithSlot <= 3 && (!t.evaluation || !t.evaluation.hardBlock)) pacingChip = `<span class="chip bg-emerald-50 text-emerald-800 text-[10px]" data-tooltip="${esc('Healthy pacing: ' + pacing.streakWithSlot + ' consecutive period(s) (' + pacing.streakRangeLabel + '), ' + pacing.remainingPreps + ' Prep & ' + pacing.remainingLunches + ' Lunch remaining')}">✓ ${pacing.streakWithSlot} in a row</span>`;
+            }
+            return `
+              <div class="border border-slate-200 rounded-lg p-2.5 bg-slate-50/50 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 text-xs hover:border-indigo-200 transition-colors">
+                <div class="min-w-0">
+                  <div class="font-medium text-slate-800 flex flex-wrap items-center gap-1.5">
+                    <span data-tooltip="${esc(staffRoleTooltip(t.email || t.name, t))}">${esc(t.name)}</span>
+                    ${(t.role === 'SUB' || t.subSchedule) ? `<span class="chip bg-emerald-100 text-emerald-900 text-[10px]" data-tooltip="${esc('Substitute — Days in building: ' + (t.subSchedule ? t.subSchedule.daysLabel : 'Mon–Fri'))}">🧑‍🏫 Sub (${esc(t.subSchedule ? t.subSchedule.daysLabel : 'Mon–Fri')})</span>` : ''}
+                    ${rlScore !== null ? `<span class="chip bg-indigo-50 text-indigo-700 text-[10px]" data-tooltip="${esc(rlTip)}">🤖 ${rlScore}%</span>` : ''}
+                    ${pacingChip}
+                  </div>
+                  <div class="text-[11px] text-slate-500 truncate">${esc(t.department)} · ${esc(t.scheduleValue || 'Free')}</div>
+                </div>
+                ${RBAC.can(PERMISSIONS.ASSIGN_COVERAGE) ? `<button data-action="quick-assign-finder" data-email="${esc(t.email)}" data-name="${esc(t.name)}" data-period="${esc(res.period)}" data-date="${esc(res.dateStr)}" class="bg-indigo-600 text-white hover:bg-indigo-500 px-3 py-1.5 rounded-md text-[11px] font-medium whitespace-nowrap shadow-2xs shrink-0">Assign</button>` : ''}
+              </div>`;
+          }).join('')}
+        </div>` : '<p class="text-xs text-slate-400">None</p>'}
+      </div>`;
+
+    $('finderResults').innerHTML = `<div class="text-xs font-semibold uppercase text-slate-500">Breakdown for ${esc(res.periodLabel)} (${esc(fmtDate(res.dateStr))})</div>${openBanner}` +
+      section('Available on Prep / Free Period', res.availablePrep, 'bg-emerald-500', 'Best options for coverage (sorted by 🤖 RL affinity)') +
+      section('Available on Office Duty', res.availableOffice, 'bg-blue-500', 'Available') +
+      section('Scheduled for Cafeteria / Hall Duty', res.availableDuty, 'bg-orange-500', 'Admin assignment permitted with warning') +
+      section('On Scheduled Lunch', res.availableLunch, 'bg-purple-500', 'Warning: Conflicts with lunch') +
+      (res.exempt && res.exempt.length ? section('Coverage Exempt Staff', res.exempt, 'bg-slate-400', 'Active coverage exemption (Admin override required)') : '') +
+      section('Teaching Own Scheduled Class', res.busyTeaching, 'bg-slate-400', 'Hard conflict (Admin double-book override possible)') +
+      section('Absent Today or Already Covering', res.absentOrCovering, 'bg-red-500', 'Unavailable / Double-Booked');
+  }
+
+  function saveBellCycleConfig(payload) {
+    withBusy(async () => {
+      const res = await run('setBellCycleConfig', payload);
+      handleResult(res);
+      if (res && res.state) { applyState(res.state); return; }
+      if (res && res.bellCycleConfig) { if (STATE) STATE.bellCycleConfig = res.bellCycleConfig; }
+      else {
+        if (!STATE.bellCycleConfig) STATE.bellCycleConfig = { mode: payload.mode, dateOverrides: {} };
+        if (payload.mode) STATE.bellCycleConfig.mode = payload.mode;
+        if (payload.overrideCycle) (STATE.bellCycleConfig.dateOverrides = STATE.bellCycleConfig.dateOverrides || {})[payload.targetDate] = payload.overrideCycle;
+        else if (payload.dateOverrides && payload.dateOverrides[payload.targetDate] === '') delete (STATE.bellCycleConfig.dateOverrides = STATE.bellCycleConfig.dateOverrides || {})[payload.targetDate];
+      }
+      syncBellCycleUi(); renderMasterSchedule();
+    });
+  }
+
+  // ------------------------------------------------------------------ UI event registrations
+  registerActions({
+    'sched-preview-jump': btn => {
+      const prevInput = $('schedPreviewDate');
+      const baseDate = (prevInput && prevInput.value) || selectedDate || (STATE && STATE.today) || new Date().toISOString().slice(0, 10);
+      const [by, bm, bd] = baseDate.split('-').map(Number);
+      const bDt = new Date(Date.UTC(by, bm - 1, bd));
+      const mondayDt = new Date(bDt.getTime() + (bDt.getUTCDay() === 0 ? -6 : 1 - bDt.getUTCDay()) * 86400000);
+      let targetDate = '';
+      if (btn.dataset.weekday) {
+        const offset = { MON: 0, TUE: 1, WED: 2, THU: 3, FRI: 4 }[btn.dataset.weekday] || 0;
+        targetDate = new Date(mondayDt.getTime() + offset * 86400000).toISOString().slice(0, 10);
+      } else if (btn.dataset.cycle) {
+        for (let i = 0; i < 14; i++) {
+          const iso = new Date(mondayDt.getTime() + i * 86400000).toISOString().slice(0, 10);
+          if (resolveClientBellCycle(iso).cycleCode === btn.dataset.cycle) { targetDate = iso; break; }
+        }
+      }
+      if (targetDate && prevInput) { prevInput.value = targetDate; syncBellCycleUi(); renderMasterSchedule(); }
+    }
+  }, { busySafe: true });
+  registerActions({
+    'toggle-sched-view': btn => {
+      schedView = btn.dataset.view;
+      const isMat = schedView === 'matrix';
+      $('btnSchedMatrix').className = isMat ? 'bg-white text-slate-800 px-3 py-1.5 rounded-md shadow-2xs' : 'text-slate-600 hover:text-slate-800 px-3 py-1.5 rounded-md';
+      $('btnSchedFinder').className = !isMat ? 'bg-white text-slate-800 px-3 py-1.5 rounded-md shadow-2xs' : 'text-slate-600 hover:text-slate-800 px-3 py-1.5 rounded-md';
+      $('btnSchedMatrix').setAttribute('aria-pressed', String(isMat));
+      $('btnSchedFinder').setAttribute('aria-pressed', String(!isMat));
+      $('schedMatrixContainer').classList.toggle('hidden', !isMat);
+      $('schedFinderContainer').classList.toggle('hidden', isMat);
+      if (!isMat) runAvailabilityFinder();
+    },
+    'flip-date-bell-cycle': () => {
+      const d = ($('settingsBellExceptionDate') && $('settingsBellExceptionDate').value) || selectedDate || (STATE && STATE.today) || '';
+      const info = resolveClientBellCycle(d);
+      if (info.isOverride || info.isOverridden) { saveBellCycleConfig({ mode: info.mode, targetDate: d, overrideCycle: '', dateOverrides: { [d]: '' } }); return; }
+      let nextCycle = 'B', nextMode = info.mode;
+      if (info.mode === 'A_B') nextCycle = (info.cycleCode === 'A') ? 'B' : 'A';
+      else if (info.mode === 'A_B_C') { const seq = ['A', 'B', 'C']; nextCycle = seq[(seq.indexOf(info.cycleCode) + 1) % seq.length]; }
+      else if (info.mode === 'DAY_1_6') { const seq = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6']; nextCycle = seq[(seq.indexOf(info.cycleCode) + 1) % seq.length]; }
+      else { nextMode = 'A_B'; nextCycle = 'B'; }
+      saveBellCycleConfig({ mode: nextMode, targetDate: d, overrideCycle: nextCycle, dateOverrides: { [d]: nextCycle } });
+    },
+    'toggle-date-half-day': () => {
+      const d = ($('settingsBellExceptionDate') && $('settingsBellExceptionDate').value) || selectedDate || (STATE && STATE.today) || '';
+      withBusy(async () => {
+        handleResult(await run('setBellCycleConfig', { toggleHalfDayDate: d, targetDate: d }));
+        if ($('absenceTeacher') && $('absenceTeacher').value && typeof handleAbsenceTeacherChange === 'function') handleAbsenceTeacherChange();
+      });
+    },
+    'run-finder': () => runAvailabilityFinder()
+  });
+
+  registerChangeHandlers({
+    finderDate: target => setGlobalDate(target.value),
+    finderPeriod: () => runAvailabilityFinder(),
+    schedDeptFilter: () => renderMasterSchedule(),
+    schedPreviewDate: () => { syncBellCycleUi(); renderMasterSchedule(); },
+    settingsBellExceptionDate: () => syncBellCycleUi(),
+    boardBellModeSelect: target => saveBellCycleConfig({ mode: target.value, targetDate: selectedDate || (STATE && STATE.today) || '' })
+  });
+
+  registerInputHandlers({ schedSearch: () => renderMasterSchedule() });
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => { renderScheduleLegendAndQuickFill(); syncBellCycleUi(); });
+  } else { renderScheduleLegendAndQuickFill(); syncBellCycleUi(); }
+</script>

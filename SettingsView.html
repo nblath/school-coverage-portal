@@ -1,0 +1,477 @@
+<!-- =================================================================== -->
+<!-- TAB 6: PORTAL SETTINGS & EMAIL DELIVERY CONTROLS (ADMIN-ONLY)       -->
+<!-- =================================================================== -->
+<div id="tabViewSettings" role="tabpanel" aria-labelledby="tabBtnSettings" data-permission="system_maintenance" class="hidden space-y-5">
+  <!-- Header Card -->
+  <div class="bg-white rounded-xl shadow-xs border border-slate-200 p-5 flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <h2 id="settingsTitle" class="text-base font-bold text-slate-900 flex items-center gap-2">
+        <span aria-hidden="true">⚙️</span> Portal Settings &amp; Email Delivery Controls
+      </h2>
+      <p class="text-xs text-slate-500 mt-0.5">
+        Configure internal Google Workspace email delivery (<code class="font-mono text-[11px]">DRY_RUN</code> default, anti-spam debounce queue, or immediate send), sender identity, and scheduling safeguards.
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="button" data-action="settings-refresh" class="border border-slate-300 bg-white text-slate-700 px-3 py-2 rounded-lg text-xs font-semibold hover:bg-slate-50">
+        ↻ Refresh Status
+      </button>
+      <button type="button" data-action="settings-save" class="bg-indigo-600 text-white px-4 py-2 rounded-lg text-xs font-semibold hover:bg-indigo-500 shadow-2xs">
+        💾 Save Settings
+      </button>
+    </div>
+  </div>
+
+  <!-- Settings Category Sub-Tabs -->
+  <div role="tablist" aria-label="Settings Categories" class="flex flex-wrap items-center gap-1.5 bg-white p-1.5 rounded-xl border border-slate-200 shadow-2xs text-xs font-semibold">
+    <button type="button" role="tab" id="settingsSubtabBtn_email" aria-selected="true" aria-controls="settingsSubpanel_email" tabindex="0" data-action="settings-subtab" data-subtab="email" class="settings-subtab-btn px-3.5 py-2 rounded-lg bg-indigo-600 text-white shadow-2xs transition-colors inline-flex items-center gap-1.5"><span aria-hidden="true">📧</span> <span>School, Bell &amp; Email</span></button>
+    <button type="button" role="tab" id="settingsSubtabBtn_access" aria-selected="false" aria-controls="settingsSubpanel_access" tabindex="-1" data-action="settings-subtab" data-subtab="access" class="settings-subtab-btn px-3.5 py-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5"><span aria-hidden="true">🔐</span> <span>Access, Sign-In &amp; Guests</span></button>
+    <button type="button" role="tab" id="settingsSubtabBtn_chips" aria-selected="false" aria-controls="settingsSubpanel_chips" tabindex="-1" data-action="settings-subtab" data-subtab="chips" class="settings-subtab-btn px-3.5 py-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5"><span aria-hidden="true">🎨</span> <span>Legend, Chips &amp; Rules</span></button>
+    <button type="button" role="tab" id="settingsSubtabBtn_outbox" aria-selected="false" aria-controls="settingsSubpanel_outbox" tabindex="-1" data-action="settings-subtab" data-subtab="outbox" class="settings-subtab-btn px-3.5 py-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5"><span aria-hidden="true">📬</span> <span>Outbox &amp; Queue</span> <span id="settingsQueueBadge" class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">0 Queued</span></button>
+    <button type="button" role="tab" id="settingsSubtabBtn_health" aria-selected="false" aria-controls="settingsSubpanel_health" tabindex="-1" data-action="settings-subtab" data-subtab="health" class="settings-subtab-btn px-3.5 py-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5"><span aria-hidden="true">🩺</span> <span>System Health &amp; Maintenance</span></button>
+  </div>
+
+  <!-- SUBPANEL 1: Email Delivery & Sender Routing -->
+  <div id="settingsSubpanel_email" role="tabpanel" aria-labelledby="settingsSubtabBtn_email" class="space-y-5">
+    <!-- SECTION 1: Email Delivery Mode (Default: Dry-Run Off) -->
+    <div class="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900">1. Email Delivery Mode (Default: Dry-Run Off)</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Choose how coverage confirmations, assignments, swaps, and release notifications are delivered.</p>
+        </div>
+        <span id="settingsActiveModePill" class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300">Mode: DRY_RUN (Off)</span>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-3.5" role="radiogroup" aria-label="Email Delivery Mode">
+        <!-- Card 1: DRY_RUN -->
+        <div data-action="select-email-mode" data-mode="DRY_RUN" id="emailModeCard_DRY_RUN" class="email-mode-card cursor-pointer rounded-xl border-2 border-indigo-600 bg-indigo-50/40 p-4 space-y-2 transition-colors">
+          <div class="flex items-start justify-between gap-2">
+            <label class="inline-flex items-center gap-2 font-bold text-slate-900 text-xs cursor-pointer"><input type="radio" name="settingsEmailMode" value="DRY_RUN" id="radioEmailModeDryRun" checked class="text-indigo-600 focus:ring-indigo-500" /><span>🔇 Off / Dry-Run Log Only</span></label>
+            <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">DEFAULT</span>
+          </div>
+          <p class="text-xs text-slate-600 leading-relaxed">Emails are <b>NOT</b> sent via Gmail. All notifications are simulated and logged in the Outbox below for safe testing and verification.</p>
+        </div>
+
+        <!-- Card 2: DELAYED_QUEUE -->
+        <div data-action="select-email-mode" data-mode="DELAYED_QUEUE" id="emailModeCard_DELAYED_QUEUE" class="email-mode-card cursor-pointer rounded-xl border-2 border-slate-200 bg-white hover:border-slate-300 p-4 space-y-2.5 transition-colors">
+          <div class="flex items-start justify-between gap-2">
+            <label class="inline-flex items-center gap-2 font-bold text-slate-900 text-xs cursor-pointer"><input type="radio" name="settingsEmailMode" value="DELAYED_QUEUE" id="radioEmailModeDelayed" class="text-indigo-600 focus:ring-indigo-500" /><span>⏳ Delayed / Anti-Spam Queue</span></label>
+            <span class="px-2 py-0.5 rounded bg-sky-100 text-sky-900 text-[10px] font-bold">RECOMMENDED</span>
+          </div>
+          <p class="text-xs text-slate-600 leading-relaxed">Emails are held in a pending queue before sending. If you modify, swap, release, or cancel a coverage assignment seconds later, the pending email is automatically superseded so teachers are never spammed!</p>
+          <div class="pt-1 flex items-center justify-between gap-2 border-t border-slate-200/80 text-xs">
+            <label for="settingsEmailDelayMinutes" class="font-semibold text-slate-700">Hold Window:</label>
+            <select id="settingsEmailDelayMinutes" class="h-8 border border-slate-300 rounded-lg px-2 text-xs bg-white font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="1">1 min</option><option value="2">2 mins</option><option value="3" selected>3 mins</option><option value="5">5 mins</option><option value="10">10 mins</option><option value="15">15 mins</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Card 3: IMMEDIATE -->
+        <div data-action="select-email-mode" data-mode="IMMEDIATE" id="emailModeCard_IMMEDIATE" class="email-mode-card cursor-pointer rounded-xl border-2 border-slate-200 bg-white hover:border-slate-300 p-4 space-y-2 transition-colors">
+          <div class="flex items-start justify-between gap-2">
+            <label class="inline-flex items-center gap-2 font-bold text-slate-900 text-xs cursor-pointer"><input type="radio" name="settingsEmailMode" value="IMMEDIATE" id="radioEmailModeImmediate" class="text-indigo-600 focus:ring-indigo-500" /><span>⚡ Send Immediately on Save</span></label>
+            <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold">LIVE</span>
+          </div>
+          <p class="text-xs text-slate-600 leading-relaxed">Sends live <code class="font-mono text-[11px]">@school.edu</code> emails immediately via <code class="font-mono text-[11px]">MailApp.sendEmail()</code> on every claim, assignment, or release.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- SECTION 2 & SECTION 3 Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <!-- SECTION 2: School Identity, Half-Day Definition & Sender Routing -->
+      <div class="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-4">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900">2. School Identity, Bell Schedule &amp; Sender Routing</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Internal Google Workspace delivery guaranteeing SPF/DMARC compliance.</p>
+        </div>
+
+        <div class="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5 space-y-1.5 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-bold text-indigo-950">Deploying Workspace Account:</span>
+            <span id="settingsDeployingEmail" class="font-mono font-bold text-indigo-800 bg-white px-2 py-0.5 rounded border border-indigo-200">admin@school.edu</span>
+          </div>
+          <p class="text-[11px] text-slate-600 leading-relaxed">Because the web app runs with <code class="font-mono">executeAs: USER_DEPLOYING</code>, <code class="font-mono">MailApp.sendEmail()</code> sends from the deploying school account above.</p>
+        </div>
+
+        <div class="space-y-3 text-xs">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-2.5 rounded-lg border border-slate-200 bg-slate-50/70">
+            <div class="sm:col-span-2">
+              <label for="settingsSchoolName" class="block font-bold text-slate-800 mb-0.5">School / Building Name (<code class="font-mono text-[10px]">schoolName</code>)</label>
+              <input id="settingsSchoolName" type="text" maxlength="80" placeholder="e.g. Lincoln High School (shown in header, printouts &amp; emails)" class="w-full h-8 border border-slate-300 rounded-lg px-2.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div><label for="settingsMaxPeriods" class="block font-bold text-slate-800 mb-0.5">Total Daily Bell Periods (<code class="font-mono text-[10px]">maxPeriods</code>)</label><div class="flex items-center gap-2"><input id="settingsMaxPeriods" type="number" min="1" max="16" step="1" value="9" aria-describedby="settingsMaxPeriodsHint" class="w-20 h-8 border border-slate-300 rounded-lg px-2.5 text-xs bg-white font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500" /><span id="settingsMaxPeriodsHint" class="text-[11px] font-semibold text-slate-600">Periods P1–P9 (1–16)</span></div></div>
+            <div><label for="settingsIncludeHomeroom" class="block font-bold text-slate-800 mb-0.5">Homeroom Period (<code class="font-mono text-[10px]">HR</code>)</label><select id="settingsIncludeHomeroom" class="w-full h-8 border border-slate-300 rounded-lg px-2 text-xs bg-white font-semibold text-slate-800"><option value="true" selected>Include Homeroom (HR)</option><option value="false">No Homeroom (Start at P1)</option></select></div>
+            <div><label for="settingsBellCycleMode" class="block font-bold text-slate-800 mb-0.5">Bell Rotation Mode (<code class="font-mono text-[10px]">bellCycleMode</code>)</label><select id="settingsBellCycleMode" class="w-full h-8 border border-slate-300 rounded-lg px-2 text-xs bg-white font-semibold text-slate-800"><option value="MON_FRI">Standard Mon–Fri (+ Weekly Labs)</option><option value="A_B">A / B Day Alternating Rotation</option><option value="A_B_C">A / B / C 3-Day Rotation</option><option value="DAY_1_6">Day 1–6 Rotating Cycle</option></select></div>
+            <div><label for="settingsBellAnchorCycle" class="block font-bold text-slate-800 mb-0.5">Cycle Anchor Start (<code class="font-mono text-[10px]">anchor</code>)</label><div class="flex items-center gap-1"><input id="settingsBellAnchorDate" type="date" aria-label="Cycle anchor start date" class="flex-1 min-w-0 h-8 border border-slate-300 rounded-lg px-1.5 text-xs bg-white text-slate-800" /><select id="settingsBellAnchorCycle" aria-label="Starting cycle day on anchor date" class="h-8 border border-slate-300 rounded-lg px-1.5 text-xs bg-white font-bold text-indigo-800"><option value="A">A Day</option><option value="B">B Day</option><option value="C">C Day</option><option value="D1">Day 1</option><option value="D2">Day 2</option><option value="D3">Day 3</option><option value="D4">Day 4</option><option value="D5">Day 5</option><option value="D6">Day 6</option></select></div></div>
+            <div><label for="settingsHalfDayMaxPeriod" class="block font-bold text-slate-800 mb-0.5">Half-Day Cutoff Period (<code class="font-mono text-[10px]">halfDayMaxPeriod</code>)</label><div class="flex items-center gap-2"><input id="settingsHalfDayMaxPeriod" type="number" min="1" max="15" step="1" value="4" aria-describedby="settingsHalfDayCutoffHint" class="w-20 h-8 border border-slate-300 rounded-lg px-2.5 text-xs bg-white font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500" /><span id="settingsHalfDayCutoffHint" class="text-[11px] font-semibold text-slate-600">AM: HR–P4 · PM: P5–P9</span></div></div>
+            <div><label for="settingsHalfDayDismissalMode" class="block font-bold text-slate-800 mb-0.5">School-Wide Half-Day Bell Mode</label><select id="settingsHalfDayDismissalMode" class="w-full h-8 border border-slate-300 rounded-lg px-2 text-xs bg-white font-semibold text-slate-800"><option value="DISMISS_PM">Dismiss Afternoon Classes After Cutoff</option><option value="SHORTENED_ALL">Shortened Bells (All Periods Meet)</option></select></div>
+            <div class="sm:col-span-2"><label for="settingsSubMaxClasses" class="block font-bold text-slate-800 mb-0.5">Substitute Max Coverages / Day (<code class="font-mono text-[10px]">subMaxClasses</code>)</label><div class="flex flex-wrap items-center gap-2"><input id="settingsSubMaxClasses" type="number" min="1" max="16" step="1" value="7" aria-describedby="settingsSubMaxClassesHint" class="w-20 h-8 border border-slate-300 rounded-lg px-2.5 text-xs bg-white font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500" /><span id="settingsSubMaxClassesHint" class="text-[11px] font-semibold text-slate-600">Substitutes cover up to 7 classes/day before overload warning</span></div></div>
+            <div class="sm:col-span-2 pt-1.5 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2"><span class="text-[11px] font-semibold text-slate-700">Date Override (Snow Day / Early Dismissal):</span><div class="inline-flex flex-wrap items-center gap-1.5"><input id="settingsBellExceptionDate" type="date" aria-label="Date for half-day or cycle override" class="h-7 border border-slate-300 rounded px-2 text-xs bg-white text-slate-800" /><button type="button" id="boardHalfDayBtn" data-action="toggle-date-half-day" aria-pressed="false" class="h-7 px-2 rounded border border-amber-300 bg-white text-amber-900 font-bold text-[11px] hover:bg-amber-50">🕒 Toggle Half-Day</button><button type="button" id="boardFlipCycleBtn" data-action="flip-date-bell-cycle" class="h-7 px-2 rounded bg-indigo-600 text-white font-bold text-[11px] hover:bg-indigo-500">Flip Cycle Day</button></div></div>
+          </div>
+
+          <div>
+            <label for="settingsSenderName" class="block font-bold text-slate-700 mb-1">Sender Display Name</label>
+            <input id="settingsSenderName" type="text" maxlength="80" placeholder="School Coverage Portal" class="w-full h-9 border border-slate-300 rounded-lg px-3 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label for="settingsReplyTo" class="block font-bold text-slate-700 mb-1">Coordinator Reply-To Address <span class="font-normal text-slate-400">(Where teacher replies go)</span></label>
+            <input id="settingsReplyTo" type="email" maxlength="120" placeholder="coverage-office@school.edu (defaults to acting admin)" class="w-full h-9 border border-slate-300 rounded-lg px-3 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label for="settingsFromAlias" class="block font-bold text-slate-700 mb-1">Send-As Alias (<code class="font-mono text-[11px]">fromAlias</code>)</label>
+            <select id="settingsFromAlias" class="w-full h-9 border border-slate-300 rounded-lg px-2.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"><option value="">Default Primary Account</option></select>
+          </div>
+        </div>
+      </div>
+
+      <!-- SECTION 3: Notification Event Toggles & Scheduling Safeguards -->
+      <div class="bg-white rounded-xl shadow-xs border border-slate-200 p-5 flex flex-col justify-between space-y-4">
+        <div class="space-y-4">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">3. Notification Event Toggles &amp; Scheduling Safeguards</h3>
+            <p class="text-xs text-slate-500 mt-0.5">Control which coverage lifecycle events trigger emails and calendar safeguards.</p>
+          </div>
+
+          <div class="space-y-2.5 text-xs">
+            <label class="flex items-start gap-2.5 p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+              <input id="settingsNotifyClaim" type="checkbox" checked class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+              <div><div class="font-bold text-slate-800">Notify on Teacher Self-Claim (<code class="font-mono text-[11px]">notifyOnClaim</code>)</div><div class="text-[11px] text-slate-500">Send confirmation receipt when a teacher claims an open coverage period.</div></div>
+            </label>
+            <label class="flex items-start gap-2.5 p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+              <input id="settingsNotifyAssign" type="checkbox" checked class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+              <div><div class="font-bold text-slate-800">Notify on Admin Assignment &amp; Swap (<code class="font-mono text-[11px]">notifyOnAssign</code>)</div><div class="text-[11px] text-slate-500">Send notification when an administrator assigns or swaps a teacher into a coverage slot.</div></div>
+            </label>
+            <label class="flex items-start gap-2.5 p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+              <input id="settingsNotifyReleaseReq" type="checkbox" checked class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+              <div><div class="font-bold text-slate-800">Notify on Release Request (<code class="font-mono text-[11px]">notifyOnReleaseRequest</code>)</div><div class="text-[11px] text-slate-500">Alert portal administrators when a covering teacher requests to be released.</div></div>
+            </label>
+            <label class="flex items-start gap-2.5 p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+              <input id="settingsNotifyReleaseDec" type="checkbox" checked class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+              <div><div class="font-bold text-slate-800">Notify on Release Approval / Denial (<code class="font-mono text-[11px]">notifyOnReleaseDecision</code>)</div><div class="text-[11px] text-slate-500">Notify the requesting teacher when an administrator approves or denies their release request.</div></div>
+            </label>
+            <label class="flex items-start gap-2.5 p-2.5 rounded-lg border border-amber-200 bg-amber-50/40 hover:bg-amber-50/70 cursor-pointer">
+              <input id="settingsWeekendWarning" type="checkbox" checked class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+              <div><div class="font-bold text-amber-950">Weekend Scheduling Safeguard (<code class="font-mono text-[11px]">weekendWarningEnabled</code>)</div><div class="text-[11px] text-amber-800">Warn before posting coverage on a Saturday or Sunday.</div></div>
+            </label>
+          </div>
+        </div>
+
+        <!-- Save & Test Email Bar -->
+        <div class="pt-3 border-t border-slate-200 space-y-2.5 text-xs">
+          <div class="flex flex-wrap items-center gap-2">
+            <label for="settingsTestEmailInput" class="sr-only">Test email recipient</label>
+            <input id="settingsTestEmailInput" type="email" placeholder="Test recipient (e.g. admin@school.edu)…" class="flex-1 min-w-[180px] h-9 border border-slate-300 rounded-lg px-3 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button type="button" data-action="settings-send-test" class="h-9 px-3.5 rounded-lg border border-indigo-300 bg-indigo-50 text-indigo-800 font-semibold hover:bg-indigo-100">✉️ Send Test Email</button>
+            <button type="button" data-action="settings-save" class="h-9 px-4 rounded-lg bg-indigo-600 text-white font-semibold hover:bg-indigo-500 shadow-2xs">💾 Save Settings</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUBPANEL 1B: Access Control, Sign-In Policy & Guest Visibility -->
+  <div id="settingsSubpanel_access" role="tabpanel" aria-labelledby="settingsSubtabBtn_access" class="hidden space-y-5">
+    <div class="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900">🔐 Portal Access Control, Sign-In Policy &amp; Guest Visibility</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Control who can sign in to the portal, restrict allowed email domains, and configure whether non-roster guests can view the Coverage Board.</p>
+        </div>
+        <button type="button" data-action="settings-save" class="px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-500 shadow-2xs">💾 Save Access Settings</button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+        <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5">
+          <label for="settingsExternalSignInMode" class="block font-bold text-slate-800">External / Guest Sign-In Policy (<code class="font-mono text-[10px]">externalSignInMode</code>)</label>
+          <select id="settingsExternalSignInMode" class="w-full h-9 border border-slate-300 rounded-lg px-2.5 text-xs bg-white font-semibold text-slate-800">
+            <option value="DISABLED" selected>Do not allow guest sign-in (Default — Workspace only)</option>
+            <option value="ROSTER_ONLY">Only allow sign-in if email is on the roster (e.g. a Sub)</option>
+            <option value="ALLOW_ALL">Allow guest sign-in (any verified email)</option>
+          </select>
+          <p class="text-[11px] text-slate-500">Controls whether external accounts (such as a substitute with a <code>@gmail.com</code> address) can authenticate via Google Sign-In or a 6-digit email verification code.</p>
+        </div>
+
+        <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5">
+          <label for="settingsGoogleClientId" class="block font-bold text-slate-800">Optional &ldquo;Sign in with Google&rdquo; Client ID (<code class="font-mono text-[10px]">openid email</code>)</label>
+          <input id="settingsGoogleClientId" type="text" placeholder="Optional: 123456-abc.apps.googleusercontent.com" class="w-full h-9 border border-slate-300 rounded-lg px-2.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <p class="text-[11px] text-slate-500">Enables Google's 1-click verified email prompt (<code>openid email</code> JWT) alongside 6-digit email code verification when external sign-in is enabled.</p>
+        </div>
+
+        <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5">
+          <label for="settingsAllowedDomains" class="block font-bold text-slate-800">Optional Allowed Email Domains ACL (<code class="font-mono text-[11px]">allowedDomains</code>)</label>
+          <input id="settingsAllowedDomains" type="text" placeholder="Optional: e.g. school.edu, district.org (blank = allow any domain)" class="w-full h-9 border border-slate-300 rounded-lg px-2.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <p class="text-[11px] text-slate-500">Restricts Web App access to signed-in users matching these email domains (verified Portal Administrators are never locked out).</p>
+        </div>
+
+        <label class="flex items-start gap-2.5 p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/40 hover:bg-indigo-50/70 cursor-pointer">
+          <input id="settingsAllowGuestBoard" type="checkbox" class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+          <div>
+            <div class="font-bold text-slate-800">Allow Guests to View Coverage Board (<code class="font-mono text-[11px]">allowGuestBoardView</code> — Default: No)</div>
+            <div class="text-[11px] text-slate-600 mt-0.5">When unchecked (default), any visitor or domain account (e.g. a student) not listed on <code>Master_Schedule</code> is blocked from viewing the Coverage Board or teacher schedules. Claiming coverage is always restricted to roster staff and admins.</div>
+          </div>
+        </label>
+      </div>
+
+      <!-- In-Person Admin Sign-In Code Generator & Lockout Reset -->
+      <div class="pt-4 border-t border-slate-200 space-y-3 text-xs">
+        <div>
+          <h4 class="font-bold text-slate-900">🎟️ In-Person 6-Digit Verification Code Generator &amp; Lockout Reset</h4>
+          <p class="text-[11px] text-slate-500 mt-0.5">Generate a one-time 6-digit verification code to hand to a substitute or teacher in person (no email sent · valid 15m · max 5 tries), or reset an account locked after 10 lifetime attempts or 15m email cooldown.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <label for="adminSignInTargetEmail" class="sr-only">Staff or substitute email address</label>
+          <input id="adminSignInTargetEmail" type="email" placeholder="Staff or substitute email (e.g. substitute@gmail.com)…" class="flex-1 min-w-[220px] h-9 border border-slate-300 rounded-lg px-3 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <button type="button" data-action="admin-generate-signin-code" class="h-9 px-3.5 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-500 shadow-2xs">🎟️ Generate In-Person 6-Digit Code</button>
+          <button type="button" data-action="admin-reset-signin-lockout" class="h-9 px-3.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 font-semibold hover:bg-amber-100">🔓 Reset Cooldown / Lockout</button>
+        </div>
+        <div id="adminGeneratedCodeBanner" class="hidden p-3 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-950"></div>
+        <div id="adminSignInAccountsBox" class="space-y-1.5"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUBPANEL 2: Legend, Chips & Rules Customizer -->
+  <div id="settingsSubpanel_chips" role="tabpanel" aria-labelledby="settingsSubtabBtn_chips" class="hidden space-y-5">
+    <!-- SECTION 4: Legend, Schedule Tags & Status Chips Customizer -->
+    <div class="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900">4. Legend, Schedule Tags &amp; Status Chips Customizer</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Customize status chips on the Coverage Board, manage master schedule legend &amp; quick-fill chips, and tailor color coding across the portal.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" data-action="settings-reset-colors" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50">↺ Reset Colors &amp; Labels to Default</button>
+          <button type="button" data-action="settings-save" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-500 shadow-2xs">💾 Save Customizations</button>
+        </div>
+      </div>
+
+      <!-- Quick Color Palette Presets -->
+      <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="font-bold text-slate-800">Quick Color Palette Presets:</span>
+          <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Color Palette Presets">
+            <button type="button" data-action="settings-select-palette" data-palette="default" class="palette-preset-btn px-3 py-1.5 rounded-lg border text-xs font-semibold">🎨 Default Standard</button>
+            <button type="button" data-action="settings-select-palette" data-palette="colorblind_safe" class="palette-preset-btn px-3 py-1.5 rounded-lg border text-xs font-semibold">👁️ Colorblind-Safe (Blue / Amber / Rose)</button>
+            <button type="button" data-action="settings-select-palette" data-palette="soft_pastel" class="palette-preset-btn px-3 py-1.5 rounded-lg border text-xs font-semibold">🌿 Soft Pastel</button>
+            <button type="button" data-action="settings-select-palette" data-palette="bold_vivid" class="palette-preset-btn px-3 py-1.5 rounded-lg border text-xs font-semibold">⚡ Bold High-Contrast</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4A. Master Schedule Legend & Quick-Fill Chips (Add, Edit & Remove) -->
+      <div class="space-y-3 pt-1 border-t border-slate-200">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700">4A. Master Schedule Legend &amp; Quick-Fill Chips</h4>
+            <p class="text-[11px] text-slate-500">Configure schedule slot codes, tags, behavioral coverage availability, and legend colors.</p>
+          </div>
+          <button type="button" data-action="settings-toggle-add-chip-form" id="toggleAddSchedChipBtn" class="px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors">
+            <span>+ Add Custom Schedule Chip</span>
+          </button>
+        </div>
+
+        <div id="settingsScheduleChipsList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+          <!-- Populated dynamically by ClientAdmin.html -->
+        </div>
+
+        <!-- Inline Add Form Box (Hidden by default) -->
+        <div id="addSchedChipFormBox" class="hidden rounded-xl border border-dashed border-indigo-300 bg-indigo-50/40 p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-indigo-950 text-xs flex items-center gap-1.5">
+              <span>✨ Define New Schedule Chip &amp; Rules</span>
+            </span>
+            <button type="button" data-action="settings-toggle-add-chip-form" class="text-xs text-slate-600 hover:text-slate-800 font-semibold">✕ Close</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <div>
+              <label for="newSchedChipCode" class="block text-[10px] font-bold uppercase tracking-wider text-slate-600 mb-1">Code / Keyword</label>
+              <input id="newSchedChipCode" type="text" maxlength="16" placeholder="e.g. PLC, MENTOR" class="w-full h-8 border border-slate-300 rounded-lg px-2.5 text-xs bg-white font-mono uppercase focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label for="newSchedChipLabel" class="block text-[10px] font-bold uppercase tracking-wider text-slate-600 mb-1">Legend Label</label>
+              <input id="newSchedChipLabel" type="text" maxlength="32" placeholder="e.g. PLC Meeting" class="w-full h-8 border border-slate-300 rounded-lg px-2.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label for="newSchedChipTag" class="block text-[10px] font-bold uppercase tracking-wider text-slate-600 mb-1">Badge Tag</label>
+              <input id="newSchedChipTag" type="text" maxlength="12" placeholder="e.g. PLC" class="w-full h-8 border border-slate-300 rounded-lg px-2.5 text-xs bg-white font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label for="newSchedChipColor" class="block text-[10px] font-bold uppercase tracking-wider text-slate-600 mb-1">Color</label>
+              <select id="newSchedChipColor" class="w-full h-8 border border-slate-300 rounded-lg px-2 text-xs bg-white font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="emerald">Emerald</option><option value="teal">Teal</option><option value="sky">Sky</option><option value="indigo">Indigo</option><option value="purple">Purple</option><option value="amber">Amber</option><option value="yellow">Yellow</option><option value="orange">Orange</option><option value="rose">Rose</option><option value="red">Red</option><option value="slate">Slate</option>
+              </select>
+            </div>
+            <div>
+              <label for="newSchedChipBehavior" class="block text-[10px] font-bold uppercase tracking-wider text-slate-600 mb-1">Behavior Preset</label>
+              <select id="newSchedChipBehavior" class="w-full h-8 border border-slate-300 rounded-lg px-2 text-xs bg-white font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="PREP">PREP (Available Prep)</option><option value="DUTY_OFFICE">DUTY_OFFICE (Office Duty)</option><option value="LUNCH">LUNCH (Lunch Warning)</option><option value="DUTY_BLOCK">DUTY_BLOCK (Duty Block / Override)</option><option value="CLASS">CLASS (Teaching / Busy)</option>
+              </select>
+            </div>
+            <div>
+              <label for="newSchedChipSelfClaim" class="block text-[10px] font-bold uppercase tracking-wider text-slate-600 mb-1">Self-Claim Rule</label>
+              <select id="newSchedChipSelfClaim" class="w-full h-8 border border-slate-300 rounded-lg px-2 text-xs bg-white font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="ALLOW">Allow Self-Claim</option>
+                <option value="WARN">Allow with Warning</option>
+                <option value="BLOCK">Block Self-Claim</option>
+              </select>
+            </div>
+            <div>
+              <label for="newSchedChipAutoSched" class="block text-[10px] font-bold uppercase tracking-wider text-slate-600 mb-1">Auto-Schedule</label>
+              <select id="newSchedChipAutoSched" class="w-full h-8 border border-slate-300 rounded-lg px-2 text-xs bg-white font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="PREFER">Tier 1 Preferred</option>
+                <option value="SECONDARY">Tier 2 Available</option>
+                <option value="AVOID">Avoid / Penalize</option>
+                <option value="EXCLUDE">Never Auto-Schedule</option>
+              </select>
+            </div>
+            <div class="flex items-end gap-2">
+              <div class="flex-1">
+                <label for="newSchedChipIsBreak" class="block text-[10px] font-bold uppercase tracking-wider text-slate-600 mb-1">Break Period</label>
+                <select id="newSchedChipIsBreak" class="w-full h-8 border border-slate-300 rounded-lg px-2 text-xs bg-white font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="true">Break (Resets Streak)</option>
+                  <option value="false" selected>Active Period</option>
+                </select>
+              </div>
+              <button type="button" id="schedAddChipBtn" data-action="settings-add-sched-chip" class="h-8 px-3 rounded-lg bg-indigo-600 text-white font-semibold text-xs hover:bg-indigo-500 shadow-2xs whitespace-nowrap">
+                + Add Chip
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4B. Coverage Board Status Chips (Edit Label/Color, Hide/Remove or Restore) -->
+      <div class="space-y-3 pt-3 border-t border-slate-200">
+        <div>
+          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700">4B. Coverage Board Status Chips (Edit Label/Color, Hide/Remove or Restore)</h4>
+          <p class="text-[11px] text-slate-500">Customize chip labels, choose color swatches, or hide optional status badges.</p>
+        </div>
+
+        <!-- Optional Warning Chip Visibility Toggles -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <label class="flex items-center gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer text-xs">
+            <input id="settingsShowLunchChip" type="checkbox" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <span class="font-semibold text-slate-700">Show Lunch Warning Chip (<code class="font-mono text-[10px]">LUNCH</code>)</span>
+          </label>
+          <label class="flex items-center gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer text-xs">
+            <input id="settingsShow2ClassesChip" type="checkbox" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <span class="font-semibold text-slate-700">Show 2nd Coverage Today Chip</span>
+          </label>
+          <label class="flex items-center gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer text-xs">
+            <input id="settingsShow3ClassesChip" type="checkbox" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <span class="font-semibold text-slate-700">Show 3+ Coverages Today Chip</span>
+          </label>
+        </div>
+
+        <!-- Per-Chip & Schedule Cell Customizer Grid -->
+        <div id="settingsChipCustomizerGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <!-- Populated dynamically by ClientSettings.html -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUBPANEL 3: Live Outbox & Queue Audit Log -->
+  <div id="settingsSubpanel_outbox" role="tabpanel" aria-labelledby="settingsSubtabBtn_outbox" class="space-y-5">
+    <!-- SECTION 5: Live Pending Email Queue & Outbox Audit Log -->
+    <div id="settingsOutboxSection" class="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
+      <div class="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <span>5. Live Pending Email Queue &amp; Outbox Audit Log</span>
+            <span id="settingsOutboxQueueBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-900">0 Queued</span>
+          </h3>
+          <p class="text-xs text-slate-500 mt-0.5">
+            Inspect pending debounced notifications and review every <code class="font-mono text-[11px]">DRY_RUN</code>, <code class="font-mono text-[11px]">QUEUED</code>, <code class="font-mono text-[11px]">SUPERSEDED</code>, and <code class="font-mono text-[11px]">SENT</code> message.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" data-action="settings-flush-queue" id="settingsFlushQueueBtn" class="px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-500 shadow-2xs">🚀 Send Queued Emails Now</button>
+          <button type="button" data-action="settings-clear-queue" id="settingsClearQueueBtn" class="px-3 py-2 rounded-lg border border-red-200 bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100">Clear Queue</button>
+        </div>
+      </div>
+
+      <div class="p-5 space-y-5 text-xs">
+        <!-- Pending Queue Container -->
+        <div class="space-y-2">
+          <div class="font-bold text-slate-700 uppercase tracking-wider text-[11px]">Pending Debounce Queue (<code class="font-mono">QUEUED</code>)</div>
+          <div id="settingsQueueContainer" class="border border-slate-200 rounded-xl overflow-hidden bg-slate-50/50">
+            <div class="p-4 text-center text-slate-400">No pending emails in the queue.</div>
+          </div>
+        </div>
+
+        <!-- Recent Outbox Log Container -->
+        <div class="space-y-2">
+          <div class="font-bold text-slate-700 uppercase tracking-wider text-[11px]">Recent Outbox Audit Log (<code class="font-mono">DRY_RUN</code> · <code class="font-mono">QUEUED</code> · <code class="font-mono">SUPERSEDED</code> · <code class="font-mono">SENT</code>)</div>
+          <div id="settingsOutboxContainer" class="space-y-2.5">
+            <div class="p-4 text-center text-slate-400">Loading outbox log…</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUBPANEL 4: System Health & Maintenance -->
+  <div id="settingsSubpanel_health" role="tabpanel" aria-labelledby="settingsSubtabBtn_health" class="hidden space-y-5">
+    <!-- Portal Version & Easy Update Assistant -->
+    <div id="settingsUpdateAssistantCard" class="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <span>🚀 Portal Version &amp; Easy Update Assistant</span>
+            <span id="settingsInstalledVersionBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-900 border border-indigo-200">v1.0.0</span>
+            <span id="settingsSchemaSyncBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">✓ Schema Up-to-Date</span>
+          </h3>
+          <p class="text-xs text-slate-500 mt-0.5">Stay up-to-date with non-destructive, 1-click zero-data-loss releases.</p>
+        </div>
+        <div class="flex items-center gap-2 w-full sm:w-auto">
+          <label for="settingsUpdateRepoInput" class="text-xs font-semibold text-slate-600 shrink-0">Repo:</label>
+          <input id="settingsUpdateRepoInput" type="text" value="nblath/school-coverage-portal" class="h-8 border border-slate-300 rounded-lg px-2.5 text-xs font-mono bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 w-full sm:w-56" />
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" data-action="check-github-update" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-500 shadow-2xs">🔄 Check GitHub for Updates</button>
+        <button type="button" data-action="copy-release-file" data-file="dist/Code.bundle.gs" class="px-3 py-1.5 rounded-lg border border-indigo-300 bg-indigo-50 text-indigo-900 text-xs font-semibold hover:bg-indigo-100 shadow-2xs">📋 1-Click Copy Code.gs (All-in-One Bundle)</button>
+        <button type="button" data-action="copy-release-file" data-file="dist/Index.bundle.html" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-500 text-xs font-medium hover:bg-slate-50 shadow-2xs" title="Optional standalone HTML bundle (already embedded inside Code.bundle.gs)">📋 Copy Index.html (Optional)</button>
+      </div>
+      <div id="settingsUpdateCheckStatus" class="text-xs text-slate-600"></div>
+      <details class="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg p-3">
+        <summary class="font-semibold text-slate-800 cursor-pointer">📖 How a School Admin Pulls an Update in 30 Seconds (Single File, Zero Data Loss, Same Web App URL)</summary>
+        <ol class="list-decimal ml-4 mt-2 space-y-1 text-slate-600">
+          <li>Click <b>📋 1-Click Copy Code.gs (All-in-One Bundle)</b> above and paste it into <b>Extensions → Apps Script</b> (<code>Code.gs</code> — it already embeds the entire frontend UI).</li>
+          <li>In Apps Script, click <b>Deploy → Manage deployments → Edit (✏️) → Version: New version → Deploy</b> (keeps your existing Web App URL unchanged!).</li>
+          <li>Refresh the portal — the workbook automatically detects the version bump and runs a non-destructive schema &amp; formula migration in the background!</li>
+        </ol>
+      </details>
+    </div>
+
+    <!-- SECTION 6: System Health, Workbook Diagnostics & Maintenance -->
+    <div id="settingsHealthSection" class="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
+      <div class="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900">6. System Health, Workbook Diagnostics &amp; Maintenance</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Verify 5-tab Google Sheet schema integrity, non-destructive formula bootstrap, and nightly compaction status.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" data-action="health-archive" class="px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-xs font-semibold hover:bg-amber-100">
+            🗄️ Run Archive &amp; Compaction Now
+          </button>
+          <button type="button" data-action="health-repair" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-500 shadow-2xs">
+            🔧 Re-inject Formulas &amp; Bootstrap
+          </button>
+        </div>
+      </div>
+      <div id="settingsHealthContent" class="p-5 space-y-3 text-xs">
+        <div class="text-slate-400 text-center py-4">Loading workbook health diagnostics…</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Open-Source License & Voluntary Gratitude Note (Admin-Only Settings Tab) -->
+  <p class="text-[11px] text-slate-500 text-center py-1">
+    Open-Source School Coverage Portal v1.0.0 · Released under the MIT License ("AS IS", no warranty or support obligation). If this tool saves your school time and budget, you can <a href="https://buymeacoffee.com/nblath" target="_blank" rel="noopener noreferrer" class="font-semibold text-indigo-600 hover:text-indigo-800 dark:hover:text-indigo-400 underline underline-offset-2">☕ buy the creator a coffee</a>.
+  </p>
+</div>

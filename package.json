@@ -1,0 +1,31 @@
+{
+  "name": "school-coverage-portal",
+  "version": "1.0.0",
+  "description": "Turn-key School Class Coverage & Substitute Management Portal on Google Sheets + Google Apps Script",
+  "main": "Code.gs",
+  "scripts": {
+    "start": "node demo-server.js",
+    "test": "node tests/run-tests.js",
+    "demo": "node demo-server.js",
+    "build": "node scripts/build-demo.js",
+    "lint": "eslint demo-server.js tests/ scripts/ --ext .js && node scripts/lint-gs.js && node scripts/lint-client.js && node scripts/check-structure.js",
+    "verify": "npm run build && npm run lint && npm test"
+  },
+  "keywords": [
+    "google-apps-script",
+    "google-sheets",
+    "education",
+    "school-admin",
+    "event-sourcing",
+    "cqrs"
+  ],
+  "author": "nblath",
+  "license": "MIT",
+  "funding": {
+    "type": "buymeacoffee",
+    "url": "https://buymeacoffee.com/nblath"
+  },
+  "devDependencies": {
+    "eslint": "^8.57.1"
+  }
+}

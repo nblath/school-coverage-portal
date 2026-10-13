@@ -1,0 +1,492 @@
+<script>
+  /**
+   * School Coverage Portal — System Health, Portal Admin Manager & Email Outbox Modals (`ClientAdmin.html`)
+   */
+  function emailStatusBadge(status) {
+    const s = String(status || 'SENT').toUpperCase();
+    if (s === 'DRY_RUN') return '<button type="button" data-action="jump-to-email-settings" data-tooltip="Click to open Email Settings &amp; Outbox Queue" class="px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-800 text-[10px] font-bold cursor-pointer">DRY-RUN (NOT SENT)</button>';
+    if (s === 'QUEUED') return '<button type="button" data-action="jump-to-email-settings" data-subtab="outbox" data-tooltip="Click to open Pending Email Queue in Settings" class="px-1.5 py-0.5 rounded bg-sky-100 hover:bg-sky-200 text-sky-800 text-[10px] font-bold cursor-pointer">QUEUED</button>';
+    if (s.indexOf('SUPERSEDED') !== -1 || s === 'CANCELLED') return '<span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-bold line-through">SUPERSEDED</span>';
+    return '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">SENT</span>';
+  }
+
+  function openEmailModal() {
+    lastFocusedEl = document.activeElement;
+    const emails = (STATE && STATE.recentNotifications) || [];
+    const settings = (STATE && STATE.portalSettings) || {};
+    const mode = settings.emailMode || 'DRY_RUN';
+    const queueCount = (STATE && STATE.emailQueueCount) || 0;
+    const body = $('emailModalBody');
+    if (body) {
+      const shortcutBar = RBAC.can(PERMISSIONS.SYSTEM_MAINTENANCE) ? `
+        <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 text-[11px] text-slate-700">
+          <div><span class="font-bold text-indigo-950">Delivery Mode:</span> <span class="font-mono font-semibold text-indigo-700 ml-1">${esc(mode)}</span>${queueCount ? `<span class="ml-2 px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 font-bold text-[10px]">${esc(queueCount)} queued</span>` : ''}</div>
+          <div class="flex flex-wrap gap-1.5"><button type="button" data-action="jump-to-permissions" class="px-2.5 py-1 rounded-lg border border-indigo-200 bg-white text-indigo-700 font-semibold hover:bg-indigo-50">🛡️ Permissions</button><button type="button" data-action="jump-to-settings" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-semibold hover:bg-indigo-500">⚙️ Email &amp; Portal Settings</button></div>
+        </div>` : '';
+      body.innerHTML = shortcutBar + (emails.length ? emails.map(em => `
+        <div class="border border-slate-200 rounded-xl p-3.5 bg-slate-50/70 space-y-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-2"><span class="font-bold text-slate-800">${esc(em.subject)}</span><div class="flex items-center gap-1.5">${emailStatusBadge(em.status)}<span class="text-[11px] text-slate-400 font-mono">${esc(em.timestamp || '')}</span></div></div>
+          <div class="text-[11px] text-indigo-700 font-medium">To: <span class="font-mono">${esc(em.to)}</span></div>
+          <pre class="text-[11px] text-slate-600 whitespace-pre-wrap font-sans bg-white p-2.5 rounded border border-slate-200/80">${esc(em.body)}</pre>
+        </div>`).join('') : `
+        <div class="text-center py-8 text-slate-500 space-y-1">
+          <div class="text-lg">📭</div>
+          <div class="font-medium text-slate-700">No emails logged in this session yet</div>
+          <div class="text-xs text-slate-400">When a slot is claimed, assigned, or a release request is submitted, internal Workspace emails appear here.</div>
+        </div>`);
+    }
+    $('emailModal').classList.remove('hidden');
+    const closeBtn = $('emailModal').querySelector('[data-action="email-close"]');
+    if (closeBtn) closeBtn.focus();
+  }
+
+  function closeEmailModal() {
+    $('emailModal').classList.add('hidden');
+    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') lastFocusedEl.focus();
+  }
+
+  async function openHealthModal() {
+    if (!RBAC.can(PERMISSIONS.SYSTEM_MAINTENANCE)) return;
+    lastFocusedEl = document.activeElement;
+    $('healthModal').classList.remove('hidden');
+    $('healthContent').innerHTML = '<div class="text-center py-6 text-slate-500"><span class="spinner mr-2" aria-hidden="true"></span>Inspecting workbook health &amp; administrator RBAC...</div>';
+    const closeBtn = $('healthModal').querySelector('[data-action="health-close"]');
+    if (closeBtn) closeBtn.focus();
+    await withBusy(async () => {
+      try {
+        const [healthRes, adminRes] = await Promise.all([run('getSystemHealthStatus'), run('getAdminManagementData').catch(() => null)]);
+        renderHealthContent(healthRes, adminRes);
+      } catch (err) {
+        $('healthContent').innerHTML = `<div class="p-4 bg-red-50 text-red-700 rounded-lg">${esc(err.message || err)}</div>`;
+      }
+    });
+  }
+
+  function closeHealthModal() {
+    $('healthModal').classList.add('hidden');
+    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') lastFocusedEl.focus();
+  }
+
+  function buildHealthDiagnosticsHtml(h) {
+    if (!h) return '<div class="text-slate-400 text-center py-4">No diagnostics available.</div>';
+    if ($('settingsInstalledVersionBadge')) {
+      $('settingsInstalledVersionBadge').textContent = 'v' + (h.version || '1.0.0');
+    }
+    const badge = ok => ok ? '<span class="chip bg-emerald-100 text-emerald-800 font-bold">OK</span>' : '<span class="chip bg-red-100 text-red-800 font-bold">MISSING / ERROR</span>';
+    const backupMeta = h.rosterBackupMeta || null;
+    const backupBanner = backupMeta ? `
+      <div class="p-3 bg-amber-50 border border-amber-200 rounded-xl flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-950">
+        <div><span class="font-bold">🛡️ Roster Backup Snapshot Available:</span> <b>${esc(backupMeta.teacherCount)} teachers</b> saved at <span class="font-mono">${esc(backupMeta.timestamp)}</span> (${esc(backupMeta.reason)})</div>
+        <button type="button" data-action="restore-roster-backup" class="px-2.5 py-1 rounded-lg bg-amber-700 text-white font-semibold hover:bg-amber-800">↺ Restore Backup</button>
+      </div>` : '';
+    const sheets = h.sheets || {};
+    return `
+      ${backupBanner}
+      <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+        <div class="flex justify-between items-center font-semibold text-slate-800"><span>Overall Workbook Health:</span> ${badge(h.ok)}</div>
+        <div class="text-slate-600">Portal Version: <b>v${esc(h.version || '1.0.0')}</b> (Schema: <b>v${esc(h.installedSchemaVersion || h.version || '1.0.0')}</b>)</div>
+        <div class="text-slate-600">Timezone: <b>${esc(h.timezone)}</b> · Server Date: <b>${esc(h.today)}</b></div>
+        <div class="text-slate-600">Nightly Archive Trigger (~12 AM): ${h.triggerInstalled ? '<span class="text-emerald-700 font-semibold">Active</span>' : '<span class="text-red-700 font-semibold">Missing</span>'}</div>
+        <div class="text-slate-600">Active Event_Log Rows: <b>${esc(h.eventLogRowCount != null ? h.eventLogRowCount : 0)}</b> · Historical_Archive Slots: <b>${esc(h.archivedSlotCount != null ? h.archivedSlotCount : 0)}</b> ${h.compactionRecommended ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px]">Compaction Recommended</span>' : '<span class="ml-1 text-emerald-700 font-semibold text-[11px]">✓ Optimal</span>'}</div>
+        <div class="text-[11px] text-slate-500 pt-1">💡 <b>Non-Destructive Guarantee:</b> <i>Re-inject Formulas &amp; Bootstrap</i> repairs missing headers, formulas, and triggers without deleting active events, archives, or teacher schedules.</div>
+      </div>
+      <div class="space-y-2">
+        <div class="font-bold text-slate-700 uppercase tracking-wider text-[10px]">Google Sheets 5-Tab Schema Verification</div>
+        ${Object.keys(sheets).map(name => {
+          const s = sheets[name];
+          return `<div class="border border-slate-200 rounded-lg p-2.5 flex justify-between items-center bg-white"><div><span class="font-medium text-slate-800">${esc(name)}</span><span class="text-slate-500 text-[11px] block">${s.exists ? `${s.rows} rows · ${s.cols} cols ${s.hidden ? '· (Hidden)' : ''}` : 'Not found'}</span></div><div>${badge(s.exists)}</div></div>`;
+        }).join('')}
+      </div>`;
+  }
+
+  async function loadEmbeddedHealthSection(silent) {
+    const box = $('settingsHealthContent');
+    if (!box || !RBAC.can(PERMISSIONS.SYSTEM_MAINTENANCE)) return;
+    const task = async () => {
+      try {
+        const h = await run('getSystemHealthStatus');
+        box.innerHTML = buildHealthDiagnosticsHtml(h);
+      } catch (err) {
+        box.innerHTML = `<div class="p-3 bg-red-50 text-red-700 rounded-lg">${esc(err && err.message || String(err))}</div>`;
+      }
+    };
+    return silent ? task() : withBusy(task);
+  }
+  window.loadEmbeddedHealthSection = loadEmbeddedHealthSection;
+
+  function renderHealthContent(h, adminData) {
+    const admins = (adminData && adminData.admins) || [];
+    const rosterTeachers = (STATE && STATE.roster) || [];
+    const shortcutSection = `
+      <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-100 border border-slate-200">
+        <span class="text-[11px] font-semibold text-slate-700">Quick Admin Workspaces:</span>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" data-action="jump-to-permissions" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-800 font-semibold text-xs hover:bg-slate-50 shadow-2xs">🛡️ Staff Permissions &amp; Exemptions</button>
+          <button type="button" data-action="jump-to-settings" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-semibold text-xs hover:bg-indigo-500 shadow-2xs">⚙️ Portal &amp; Email Settings</button>
+        </div>
+      </div>`;
+
+    const adminSection = `
+      <div class="border border-indigo-200 rounded-xl p-3.5 bg-indigo-50/40 space-y-3">
+        <div>
+          <div class="font-bold text-indigo-950 uppercase tracking-wider text-[11px] flex items-center justify-between"><span>🔐 Portal Administrator Access &amp; Bootstrap</span><span class="chip bg-indigo-100 text-indigo-800 text-[10px]">${admins.length} Active Admin(s)</span></div>
+          <p class="text-[11px] text-slate-600 mt-0.5">${esc((adminData && adminData.bootstrapNote) || 'Admins are resolved from Spreadsheet Owner/Editors, ADMIN_EMAILS property, and Master_Schedule Column N (Role = ADMIN).')}</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <input id="newAdminEmailInput" type="email" aria-label="Add portal administrator email" list="adminRosterEmails" placeholder="Add admin email (e.g. cjones@school.edu)..." class="flex-1 min-w-[200px] h-8 border border-slate-300 bg-white rounded-lg px-2.5 text-xs" />
+          <datalist id="adminRosterEmails">${rosterTeachers.map(t => `<option value="${esc(t.email)}">${esc(t.name)} (${esc(t.department)})</option>`).join('')}</datalist>
+          <button type="button" data-action="add-portal-admin" class="h-8 bg-indigo-600 text-white px-3 rounded-lg text-xs font-semibold hover:bg-indigo-500 shadow-2xs">+ Grant Admin</button>
+        </div>
+        <div class="divide-y divide-slate-200 border border-slate-200 rounded-lg bg-white">
+          ${admins.length ? admins.map(a => `
+            <div class="px-3 py-2 flex items-center justify-between gap-2">
+              <div>
+                <span class="font-semibold text-slate-900">${esc(a.name)}</span><span class="font-mono text-[11px] text-slate-500 ml-1">${esc(a.email)}</span>
+                <div class="flex flex-wrap gap-1 mt-0.5">${(a.sources || []).map(src => `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium">${esc(src)}</span>`).join('')}</div>
+              </div>
+              ${a.removable ? `<button type="button" data-action="remove-portal-admin" data-email="${esc(a.email)}" class="text-red-600 hover:underline font-semibold text-[11px]">Remove</button>` : `<span class="text-[10px] text-slate-500 font-medium" ${a.revokeBlockedReason ? `data-tooltip="${esc(a.revokeBlockedReason)}"` : ''}>Protected</span>`}
+            </div>`).join('') : '<div class="p-3 text-center text-slate-500">No explicit admins listed.</div>'}
+        </div>
+      </div>`;
+
+    $('healthContent').innerHTML = `${shortcutSection}${adminSection}${buildHealthDiagnosticsHtml(h)}`;
+  }
+
+  async function handleAddPortalAdmin() {
+    const emailEl = $('newAdminEmailInput');
+    const email = emailEl ? emailEl.value.trim().toLowerCase() : '';
+    if (!email || !email.includes('@')) {
+      showBanner('Please enter a valid @school.edu email address.', 'warn');
+      return;
+    }
+    const ok = await askConfirm(
+      'Grant Portal Administrator Access',
+      `<p>Grant full <b>Portal Administrator</b> privileges to <b class="font-mono">${esc(email)}</b>?</p><p class="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2.5 mt-2">⚠️ <b>Security Notice:</b> Portal Administrators can view confidential coverage notes &amp; exemption reasons, assign/swap/release any coverage slot, edit the Master Schedule, and modify portal settings.</p>`,
+      'Grant Admin',
+      false
+    );
+    if (!ok) return;
+    withBusy(async () => {
+      const res = await run('addPortalAdmin', email);
+      showBanner(res.message || `Granted admin access to ${email}.`, 'success');
+      if (MASTER_SCHEDULE) await loadMasterSchedule();
+      openHealthModal();
+    });
+  }
+
+  async function handleRemovePortalAdmin(email) {
+    if (!email) return;
+    const clean = String(email).trim().toLowerCase();
+    const ok = await askConfirm('Revoke Portal Administrator Access', `<p>Remove Portal Administrator privileges for <b class="font-mono">${esc(clean)}</b>?</p>`, 'Revoke Admin', true);
+    if (!ok) return;
+    withBusy(async () => {
+      const res = await run('removePortalAdmin', clean);
+      showBanner(res.message || `Removed admin access for ${clean}.`, 'info');
+      if (MASTER_SCHEDULE) await loadMasterSchedule();
+      openHealthModal();
+    });
+  }
+
+  // ------------------------------------------------------------------ Schedule Chip CRUD
+  let WORKING_SCHEDULE_CHIPS = [];
+  let WORKING_DISABLED_CHIPS = new Set();
+  let EDITING_SCHED_CHIP_ID = null;
+
+  function resolveChipRules(c) {
+    const b = String((c && c.behavior) || 'CLASS').toUpperCase();
+    return {
+      selfClaim: (c && c.selfClaim) || (b === 'PREP' ? 'ALLOW' : (b === 'DUTY_OFFICE' || b === 'LUNCH' ? 'WARN' : 'BLOCK')),
+      autoSchedule: (c && c.autoSchedule) || (b === 'PREP' ? 'PREFER' : (b === 'DUTY_OFFICE' ? 'SECONDARY' : (b === 'LUNCH' ? 'AVOID' : 'EXCLUDE'))),
+      isBreak: (c && c.isBreak !== undefined) ? Boolean(c.isBreak) : (b === 'PREP' || b === 'LUNCH')
+    };
+  }
+
+  function syncGlobalScheduleMeta() {
+    if (typeof SCHEDULE_CELL_META !== 'undefined' && Array.isArray(WORKING_SCHEDULE_CHIPS)) {
+      WORKING_SCHEDULE_CHIPS.forEach(c => {
+        if (c.enabled === false) return;
+        const sw = (typeof COLOR_SWATCH_MAP !== 'undefined' && COLOR_SWATCH_MAP[c.color]) || { td: 'bg-white text-slate-700 border-r border-slate-100', badge: 'bg-slate-100 text-slate-700' };
+        SCHEDULE_CELL_META[c.code] = { label: c.tag || c.label || c.code, color: c.color, td: sw.td, badge: sw.badge };
+      });
+    }
+  }
+
+  function refreshChipDependents() {
+    syncGlobalScheduleMeta();
+    renderScheduleChipsEditor();
+    if (typeof applyPortalChipCustomizations === 'function' && typeof collectSettingsPayload === 'function') {
+      applyPortalChipCustomizations(collectSettingsPayload());
+    }
+    renderBoard();
+    if (MASTER_SCHEDULE) renderMasterSchedule();
+  }
+
+  function initWorkingChipState(s) {
+    const defChips = window.DEFAULT_SCHEDULE_CHIPS || [];
+    const chips = (s && Array.isArray(s.scheduleChips) && s.scheduleChips.length) ? s.scheduleChips : defChips;
+    WORKING_SCHEDULE_CHIPS = JSON.parse(JSON.stringify(chips));
+    const disabled = (s && Array.isArray(s.disabledChips)) ? s.disabledChips : [];
+    WORKING_DISABLED_CHIPS = new Set(disabled);
+    if (s && s.showLunchWarningChip === false) WORKING_DISABLED_CHIPS.add('STATUS_WARNING_LUNCH');
+    if (s && s.show2ClassesChip === false) WORKING_DISABLED_CHIPS.add('STATUS_WARN_2_CLASSES');
+    if (s && s.show3ClassesChip === false) WORKING_DISABLED_CHIPS.add('STATUS_WARN_3_CLASSES');
+    syncGlobalScheduleMeta();
+  }
+
+  function renderScheduleChipsEditor() {
+    const container = $('settingsScheduleChipsList');
+    if (!container) return;
+    const activeChips = WORKING_SCHEDULE_CHIPS.filter(c => c.enabled !== false);
+    const disabledChips = WORKING_SCHEDULE_CHIPS.filter(c => c.enabled === false);
+    const swatchKeys = (typeof COLOR_SWATCH_MAP !== 'undefined') ? Object.keys(COLOR_SWATCH_MAP) : [];
+    const behaviorLabels = { PREP: 'Available Prep', DUTY_OFFICE: 'Office Duty', LUNCH: 'Lunch Warning', DUTY_BLOCK: 'Duty Block', CLASS: 'Teaching / Busy' };
+
+    const activeHtml = activeChips.map(c => {
+      const sw = (typeof COLOR_SWATCH_MAP !== 'undefined' && COLOR_SWATCH_MAP[c.color]) || { cls: 'bg-emerald-100 text-emerald-800', ring: '#6ee7b7' };
+      const rules = resolveChipRules(c);
+      if (EDITING_SCHED_CHIP_ID !== c.id) {
+        return `
+          <div class="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5 min-w-0"><span class="chip ${sw.cls}" style="--ring:${sw.ring}">[${esc(c.tag || c.code)}] ${esc(c.label || c.code)}</span><span class="font-mono text-[10px] text-slate-500">Code: ${esc(c.code)}</span></div>
+              <div class="flex items-center gap-1 shrink-0 ml-auto"><button type="button" data-action="settings-edit-sched-chip" data-chip-id="${esc(c.id)}" class="px-2 py-0.5 rounded text-indigo-600 hover:bg-indigo-50 border border-slate-200 text-[11px] font-semibold">✏️ Edit</button><button type="button" data-action="settings-remove-sched-chip" data-chip-id="${esc(c.id)}" class="px-2 py-0.5 rounded text-red-600 hover:bg-red-50 border border-slate-200 text-[11px] font-semibold">🗑️ Hide</button></div>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 text-[10px] text-slate-600">
+              <span class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-medium">Self-Claim: <b>${esc(rules.selfClaim)}</b></span>
+              <span class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-medium">Auto: <b>${esc(rules.autoSchedule)}</b></span>
+              <span class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-medium">Break: <b>${rules.isBreak ? 'Yes' : 'No'}</b></span>
+            </div>
+          </div>`;
+      }
+
+      return `
+        <div class="rounded-xl border-2 border-indigo-500 bg-indigo-50/20 p-3 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5 min-w-0"><span class="chip ${sw.cls}" style="--ring:${sw.ring}">[${esc(c.tag || c.code)}] ${esc(c.label || c.code)}</span><span class="font-mono text-[10px] text-slate-500">Code: ${esc(c.code)}</span></div>
+            <div class="flex items-center gap-1 shrink-0 ml-auto"><button type="button" data-action="settings-done-sched-chip" class="px-2.5 py-1 rounded bg-indigo-600 text-white hover:bg-indigo-500 text-[11px] font-semibold shadow-2xs">✓ Done</button><button type="button" data-action="settings-remove-sched-chip" data-chip-id="${esc(c.id)}" class="px-2 py-0.5 rounded text-red-600 hover:bg-red-50 border border-slate-200 text-[11px] font-semibold">🗑️ Hide</button></div>
+          </div>
+          <div class="grid grid-cols-2 xl:grid-cols-4 gap-2 text-xs">
+            <div><label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Label</label><input type="text" maxlength="32" aria-label="${esc(c.code)} Label" data-sched-chip-label="${esc(c.id)}" value="${esc(c.label || '')}" class="sched-chip-edit-input w-full h-8 border border-slate-300 rounded-lg px-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" /></div>
+            <div><label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Tag</label><input type="text" maxlength="12" aria-label="${esc(c.code)} Tag" data-sched-chip-tag="${esc(c.id)}" value="${esc(c.tag || c.code || '')}" class="sched-chip-edit-input w-full h-8 border border-slate-300 rounded-lg px-2 text-xs bg-white font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" /></div>
+            <div><label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Behavior</label><select aria-label="${esc(c.code)} Behavior" data-sched-chip-behavior="${esc(c.id)}" class="sched-chip-edit-select w-full h-8 border border-slate-300 rounded-lg px-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 font-medium">${Object.keys(behaviorLabels).map(b => `<option value="${esc(b)}" ${c.behavior === b ? 'selected' : ''}>${esc(behaviorLabels[b])}</option>`).join('')}</select></div>
+            <div><label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Color</label><select aria-label="${esc(c.code)} Color" data-sched-chip-color="${esc(c.id)}" class="sched-chip-edit-select w-full h-8 border border-slate-300 rounded-lg px-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 font-medium">${swatchKeys.map(k => `<option value="${esc(k)}" ${k === c.color ? 'selected' : ''}>${esc(COLOR_SWATCH_MAP[k].label)}</option>`).join('')}</select></div>
+            <div><label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Self-Claim</label><select aria-label="${esc(c.code)} Self-Claim Rule" data-sched-chip-self-claim="${esc(c.id)}" class="sched-chip-edit-select w-full h-8 border border-slate-300 rounded-lg px-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 font-medium"><option value="ALLOW" ${rules.selfClaim === 'ALLOW' ? 'selected' : ''}>Allow Self-Claim</option><option value="WARN" ${rules.selfClaim === 'WARN' ? 'selected' : ''}>Allow with Warning</option><option value="BLOCK" ${rules.selfClaim === 'BLOCK' ? 'selected' : ''}>Block Self-Claim</option></select></div>
+            <div><label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Auto-Schedule</label><select aria-label="${esc(c.code)} Auto-Schedule Rule" data-sched-chip-auto-sched="${esc(c.id)}" class="sched-chip-edit-select w-full h-8 border border-slate-300 rounded-lg px-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 font-medium"><option value="PREFER" ${rules.autoSchedule === 'PREFER' ? 'selected' : ''}>Tier 1 Preferred</option><option value="SECONDARY" ${rules.autoSchedule === 'SECONDARY' ? 'selected' : ''}>Tier 2 Available</option><option value="AVOID" ${rules.autoSchedule === 'AVOID' ? 'selected' : ''}>Avoid / Penalize</option><option value="EXCLUDE" ${rules.autoSchedule === 'EXCLUDE' ? 'selected' : ''}>Never Auto-Schedule</option></select></div>
+            <div class="col-span-2"><label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Break Period</label><select aria-label="${esc(c.code)} Break Period" data-sched-chip-is-break="${esc(c.id)}" class="sched-chip-edit-select w-full h-8 border border-slate-300 rounded-lg px-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 font-medium"><option value="true" ${rules.isBreak ? 'selected' : ''}>Break (Resets Streak)</option><option value="false" ${!rules.isBreak ? 'selected' : ''}>Active Period</option></select></div>
+          </div>
+        </div>`;
+    }).join('');
+
+    const disabledHtml = disabledChips.length ? `
+      <div class="col-span-full p-2.5 rounded-lg border border-slate-200 bg-slate-50 flex flex-wrap items-center gap-2">
+        <span class="text-[11px] font-semibold text-slate-500">Removed / Hidden Chips (Click + to restore):</span>
+        ${disabledChips.map(c => `<button type="button" data-action="settings-restore-sched-chip" data-chip-id="${esc(c.id)}" class="px-2 py-0.5 rounded-md bg-white border border-slate-300 text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 hover:border-emerald-300 text-xs font-medium inline-flex items-center gap-1"><span>+</span> <span>${esc(c.label || c.code)}</span></button>`).join('')}
+      </div>` : '';
+
+    container.innerHTML = activeHtml + disabledHtml;
+  }
+
+  function toggleAddSchedChipForm() {
+    const box = $('addSchedChipFormBox');
+    if (!box) return;
+    box.classList.toggle('hidden');
+    const isHidden = box.classList.contains('hidden');
+    const btn = $('toggleAddSchedChipBtn');
+    if (btn) btn.innerHTML = isHidden ? '<span>+ Add Custom Schedule Chip</span>' : '<span>✕ Close Form</span>';
+    if (!isHidden && $('newSchedChipCode')) $('newSchedChipCode').focus();
+  }
+
+  function applySchedChipBehaviorPreset(beh) {
+    const b = beh || 'PREP';
+    if ($('newSchedChipSelfClaim')) $('newSchedChipSelfClaim').value = b === 'PREP' ? 'ALLOW' : (b === 'DUTY_OFFICE' || b === 'LUNCH' ? 'WARN' : 'BLOCK');
+    if ($('newSchedChipAutoSched')) $('newSchedChipAutoSched').value = b === 'PREP' ? 'PREFER' : (b === 'DUTY_OFFICE' ? 'SECONDARY' : (b === 'LUNCH' ? 'AVOID' : 'EXCLUDE'));
+    if ($('newSchedChipIsBreak')) $('newSchedChipIsBreak').value = (b === 'PREP' || b === 'LUNCH') ? 'true' : 'false';
+  }
+
+  function addCustomScheduleChip() {
+    const codeEl = $('newSchedChipCode'), labelEl = $('newSchedChipLabel'), tagEl = $('newSchedChipTag');
+    const behEl = $('newSchedChipBehavior'), colorEl = $('newSchedChipColor');
+    const selfClaimEl = $('newSchedChipSelfClaim'), autoSchedEl = $('newSchedChipAutoSched'), isBreakEl = $('newSchedChipIsBreak');
+
+    const rawCode = codeEl ? codeEl.value.trim().toUpperCase() : '';
+    const code = rawCode.replace(/[^A-Z0-9_]/g, '_');
+    if (!code) {
+      showBanner('Please provide a valid code/keyword for the new chip option (e.g. PLC, MENTOR).', 'warn');
+      if (codeEl) codeEl.focus();
+      return;
+    }
+    const label = (labelEl && labelEl.value.trim()) || code;
+    const tag = (tagEl && tagEl.value.trim()) || code;
+    const behavior = (behEl && behEl.value) || 'PREP';
+    const color = (colorEl && colorEl.value) || 'emerald';
+    const selfClaim = (selfClaimEl && selfClaimEl.value) || 'ALLOW';
+    const autoSchedule = (autoSchedEl && autoSchedEl.value) || 'PREFER';
+    const isBreak = isBreakEl ? isBreakEl.value === 'true' : false;
+
+    const existingIdx = WORKING_SCHEDULE_CHIPS.findIndex(c => c.id === code || c.code === code);
+    if (existingIdx !== -1) {
+      const existing = WORKING_SCHEDULE_CHIPS[existingIdx];
+      if (existing.enabled === false) {
+        existing.enabled = true;
+        existing.label = label; existing.tag = tag; existing.behavior = behavior; existing.color = color;
+        existing.selfClaim = selfClaim; existing.autoSchedule = autoSchedule; existing.isBreak = isBreak;
+      } else {
+        showBanner(`A chip option with code "${code}" already exists. You can edit it directly above.`, 'warn');
+        return;
+      }
+    } else {
+      WORKING_SCHEDULE_CHIPS.push({
+        id: code, code, label, tag, behavior, color,
+        selfClaim, autoSchedule, isBreak,
+        builtIn: false, enabled: true
+      });
+    }
+
+    if (codeEl) codeEl.value = '';
+    if (labelEl) labelEl.value = '';
+    if (tagEl) tagEl.value = '';
+    const box = $('addSchedChipFormBox');
+    if (box) box.classList.add('hidden');
+    const toggleBtn = $('toggleAddSchedChipBtn');
+    if (toggleBtn) toggleBtn.innerHTML = '<span>+ Add Custom Schedule Chip</span>';
+
+    refreshChipDependents();
+    showBanner(`Added schedule chip "${label}". Click "Save Settings" to persist.`, 'success');
+  }
+
+  function removeScheduleChip(chipId) {
+    if (!chipId) return;
+    const chip = WORKING_SCHEDULE_CHIPS.find(c => c.id === chipId);
+    if (!chip) return;
+    chip.enabled = false;
+    if (EDITING_SCHED_CHIP_ID === chipId) EDITING_SCHED_CHIP_ID = null;
+    refreshChipDependents();
+    showBanner(`Removed chip "${chip.label || chip.code}".`, 'info');
+  }
+
+  function restoreScheduleChip(chipId) {
+    if (!chipId) return;
+    const chip = WORKING_SCHEDULE_CHIPS.find(c => c.id === chipId);
+    if (chip) {
+      chip.enabled = true;
+      refreshChipDependents();
+      showBanner(`Restored chip "${chip.label || chip.code}".`, 'success');
+    }
+  }
+
+  function toggleStatusChipEnabled(key) {
+    if (!key) return;
+    if (WORKING_DISABLED_CHIPS.has(key)) WORKING_DISABLED_CHIPS.delete(key);
+    else WORKING_DISABLED_CHIPS.add(key);
+    if (key === 'STATUS_WARNING_LUNCH' && $('settingsShowLunchChip')) $('settingsShowLunchChip').checked = !WORKING_DISABLED_CHIPS.has(key);
+    if (key === 'STATUS_WARN_2_CLASSES' && $('settingsShow2ClassesChip')) $('settingsShow2ClassesChip').checked = !WORKING_DISABLED_CHIPS.has(key);
+    if (key === 'STATUS_WARN_3_CLASSES' && $('settingsShow3ClassesChip')) $('settingsShow3ClassesChip').checked = !WORKING_DISABLED_CHIPS.has(key);
+    if (typeof renderChipCustomizerGrid === 'function') renderChipCustomizerGrid();
+    refreshChipDependents();
+  }
+
+  function resetScheduleChipsState() {
+    WORKING_SCHEDULE_CHIPS = JSON.parse(JSON.stringify(window.DEFAULT_SCHEDULE_CHIPS || []));
+    WORKING_DISABLED_CHIPS = new Set();
+    EDITING_SCHED_CHIP_ID = null;
+    syncGlobalScheduleMeta();
+    renderScheduleChipsEditor();
+  }
+
+  function syncScheduleChipsFromDom() {
+    document.querySelectorAll('.sched-chip-edit-input').forEach(inp => {
+      const id = inp.dataset.schedChipLabel || inp.dataset.schedChipTag;
+      const chip = id && WORKING_SCHEDULE_CHIPS.find(c => c.id === id);
+      if (!chip) return;
+      if (inp.dataset.schedChipLabel !== undefined) chip.label = inp.value.trim();
+      if (inp.dataset.schedChipTag !== undefined) chip.tag = inp.value.trim();
+    });
+    document.querySelectorAll('.sched-chip-edit-select').forEach(sel => {
+      const id = sel.dataset.schedChipBehavior || sel.dataset.schedChipColor || sel.dataset.schedChipSelfClaim || sel.dataset.schedChipAutoSched || sel.dataset.schedChipIsBreak;
+      const chip = id && WORKING_SCHEDULE_CHIPS.find(c => c.id === id);
+      if (!chip) return;
+      if (sel.dataset.schedChipBehavior !== undefined) {
+        chip.behavior = sel.value;
+        const bRules = resolveChipRules({ behavior: sel.value });
+        chip.selfClaim = bRules.selfClaim; chip.autoSchedule = bRules.autoSchedule; chip.isBreak = bRules.isBreak;
+      }
+      if (sel.dataset.schedChipColor !== undefined) chip.color = sel.value;
+      if (sel.dataset.schedChipSelfClaim !== undefined) chip.selfClaim = sel.value;
+      if (sel.dataset.schedChipAutoSched !== undefined) chip.autoSchedule = sel.value;
+      if (sel.dataset.schedChipIsBreak !== undefined) chip.isBreak = sel.value === 'true';
+    });
+    refreshChipDependents();
+  }
+
+  // ------------------------------------------------------------------ UI event registrations
+  registerActions({
+    'open-emails': () => {
+      if (RBAC.can(PERMISSIONS.SYSTEM_MAINTENANCE)) {
+        switchTab('settings');
+        if (window.switchSettingsSubtab) window.switchSettingsSubtab('outbox');
+      } else {
+        openEmailModal();
+      }
+    },
+    'open-health': () => {
+      if (RBAC.can(PERMISSIONS.SYSTEM_MAINTENANCE)) {
+        switchTab('settings');
+        if (window.switchSettingsSubtab) window.switchSettingsSubtab('health');
+      } else {
+        openHealthModal();
+      }
+    },
+    'jump-to-permissions': () => { closeEmailModal(); closeHealthModal(); switchTab('permissions'); },
+    'jump-to-settings': () => { closeEmailModal(); closeHealthModal(); switchTab('settings'); if (window.switchSettingsSubtab) window.switchSettingsSubtab('email'); },
+    'health-repair': () => {
+      withBusy(async () => {
+        const res = await run('adminRepairWorkbook');
+        showBanner(res.message, 'success');
+        if ($('healthModal') && !$('healthModal').classList.contains('hidden')) openHealthModal();
+        if (typeof loadEmbeddedHealthSection === 'function') loadEmbeddedHealthSection();
+      });
+    },
+    'health-archive': async () => {
+      if ($('healthModal')) closeHealthModal();
+      const ok = await askConfirm('Run Nightly Archive & Compaction Now', '<p class="text-xs">Archive completed coverage records from <b>past dates (&lt; today)</b> into <code class="font-mono">Historical_Archive</code> and prune their compacted rows from <code class="font-mono">Event_Log</code>?<br/><br/><span class="text-emerald-800 font-semibold">✓ Safe during school hours:</span> Today\'s active coverage board and future pre-scheduled absences are never touched.</p>', 'Run Archive Compaction', false);
+      if (!ok) return;
+      withBusy(async () => {
+        const res = await run('adminRunArchiveNow');
+        if (typeof HISTORICAL_CACHE !== 'undefined') HISTORICAL_CACHE = {};
+        if (typeof selectedDate !== 'undefined' && STATE && selectedDate < STATE.today && typeof setGlobalDate === 'function') await setGlobalDate(selectedDate);
+        else if (typeof refreshBoard === 'function') await refreshBoard(true);
+        showBanner(res.message, 'success');
+        if ($('healthModal') && !$('healthModal').classList.contains('hidden')) openHealthModal();
+        if (typeof loadEmbeddedHealthSection === 'function') loadEmbeddedHealthSection();
+      });
+    },
+    'add-portal-admin': () => handleAddPortalAdmin(),
+    'remove-portal-admin': btn => handleRemovePortalAdmin(btn.dataset.email),
+    'settings-toggle-add-chip-form': () => toggleAddSchedChipForm(),
+    'settings-add-sched-chip': () => addCustomScheduleChip(),
+    'settings-edit-sched-chip': btn => { EDITING_SCHED_CHIP_ID = btn.dataset.chipId; renderScheduleChipsEditor(); },
+    'settings-done-sched-chip': () => { EDITING_SCHED_CHIP_ID = null; syncScheduleChipsFromDom(); },
+    'settings-remove-sched-chip': btn => removeScheduleChip(btn.dataset.chipId),
+    'settings-restore-sched-chip': btn => restoreScheduleChip(btn.dataset.chipId),
+    'settings-toggle-status-chip': btn => toggleStatusChipEnabled(btn.dataset.chipKey)
+  });
+  registerActions({
+    'health-close': () => closeHealthModal(),
+    'jump-to-email-settings': (btn, e) => {
+      closeEmailModal(); closeHealthModal(); switchTab('settings');
+      const subEl = (e && e.target && e.target.closest && e.target.closest('[data-subtab]')) || btn;
+      const sub = (subEl && subEl.dataset && subEl.dataset.subtab) || 'email';
+      if (window.switchSettingsSubtab) window.switchSettingsSubtab(sub);
+      setTimeout(() => { const el = $(sub === 'outbox' ? 'settingsOutboxSection' : 'settingsSubpanel_email'); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 40);
+    }
+  }, { busySafe: true });
+  registerActions({ 'email-close': () => closeEmailModal() }, { busySafe: true, noBusyDim: true });
+
+  registerChangeHandlers({
+    newSchedChipBehavior: e => applySchedChipBehaviorPreset(e.target.value),
+    '.sched-chip-edit-input': () => syncScheduleChipsFromDom(),
+    '.sched-chip-edit-select': () => syncScheduleChipsFromDom()
+  });
+  registerEscapeHandler(() => { if (!($('emailModal') && !$('emailModal').classList.contains('hidden'))) return false; closeEmailModal(); return true; }, 60);
+  registerEscapeHandler(() => { if (!($('healthModal') && !$('healthModal').classList.contains('hidden'))) return false; closeHealthModal(); return true; }, 70);
+</script>

@@ -1,0 +1,27 @@
+{
+  "env": {
+    "browser": true,
+    "es2021": true,
+    "node": true
+  },
+  "parserOptions": {
+    "ecmaVersion": 12,
+    "sourceType": "script"
+  },
+  "globals": {
+    "SpreadsheetApp": "readonly",
+    "HtmlService": "readonly",
+    "Session": "readonly",
+    "Utilities": "readonly",
+    "GmailApp": "readonly",
+    "ScriptApp": "readonly",
+    "Logger": "readonly",
+    "CacheService": "readonly"
+  },
+  "rules": {
+    "no-unused-vars": ["warn", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^(doGet|include|getDashboardData|claimCoverageSlot|assignCoverageSlot|releaseCoverageSlot|cancelCoverageNeed|createCoverageSlot|createTeacherAbsenceDay|getTeacherScheduleForAbsence|getMasterScheduleData|getStaffAvailabilityByPeriod|getHistoricalCoverage|getActivityLedger|getAdminAnalytics|getCoverageExportData|getSystemHealthStatus|adminRepairWorkbook|adminRunArchiveNow|setupWorkbook|onOpen|seedSampleRoster|midnightArchiveAndReset)$" }],
+    "no-undef": "error",
+    "semi": ["error", "always"],
+    "quotes": ["warn", "single", { "avoidEscape": true, "allowTemplateLiterals": true }]
+  }
+}

@@ -1,0 +1,244 @@
+<!-- Add / Edit Teacher Master Schedule Modal -->
+<div id="teacherModal" role="dialog" aria-modal="true" aria-labelledby="teacherModalTitle" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl shadow-xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+    <div class="p-5 border-b border-slate-200 flex items-center justify-between">
+      <div>
+        <h2 id="teacherModalTitle" class="font-bold text-slate-900 text-base">Edit Teacher Schedule</h2>
+        <p class="text-xs text-slate-500 mt-0.5">Directly updates <code class="font-mono text-[11px]">Master_Schedule</code> and refreshes conflict &amp; RL validation.</p>
+      </div>
+      <button data-action="teacher-modal-close" aria-label="Close teacher schedule modal" class="text-slate-500 hover:text-slate-800 text-lg leading-none">✕</button>
+    </div>
+    <div class="p-5 overflow-y-auto space-y-4 text-xs">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label for="editTeacherEmail" id="editTeacherEmailLabel" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Teacher Email (@school.edu)</label>
+          <input id="editTeacherEmail" type="email" placeholder="e.g. adoe@school.edu" class="w-full h-9 border border-slate-300 rounded-lg px-3 text-sm bg-white text-slate-800" />
+        </div>
+        <div>
+          <label for="editTeacherName" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Full Name</label>
+          <input id="editTeacherName" type="text" placeholder="e.g. Alice Doe" class="w-full h-9 border border-slate-300 rounded-lg px-3 text-sm bg-white text-slate-800" />
+        </div>
+        <div>
+          <label for="editTeacherDept" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Department <span class="font-normal text-slate-400 normal-case">(Autocomplete or click existing)</span></label>
+          <input id="editTeacherDept" type="text" list="editTeacherDeptList" autocomplete="off" placeholder="e.g. Science (type or pick below)" class="w-full h-9 border border-slate-300 rounded-lg px-3 text-sm bg-white text-slate-800" />
+          <datalist id="editTeacherDeptList"></datalist>
+          <div id="editTeacherDeptPills" class="flex flex-wrap items-center gap-1 mt-1.5" aria-label="Existing departments in use"></div>
+        </div>
+        <div>
+          <label for="editTeacherRole" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Portal Role (Column N)</label>
+          <select id="editTeacherRole" class="w-full h-9 border border-slate-300 rounded-lg px-3 text-sm bg-white text-slate-800">
+            <option value="TEACHER">TEACHER (Standard Faculty)</option>
+            <option value="ADMIN">ADMIN (Coverage Coordinator / Admin)</option>
+            <option value="SUB">SUB (Building / Visiting Substitute)</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="subAvailabilitySection" class="hidden p-3.5 bg-emerald-50/80 rounded-xl border border-emerald-200 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="font-bold text-emerald-950 uppercase tracking-wider text-[11px]">🗓️ Substitute Days in Building &amp; Availability Window</span>
+            <p class="text-[11px] text-emerald-800">Select which weekdays this substitute is in the building. On unchecked days, they are automatically marked unavailable.</p>
+          </div>
+          <button type="button" data-action="sub-fill-all-prep" class="px-2.5 py-1 rounded-md bg-emerald-600 text-white font-semibold text-[11px] hover:bg-emerald-500 shadow-2xs">Fill P1–P9 as PREP (Free All Day)</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[11px] font-semibold text-emerald-900 mr-1">Days In:</span>
+          <button type="button" data-action="toggle-sub-day" data-day="MON" class="sub-day-btn px-2.5 py-1 rounded-md border text-xs font-bold">Mon</button>
+          <button type="button" data-action="toggle-sub-day" data-day="TUE" class="sub-day-btn px-2.5 py-1 rounded-md border text-xs font-bold">Tue</button>
+          <button type="button" data-action="toggle-sub-day" data-day="WED" class="sub-day-btn px-2.5 py-1 rounded-md border text-xs font-bold">Wed</button>
+          <button type="button" data-action="toggle-sub-day" data-day="THU" class="sub-day-btn px-2.5 py-1 rounded-md border text-xs font-bold">Thu</button>
+          <button type="button" data-action="toggle-sub-day" data-day="FRI" class="sub-day-btn px-2.5 py-1 rounded-md border text-xs font-bold">Fri</button>
+          <span class="text-slate-300 mx-1">|</span>
+          <button type="button" data-action="preset-sub-days" data-days="MON,TUE,WED,THU,FRI" class="px-2 py-0.5 rounded border border-emerald-300 bg-white text-emerald-800 text-[10px] font-semibold hover:bg-emerald-100">Mon–Fri</button>
+          <button type="button" data-action="preset-sub-days" data-days="MON,WED,FRI" class="px-2 py-0.5 rounded border border-emerald-300 bg-white text-emerald-800 text-[10px] font-semibold hover:bg-emerald-100">M/W/F</button>
+          <button type="button" data-action="preset-sub-days" data-days="TUE,THU" class="px-2 py-0.5 rounded border border-emerald-300 bg-white text-emerald-800 text-[10px] font-semibold hover:bg-emerald-100">Tu/Th</button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+          <div>
+            <label for="editSubStart" class="block text-[10px] font-bold uppercase text-emerald-900 mb-0.5">Start Date (Optional)</label>
+            <input id="editSubStart" type="date" class="w-full h-8 border border-emerald-300 rounded-md px-2 text-xs bg-white text-slate-800" />
+          </div>
+          <div>
+            <label for="editSubUntil" class="block text-[10px] font-bold uppercase text-emerald-900 mb-0.5">End Date (Blank = Ongoing)</label>
+            <input id="editSubUntil" type="date" class="w-full h-8 border border-emerald-300 rounded-md px-2 text-xs bg-white text-slate-800" />
+          </div>
+          <div>
+            <label for="editSubNote" class="block text-[10px] font-bold uppercase text-emerald-900 mb-0.5">Sub Note / Specialty</label>
+            <input id="editSubNote" type="text" placeholder="e.g. Building Sub, Math Sub" class="w-full h-8 border border-emerald-300 rounded-md px-2 text-xs bg-white text-slate-800" />
+          </div>
+        </div>
+      </div>
+
+      <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="font-bold text-slate-700 uppercase tracking-wider text-[11px]">Bell Schedule Periods (Click a field, then click a quick-fill tag or type Course &amp; Room)</span>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <div id="editTeacherQuickFillBar" class="flex flex-wrap gap-1">
+              <button type="button" data-action="quick-fill-period" data-val="PREP" class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 font-bold text-[10px] hover:bg-emerald-200">PREP</button>
+              <button type="button" data-action="quick-fill-period" data-val="LUNCH" class="px-2 py-0.5 rounded bg-purple-100 text-purple-900 font-bold text-[10px] hover:bg-purple-200">LUNCH</button>
+              <button type="button" data-action="quick-fill-period" data-val="DUTY_OFFICE" class="px-2 py-0.5 rounded bg-sky-100 text-sky-900 font-bold text-[10px] hover:bg-sky-200">DUTY_OFFICE</button>
+              <button type="button" data-action="quick-fill-period" data-val="DUTY_CAF" class="px-2 py-0.5 rounded bg-orange-100 text-orange-950 font-bold text-[10px] hover:bg-orange-200">DUTY_CAF</button>
+              <button type="button" data-action="quick-fill-period" data-val="DUTY_HALL" class="px-2 py-0.5 rounded bg-orange-100 text-orange-950 font-bold text-[10px] hover:bg-orange-200">DUTY_HALL</button>
+            </div>
+            <button type="button" id="toggleLabBuilderBtn" data-action="toggle-lab-builder" aria-expanded="false" aria-controls="labSplitBuilderBox" class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 border border-indigo-300 font-bold text-[10px] hover:bg-indigo-200">🧪 + Lab / A–B Split</button>
+          </div>
+        </div>
+        <div id="labSplitBuilderBox" role="region" aria-labelledby="labBuilderTitle" class="hidden p-2.5 bg-indigo-50/90 rounded-lg border border-indigo-200 space-y-2 text-[11px]">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <span id="labBuilderTitle" class="font-bold text-indigo-950">🧪 Lab &amp; A/B Split Rule Builder</span>
+              <div role="group" aria-label="Lab rule builder mode" class="inline-flex items-center gap-1 bg-white p-0.5 rounded-lg border border-indigo-200">
+                <button type="button" data-action="set-lab-builder-mode" data-mode="weekly" aria-pressed="true" class="px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-600 text-white shadow-2xs">🧪 Weekly Lab Pull-Out</button>
+                <button type="button" data-action="set-lab-builder-mode" data-mode="ab" aria-pressed="false" class="px-2 py-0.5 rounded text-[11px] font-medium text-indigo-800 hover:bg-indigo-50">🔄 A / B Day Split</button>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 ml-auto">
+              <label for="labBuilderPeriod" class="text-[10px] font-bold uppercase text-indigo-900">Period:</label>
+              <select id="labBuilderPeriod" aria-label="Target Period for Rule" class="h-7 border border-indigo-300 rounded px-2 text-xs bg-white text-slate-800 font-semibold">
+                <option value="1">Period 1 (P1)</option><option value="2">Period 2 (P2)</option><option value="3">Period 3 (P3)</option>
+                <option value="4">Period 4 (P4)</option><option value="5">Period 5 (P5)</option><option value="6">Period 6 (P6)</option>
+                <option value="7">Period 7 (P7)</option><option value="8">Period 8 (P8)</option><option value="9">Period 9 (P9)</option>
+              </select>
+              <button type="button" data-action="toggle-lab-builder" aria-label="Close rule builder" class="text-slate-500 hover:text-slate-800 font-bold ml-1">✕</button>
+            </div>
+          </div>
+          <p id="labBuilderModeDesc" class="text-[10px] text-indigo-800">Lab meets 1–2 days/week and replaces Prep or regular class</p>
+
+          <div id="labBuilderWeeklyPane" class="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
+            <div>
+              <label for="labBuilderTrigger" class="block text-[10px] font-bold uppercase text-indigo-900 mb-0.5">Lab Day(s)</label>
+              <select id="labBuilderTrigger" class="w-full h-8 border border-indigo-300 rounded px-2 text-xs bg-white text-slate-800">
+                <option value="THU">Thursdays Only (THU)</option>
+                <option value="WED">Wednesdays Only (WED)</option>
+                <option value="TUE">Tuesdays Only (TUE)</option>
+                <option value="MON">Mondays Only (MON)</option>
+                <option value="FRI">Fridays Only (FRI)</option>
+                <option value="TUE,THU">Tue &amp; Thu (TUE,THU)</option>
+                <option value="MON,WED,FRI">Mon/Wed/Fri (MON,WED,FRI)</option>
+              </select>
+            </div>
+            <div class="sm:col-span-2">
+              <label for="labBuilderCourse" class="block text-[10px] font-bold uppercase text-indigo-900 mb-0.5">Lab Course &amp; Room</label>
+              <input id="labBuilderCourse" type="text" placeholder="e.g. AP Bio Lab - Rm 110" class="w-full h-8 border border-indigo-300 rounded px-2 text-xs bg-white text-slate-800" />
+            </div>
+            <div>
+              <label for="labBuilderFallback" class="block text-[10px] font-bold uppercase text-indigo-900 mb-0.5">Other Days (Regular Schedule)</label>
+              <input id="labBuilderFallback" type="text" value="PREP" placeholder="PREP or regular course" class="w-full h-8 border border-indigo-300 rounded px-2 text-xs bg-white text-slate-800" />
+            </div>
+          </div>
+
+          <div id="labBuilderAbPane" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2 items-end">
+            <div>
+              <label for="labBuilderCourseA" class="block text-[10px] font-bold uppercase text-indigo-900 mb-0.5">🅰️ A Day Course or Prep</label>
+              <input id="labBuilderCourseA" type="text" placeholder="e.g. PREP or AP Calc - Rm 201" class="w-full h-8 border border-indigo-300 rounded px-2 text-xs bg-white text-slate-800" />
+            </div>
+            <div>
+              <label for="labBuilderCourseB" class="block text-[10px] font-bold uppercase text-indigo-900 mb-0.5">🅱️ B Day Course or Prep</label>
+              <input id="labBuilderCourseB" type="text" placeholder="e.g. Robotics Lab - Rm 305" class="w-full h-8 border border-indigo-300 rounded px-2 text-xs bg-white text-slate-800" />
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-indigo-100">
+            <div class="text-[10px] text-indigo-900">
+              <span class="font-bold">Cell Rule:</span> <code id="labBuilderLivePreview" class="font-mono bg-white px-1.5 py-0.5 rounded border border-indigo-200">THU: AP Bio Lab - Rm 110 / PREP</code>
+            </div>
+            <div class="flex items-center gap-1.5 ml-auto">
+              <button type="button" data-action="clear-lab-rule" class="px-2.5 py-1 rounded bg-white border border-slate-300 text-slate-700 font-bold text-xs hover:bg-slate-50">Clear Rule (Set to PREP)</button>
+              <button type="button" data-action="apply-lab-rule" class="px-3 py-1 rounded bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-500 shadow-2xs">Apply Rule to Period</button>
+            </div>
+          </div>
+        </div>
+        <datalist id="editPeriodValueList"></datalist>
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1">
+          <div data-period-box="HR">
+            <div class="flex items-center justify-between mb-0.5">
+              <label for="editPeriodHR" class="block text-[10px] font-bold uppercase text-slate-500">Homeroom (HR)</label>
+            </div>
+            <input id="editPeriodHR" data-period-input="HR" type="text" placeholder="HR - Rm 101" class="period-sched-input w-full h-8 border border-slate-300 rounded-md px-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <div id="editPeriodPreviewHR" class="text-[10px] text-indigo-700 font-medium truncate mt-0.5 min-h-[14px]"></div>
+          </div>
+          <div data-period-box="1">
+            <div class="flex items-center justify-between mb-0.5">
+              <label for="editPeriod1" class="block text-[10px] font-bold uppercase text-slate-500">Period 1</label>
+              <button type="button" data-action="open-period-lab-builder" data-period="1" class="text-[10px] font-semibold text-indigo-600 hover:underline">🧪 Lab/A-B</button>
+            </div>
+            <input id="editPeriod1" data-period-input="1" list="editPeriodValueList" type="text" placeholder="Course - Rm" class="period-sched-input w-full h-8 border border-slate-300 rounded-md px-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <div id="editPeriodPreview1" class="text-[10px] text-indigo-700 font-medium truncate mt-0.5 min-h-[14px]"></div>
+          </div>
+          <div data-period-box="2">
+            <div class="flex items-center justify-between mb-0.5">
+              <label for="editPeriod2" class="block text-[10px] font-bold uppercase text-slate-500">Period 2</label>
+              <button type="button" data-action="open-period-lab-builder" data-period="2" class="text-[10px] font-semibold text-indigo-600 hover:underline">🧪 Lab/A-B</button>
+            </div>
+            <input id="editPeriod2" data-period-input="2" list="editPeriodValueList" type="text" placeholder="Course - Rm" class="period-sched-input w-full h-8 border border-slate-300 rounded-md px-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <div id="editPeriodPreview2" class="text-[10px] text-indigo-700 font-medium truncate mt-0.5 min-h-[14px]"></div>
+          </div>
+          <div data-period-box="3">
+            <div class="flex items-center justify-between mb-0.5">
+              <label for="editPeriod3" class="block text-[10px] font-bold uppercase text-slate-500">Period 3</label>
+              <button type="button" data-action="open-period-lab-builder" data-period="3" class="text-[10px] font-semibold text-indigo-600 hover:underline">🧪 Lab/A-B</button>
+            </div>
+            <input id="editPeriod3" data-period-input="3" list="editPeriodValueList" type="text" placeholder="Course - Rm" class="period-sched-input w-full h-8 border border-slate-300 rounded-md px-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <div id="editPeriodPreview3" class="text-[10px] text-indigo-700 font-medium truncate mt-0.5 min-h-[14px]"></div>
+          </div>
+          <div data-period-box="4">
+            <div class="flex items-center justify-between mb-0.5">
+              <label for="editPeriod4" class="block text-[10px] font-bold uppercase text-slate-500">Period 4</label>
+              <button type="button" data-action="open-period-lab-builder" data-period="4" class="text-[10px] font-semibold text-indigo-600 hover:underline">🧪 Lab/A-B</button>
+            </div>
+            <input id="editPeriod4" data-period-input="4" list="editPeriodValueList" type="text" placeholder="Course - Rm" class="period-sched-input w-full h-8 border border-slate-300 rounded-md px-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <div id="editPeriodPreview4" class="text-[10px] text-indigo-700 font-medium truncate mt-0.5 min-h-[14px]"></div>
+          </div>
+          <div data-period-box="5">
+            <div class="flex items-center justify-between mb-0.5">
+              <label for="editPeriod5" class="block text-[10px] font-bold uppercase text-slate-500">Period 5</label>
+              <button type="button" data-action="open-period-lab-builder" data-period="5" class="text-[10px] font-semibold text-indigo-600 hover:underline">🧪 Lab/A-B</button>
+            </div>
+            <input id="editPeriod5" data-period-input="5" list="editPeriodValueList" type="text" placeholder="Course - Rm" class="period-sched-input w-full h-8 border border-slate-300 rounded-md px-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <div id="editPeriodPreview5" class="text-[10px] text-indigo-700 font-medium truncate mt-0.5 min-h-[14px]"></div>
+          </div>
+          <div data-period-box="6">
+            <div class="flex items-center justify-between mb-0.5">
+              <label for="editPeriod6" class="block text-[10px] font-bold uppercase text-slate-500">Period 6</label>
+              <button type="button" data-action="open-period-lab-builder" data-period="6" class="text-[10px] font-semibold text-indigo-600 hover:underline">🧪 Lab/A-B</button>
+            </div>
+            <input id="editPeriod6" data-period-input="6" list="editPeriodValueList" type="text" placeholder="Course - Rm" class="period-sched-input w-full h-8 border border-slate-300 rounded-md px-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <div id="editPeriodPreview6" class="text-[10px] text-indigo-700 font-medium truncate mt-0.5 min-h-[14px]"></div>
+          </div>
+          <div data-period-box="7">
+            <div class="flex items-center justify-between mb-0.5">
+              <label for="editPeriod7" class="block text-[10px] font-bold uppercase text-slate-500">Period 7</label>
+              <button type="button" data-action="open-period-lab-builder" data-period="7" class="text-[10px] font-semibold text-indigo-600 hover:underline">🧪 Lab/A-B</button>
+            </div>
+            <input id="editPeriod7" data-period-input="7" list="editPeriodValueList" type="text" placeholder="Course - Rm" class="period-sched-input w-full h-8 border border-slate-300 rounded-md px-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <div id="editPeriodPreview7" class="text-[10px] text-indigo-700 font-medium truncate mt-0.5 min-h-[14px]"></div>
+          </div>
+          <div data-period-box="8">
+            <div class="flex items-center justify-between mb-0.5">
+              <label for="editPeriod8" class="block text-[10px] font-bold uppercase text-slate-500">Period 8</label>
+              <button type="button" data-action="open-period-lab-builder" data-period="8" class="text-[10px] font-semibold text-indigo-600 hover:underline">🧪 Lab/A-B</button>
+            </div>
+            <input id="editPeriod8" data-period-input="8" list="editPeriodValueList" type="text" placeholder="Course - Rm" class="period-sched-input w-full h-8 border border-slate-300 rounded-md px-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <div id="editPeriodPreview8" class="text-[10px] text-indigo-700 font-medium truncate mt-0.5 min-h-[14px]"></div>
+          </div>
+          <div data-period-box="9">
+            <div class="flex items-center justify-between mb-0.5">
+              <label for="editPeriod9" class="block text-[10px] font-bold uppercase text-slate-500">Period 9</label>
+              <button type="button" data-action="open-period-lab-builder" data-period="9" class="text-[10px] font-semibold text-indigo-600 hover:underline">🧪 Lab/A-B</button>
+            </div>
+            <input id="editPeriod9" data-period-input="9" list="editPeriodValueList" type="text" placeholder="Course - Rm" class="period-sched-input w-full h-8 border border-slate-300 rounded-md px-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <div id="editPeriodPreview9" class="text-[10px] text-indigo-700 font-medium truncate mt-0.5 min-h-[14px]"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <button type="button" id="deleteTeacherBtn" data-action="delete-teacher-row" class="hidden px-3 py-1.5 border border-red-300 text-red-700 rounded-lg hover:bg-red-50 font-semibold">🗑️ Delete Teacher</button>
+      <div class="flex flex-wrap items-center gap-2 ml-auto">
+        <button type="button" data-action="teacher-modal-close" class="px-3 py-1.5 border border-slate-300 rounded-lg hover:bg-slate-100 font-medium text-slate-700">Cancel</button>
+        <button type="button" data-action="save-teacher-row" class="px-4 py-1.5 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-500 shadow-2xs">Save Teacher Schedule</button>
+      </div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,29 @@
+<!-- Top Navigation Bar -->
+<nav role="tablist" aria-label="Portal Navigation" class="flex border-b border-slate-200 gap-1.5 sm:gap-2 overflow-x-auto text-xs sm:text-sm font-medium">
+  <button id="tabBtnBoard" role="tab" aria-selected="true" aria-controls="tabViewBoard" tabindex="0" data-permission="view_board" data-action="switch-tab" data-tab="board" class="tab-btn active whitespace-nowrap shrink-0 px-3 sm:px-4 py-2.5 border-b-2 border-indigo-600 text-indigo-600 font-semibold transition-colors">
+    <span aria-hidden="true">📋</span> Daily Coverage Board
+  </button>
+  <button id="tabBtnSchedule" role="tab" aria-selected="false" aria-controls="tabViewSchedule" tabindex="-1" data-permission="view_master_schedule" data-action="switch-tab" data-tab="schedule" class="tab-btn whitespace-nowrap shrink-0 px-3 sm:px-4 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition-colors">
+    <span aria-hidden="true">📅</span> Master Schedule &amp; Availability
+  </button>
+  <!-- ADMIN_ONLY_START -->
+  <button id="tabBtnAnalytics" role="tab" aria-selected="false" aria-controls="tabViewAnalytics" tabindex="-1" data-permission="view_admin_analytics" data-action="switch-tab" data-tab="analytics" class="hidden tab-btn whitespace-nowrap shrink-0 px-3 sm:px-4 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition-colors">
+    <span aria-hidden="true">📊</span> Admin Analytics
+  </button>
+  <button id="tabBtnLedger" role="tab" aria-selected="false" aria-controls="tabViewLedger" tabindex="-1" data-permission="view_activity_ledger" data-action="switch-tab" data-tab="ledger" class="hidden tab-btn whitespace-nowrap shrink-0 px-3 sm:px-4 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition-colors">
+    <span aria-hidden="true">📜</span> Activity Log
+  </button>
+  <button id="tabBtnPermissions" role="tab" aria-selected="false" aria-controls="tabViewPermissions" tabindex="-1" data-permission="manage_admins" data-action="switch-tab" data-tab="permissions" class="hidden tab-btn whitespace-nowrap shrink-0 px-3 sm:px-4 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition-colors">
+    <span aria-hidden="true">🛡️</span> Permissions
+  </button>
+  <button id="tabBtnSettings" role="tab" aria-selected="false" aria-controls="tabViewSettings" tabindex="-1" data-permission="system_maintenance" data-action="switch-tab" data-tab="settings" class="hidden tab-btn whitespace-nowrap shrink-0 px-3 sm:px-4 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition-colors">
+    <span aria-hidden="true">⚙️</span> Settings
+  </button>
+  <!-- ADMIN_ONLY_END -->
+</nav>
+
+<!-- Status Banner -->
+<div id="statusBanner" role="status" aria-live="polite" aria-atomic="true" class="hidden p-4 rounded-lg text-sm font-medium flex justify-between gap-4">
+  <span id="statusText"></span>
+  <button data-action="dismiss-banner" aria-label="Dismiss notification" class="opacity-60 hover:opacity-100">✕</button>
+</div>

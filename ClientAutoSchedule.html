@@ -1,0 +1,435 @@
+<script>
+  /**
+   * School Coverage Portal — Global RL Auto-Scheduler Modal & Live Conflict Engine (`ClientAutoSchedule.html`)
+   */
+  let AUTO_SCHEDULE_PLAN = null;
+
+  function cssEsc(val) {
+    const str = String(val == null ? '' : val);
+    return (typeof CSS !== 'undefined' && typeof CSS.escape === 'function')
+      ? CSS.escape(str)
+      : str.replace(/["\\]/g, '\\$&');
+  }
+
+  function getPlanItems(plan) {
+    if (!plan) return [];
+    return plan.assignments || plan.plan || [];
+  }
+
+  function getCandidatePoolForPlanItem(it) {
+    const byEmail = {};
+    const list = [];
+    const addCand = c => {
+      if (!c || !c.email) return;
+      const key = String(c.email).toLowerCase();
+      if (byEmail[key]) return;
+      const rosterT = ((STATE && STATE.roster) || []).find(r => String(r.email || '').toLowerCase() === key);
+      const isSub = !!(c.isSub || c.role === 'SUB' || c.matchBadge === 'DEDICATED SUB' || (rosterT && (rosterT.role === 'SUB' || (rosterT.subSchedule && rosterT.subSchedule.isSub))));
+      const merged = Object.assign({
+        email: c.email,
+        name: c.name || (rosterT && rosterT.name) || c.email,
+        department: c.department || (rosterT && rosterT.department) || '',
+        role: c.role || (rosterT && rosterT.role) || 'TEACHER',
+        isSub: isSub,
+        rlScore: typeof c.rlScore === 'number' ? c.rlScore : (it.rlScore || 75),
+        matchBadge: c.matchBadge || it.matchBadge || 'CANDIDATE',
+        scheduleValue: c.scheduleValue || 'Free',
+        scheduleKind: c.scheduleKind || '',
+        hardBlock: !!c.hardBlock,
+        dutyBlock: !!c.dutyBlock,
+        isExempt: !!(c.isExempt || (rosterT && rosterT.exemption && rosterT.exemption.state === 'ACTIVE')),
+        periods: c.periods || (rosterT && rosterT.periods) || {},
+        reasons: c.reasons || it.reasons || []
+      }, c, { isSub: isSub });
+      byEmail[key] = merged;
+      list.push(merged);
+    };
+
+    if (Array.isArray(it.allCandidates)) it.allCandidates.forEach(addCand);
+    if (it.assignedTeacher) addCand(Object.assign({}, it.assignedTeacher, { rlScore: it.rlScore, matchBadge: it.matchBadge, reasons: it.reasons, pacing: it.pacing }));
+    if (it.recommended) addCand(it.recommended);
+    if (Array.isArray(it.alternatives)) it.alternatives.forEach(addCand);
+    ((STATE && STATE.roster) || []).forEach(r => {
+      const pVal = it.period === 'HR' ? (r.homeroom || (r.periods && r.periods.HR) || '') : ((r.periods && r.periods[it.period]) || '');
+      addCand({
+        email: r.email,
+        name: r.name,
+        department: r.department,
+        role: r.role || 'TEACHER',
+        isSub: !!(r.role === 'SUB' || (r.subSchedule && r.subSchedule.isSub)),
+        rlScore: 60,
+        matchBadge: 'ROSTER',
+        scheduleValue: pVal || 'Free',
+        periods: r.periods || {}
+      });
+    });
+    return list;
+  }
+
+  async function openAutoScheduleModal(onlySelected) {
+    if (!STATE || !RBAC.can(PERMISSIONS.ASSIGN_COVERAGE)) return;
+    const viewDate = selectedDate || STATE.today;
+    let offerIds = null;
+    if (onlySelected) {
+      const selectedOpen = (STATE.slots || []).filter(sl => sl.dateStr === viewDate && SELECTED_OFFERS.has(sl.offerId) && sl.isOpen);
+      if (!selectedOpen.length) {
+        showBanner('Please select at least one open period to auto-schedule.', 'warn');
+        return;
+      }
+      offerIds = selectedOpen.map(s => s.offerId);
+    }
+
+    lastFocusedEl = document.activeElement;
+    $('autoScheduleModal').classList.remove('hidden');
+    if ($('autoScheduleLiveBanner')) $('autoScheduleLiveBanner').classList.add('hidden');
+    $('autoScheduleBody').innerHTML = '<div class="text-center py-8 text-slate-500"><span class="spinner mr-2" aria-hidden="true"></span>Running Multi-Slot Contextual Bandit RL Solver across open periods...</div>';
+    $('confirmAutoScheduleBtn').disabled = true;
+
+    await withBusy(async () => {
+      try {
+        AUTO_SCHEDULE_PLAN = await run('autoScheduleCoveragePlan', viewDate, offerIds);
+        renderAutoSchedulePlan();
+        const f = $('autoScheduleModal').querySelector('input:not([disabled]), select:not([disabled]), button:not([disabled])');
+        if (f) f.focus();
+      } catch (err) {
+        $('autoScheduleBody').innerHTML = `<div class="p-4 bg-red-50 text-red-700 rounded-lg text-xs">${esc(err.message || err)}</div>`;
+      }
+    });
+  }
+
+  function closeAutoScheduleModal() {
+    $('autoScheduleModal').classList.add('hidden');
+    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') {
+      lastFocusedEl.focus();
+    }
+  }
+
+  function renderAutoSchedulePlan() {
+    const plan = AUTO_SCHEDULE_PLAN;
+    const body = $('autoScheduleBody');
+    if (!plan || !body) return;
+
+    const items = getPlanItems(plan);
+    const totalOpen = typeof plan.totalSlots === 'number' ? plan.totalSlots : (plan.totalOpen || items.length);
+    const proposedCount = typeof plan.assignedCount === 'number'
+      ? plan.assignedCount
+      : (plan.proposedCount || items.filter(it => it.assignedTeacher || it.recommended).length);
+
+    $('confirmAutoScheduleBtn').disabled = proposedCount === 0;
+
+    if (!items.length) {
+      body.innerHTML = `<div class="p-6 text-center text-slate-500">No open periods need coverage on ${esc(fmtDate(plan.dateStr))}.</div>`;
+      if ($('autoScheduleLiveBanner')) $('autoScheduleLiveBanner').classList.add('hidden');
+      return;
+    }
+
+    body.innerHTML = `
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+          <div class="text-[10px] font-bold uppercase text-slate-500">Target Date</div>
+          <div class="text-sm font-bold text-slate-900 mt-0.5">${esc(fmtDate(plan.dateStr))}</div>
+        </div>
+        <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-3">
+          <div class="text-[10px] font-bold uppercase text-indigo-700">Open Slots Analyzed</div>
+          <div class="text-lg font-bold text-indigo-950 mt-0.5">${totalOpen}</div>
+        </div>
+        <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+          <div class="text-[10px] font-bold uppercase text-emerald-700">Optimal Matches Found</div>
+          <div class="text-lg font-bold text-emerald-900 mt-0.5">${proposedCount}</div>
+        </div>
+        <div class="bg-amber-50 border border-amber-200 rounded-xl p-3">
+          <div class="text-[10px] font-bold uppercase text-amber-800">Pacing &amp; Fair Rotation</div>
+          <div class="text-[11px] font-semibold text-amber-950 mt-0.5">Live conflict &amp; streak guard</div>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto border border-slate-200 rounded-xl">
+        <table aria-label="Proposed auto-schedule assignments" class="w-full text-left text-xs">
+          <thead class="bg-slate-100 text-slate-600 uppercase font-bold text-[10px] border-b border-slate-200">
+            <tr>
+              <th scope="col" class="px-3 py-2.5 w-8 text-center">Apply</th>
+              <th scope="col" class="px-3 py-2.5">Period</th>
+              <th scope="col" class="px-3 py-2.5">Absent Teacher &amp; Course</th>
+              <th scope="col" class="px-3 py-2.5">Candidate (Swap to Re-Evaluate Live)</th>
+              <th scope="col" class="px-3 py-2.5">Live RL Affinity, Load &amp; Pacing Check</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            ${items.map((it, idx) => {
+              const rec = it.assignedTeacher || it.recommended || null;
+              const pool = getCandidatePoolForPlanItem(it);
+              it._pool = pool;
+              if (!rec && !pool.length) {
+                return `<tr id="autoPlanRow_${idx}" class="bg-amber-50/40">
+                  <td class="px-3 py-2.5 text-center"><input type="checkbox" disabled aria-label="No candidates available for ${esc(it.periodLabel)} (${esc(it.absentTeacher)})" class="rounded border-slate-300" /></td>
+                  <td class="px-3 py-2.5 font-bold text-slate-800">${esc(it.periodLabel)}</td>
+                  <td class="px-3 py-2.5"><div class="font-semibold text-slate-800" data-tooltip="${esc(staffRoleTooltip(it.absentTeacher))}">${esc(it.absentTeacher)}</div><div class="text-[11px] text-slate-500">${esc(it.location)}</div></td>
+                  <td colspan="2" class="px-3 py-2.5 text-amber-800 font-medium">No conflict-free staff available during ${esc(it.periodLabel)} — use manual Assign… for double-book override.</td>
+                </tr>`;
+              }
+              const defaultEmail = rec ? rec.email : (pool[0] ? pool[0].email : '');
+              const defaultCand = pool.find(a => a.email === defaultEmail) || rec || null;
+              const isChecked = it.selected !== false && !!rec;
+              return `<tr id="autoPlanRow_${idx}" class="hover:bg-slate-50 transition-colors">
+                <td class="px-3 py-2.5 text-center align-middle">
+                  <input type="checkbox" class="auto-plan-check rounded border-slate-300 text-indigo-600" data-index="${idx}" data-offer="${esc(it.offerId)}" aria-label="Include ${esc(it.periodLabel)} (${esc(it.absentTeacher)}) in auto-schedule plan" ${isChecked ? 'checked' : ''} />
+                </td>
+                <td class="px-3 py-2.5 align-middle font-bold text-slate-800 whitespace-nowrap">${esc(it.periodLabel)}</td>
+                <td class="px-3 py-2.5 align-middle">
+                  <div class="font-semibold text-slate-900" data-tooltip="${esc(staffRoleTooltip(it.absentTeacher))}">${esc(it.absentTeacher)}</div>
+                  <div class="text-[11px] text-slate-500">${esc(it.location)}</div>
+                </td>
+                <td class="px-3 py-2.5 align-middle">
+                  <select aria-label="Select candidate for ${esc(it.periodLabel)} (${esc(it.absentTeacher)})" class="auto-plan-select w-full h-8 border border-slate-300 bg-white rounded-lg px-2 text-xs font-medium text-slate-800" data-index="${idx}" data-offer="${esc(it.offerId)}" data-tooltip="${esc(staffRoleTooltip(defaultEmail, defaultCand))}">
+                    ${pool.map(a => `<option value="${esc(a.email)}" ${a.email === defaultEmail ? 'selected' : ''}>${esc(a.name)} (${esc(a.department)}) — 🤖 ${a.rlScore}% · ${esc(a.scheduleValue || 'Free')}</option>`).join('')}
+                  </select>
+                </td>
+                <td class="px-3 py-2.5 align-middle">
+                  <div id="autoPlanStatus_${idx}" class="flex flex-wrap items-center gap-1"></div>
+                </td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    recalculateAutoSchedulePlanLive();
+  }
+
+  function computeTeacherPlanStreak(teacherEmail, targetPeriod, coveredPeriodsSet, candObj) {
+    const norm = String(teacherEmail || '').toLowerCase();
+    const rosterT = ((STATE && STATE.roster) || []).find(r => String(r.email || '').toLowerCase() === norm);
+    const periodsMap = (rosterT && rosterT.periods) || (candObj && candObj.periods) || {};
+    const planDate = (typeof window !== 'undefined' && window.AUTO_PLAN_DATA ? window.AUTO_PLAN_DATA.dateStr : (AUTO_SCHEDULE_PLAN && AUTO_SCHEDULE_PLAN.dateStr)) || selectedDate || (STATE && STATE.today);
+    const numbered = (typeof window.getClientActivePeriods === 'function' ? window.getClientActivePeriods(planDate) : PERIOD_KEYS.slice(0, 10)).filter(p => p !== 'HR');
+    let currentRun = [];
+    let maxRun = [];
+    let runWithTarget = [];
+
+    numbered.forEach(p => {
+      const isCovering = coveredPeriodsSet.has(String(p));
+      const raw = String(periodsMap[p] || '').trim();
+      const kind = typeof window.classifyClientPeriodKind === 'function' ? window.classifyClientPeriodKind(raw) : (raw ? 'CLASS' : 'FREE');
+      const isBreak = !isCovering && (!raw || kind === 'PREP' || kind === 'FREE' || kind === 'LUNCH');
+      if (!isBreak) {
+        currentRun.push(p);
+        if (currentRun.length > maxRun.length) maxRun = currentRun.slice();
+        if (currentRun.indexOf(String(targetPeriod)) !== -1) runWithTarget = currentRun.slice();
+      } else {
+        currentRun = [];
+      }
+    });
+
+    const chosenRun = runWithTarget.length ? runWithTarget : maxRun;
+    return {
+      streakLen: chosenRun.length,
+      rangeLabel: chosenRun.length ? `P${chosenRun[0]}–P${chosenRun[chosenRun.length - 1]}` : ''
+    };
+  }
+
+  function recalculateAutoSchedulePlanLive() {
+    const plan = AUTO_SCHEDULE_PLAN;
+    if (!plan) return;
+    const items = getPlanItems(plan);
+    const dateStr = plan.dateStr || selectedDate || (STATE && STATE.today);
+
+    const planOfferIds = new Set(items.map(it => String(it.offerId)));
+    const existingCovered = ((STATE && STATE.slots) || []).filter(s =>
+      s.dateStr === dateStr && !s.isOpen && s.coveringEmail && !planOfferIds.has(String(s.offerId))
+    );
+
+    const rowStates = items.map((it, idx) => {
+      const safeOffer = cssEsc(it.offerId);
+      const chk = document.querySelector(`.auto-plan-check[data-offer="${safeOffer}"]`);
+      const sel = document.querySelector(`.auto-plan-select[data-offer="${safeOffer}"]`);
+      const checked = !!(chk && chk.checked);
+      const email = sel ? String(sel.value || '').trim().toLowerCase() : '';
+      const pool = it._pool || getCandidatePoolForPlanItem(it);
+      const cand = pool.find(c => String(c.email || '').toLowerCase() === email) || null;
+      if (sel && email) sel.setAttribute('data-tooltip', staffRoleTooltip(email, cand));
+      return { it, idx, checked, email, cand, period: String(it.period) };
+    });
+
+    const checkedRows = rowStates.filter(r => r.checked && r.email);
+    const byTeacher = {};
+
+    existingCovered.forEach(s => {
+      const em = String(s.coveringEmail || '').toLowerCase();
+      if (!byTeacher[em]) byTeacher[em] = [];
+      byTeacher[em].push({ period: String(s.period), offerId: s.offerId, isExisting: true });
+    });
+
+    checkedRows.forEach(r => {
+      if (!byTeacher[r.email]) byTeacher[r.email] = [];
+      byTeacher[r.email].push({ period: r.period, offerId: r.it.offerId, isExisting: false });
+    });
+
+    let doubleBookRows = 0;
+    let multiLoadRows = 0;
+    let streakWarnRows = 0;
+    const subMax = Math.max(1, Math.min(16, parseInt((STATE && STATE.portalSettings && STATE.portalSettings.subMaxClasses) || '7', 10) || 7));
+
+    rowStates.forEach(r => {
+      const rowEl = $(`autoPlanRow_${r.idx}`);
+      const statusEl = $(`autoPlanStatus_${r.idx}`);
+      if (!statusEl) return;
+
+      if (!r.checked || !r.email) {
+        if (rowEl) rowEl.className = 'opacity-50 bg-slate-50/60';
+        statusEl.innerHTML = '<span class="text-slate-400 italic">Skipped (unchecked)</span>';
+        return;
+      }
+
+      const teacherEntries = byTeacher[r.email] || [];
+      const sortedPeriods = teacherEntries
+        .map(e => e.period)
+        .sort((a, b) => periodRank(a) - periodRank(b));
+      const periodListLabel = sortedPeriods.map(p => periodShort(p)).join(', ');
+      const samePeriodCount = teacherEntries.filter(e => e.period === r.period).length;
+      const totalTodayCount = teacherEntries.length;
+      const coveredSet = new Set(sortedPeriods);
+      const streak = computeTeacherPlanStreak(r.email, r.period, coveredSet, r.cand);
+      const rosterT = ((STATE && STATE.roster) || []).find(rt => String(rt.email || '').toLowerCase() === r.email);
+      const isSub = !!((r.cand && (r.cand.isSub || r.cand.role === 'SUB' || r.cand.matchBadge === 'DEDICATED SUB')) || (rosterT && (rosterT.role === 'SUB' || (rosterT.subSchedule && rosterT.subSchedule.isSub))));
+
+      const badges = [];
+      let hasDoubleBook = false;
+      let hasWarn = false;
+
+      if (r.cand) {
+        badges.push(`<span class="chip bg-indigo-100 text-indigo-900 text-[10px]" data-tooltip="${esc((r.cand.reasons || []).join(' • '))}">🤖 ${r.cand.rlScore}% ${esc(r.cand.matchBadge || 'MATCH')}</span>`);
+      }
+
+      // 1. Same-Period Double-Book in Plan or Own Schedule Hard Block
+      if (samePeriodCount >= 2) {
+        hasDoubleBook = true;
+        badges.push(`<span class="chip bg-red-600 text-white font-bold text-[10px]">⛔ DOUBLE-BOOKED IN PLAN: Assigned to multiple classes in ${esc(periodLabel(r.period))}!</span>`);
+      } else if (r.cand && r.cand.hardBlock) {
+        hasDoubleBook = true;
+        badges.push(`<span class="chip bg-red-600 text-white font-bold text-[10px]">⛔ DOUBLE-BOOKED: Busy/Teaching during ${esc(periodLabel(r.period))}!</span>`);
+      }
+
+      // 2. Multi-Period Daily Coverage Load Pre-Warning (Substitutes use subMaxClasses; regular teachers warn at 2 / 3+)
+      if (isSub) {
+        if (totalTodayCount > subMax) {
+          hasWarn = true;
+          multiLoadRows++;
+          badges.push(`<span class="chip bg-orange-200 text-orange-950 font-bold text-[10px]">🔶 Exceeds Sub Max (${totalTodayCount}/${subMax} in Plan: covering ${esc(periodListLabel)})</span>`);
+        } else if (totalTodayCount >= 2) {
+          badges.push(`<span class="chip bg-emerald-50 text-emerald-800 text-[10px]">✓ Sub Load: ${totalTodayCount}/${subMax} (${esc(periodListLabel)})</span>`);
+        }
+      } else if (totalTodayCount === 2) {
+        hasWarn = true;
+        multiLoadRows++;
+        badges.push(`<span class="chip bg-yellow-100 text-yellow-900 font-semibold text-[10px]">⚠️ 2nd Coverage Today in Plan (covering ${esc(periodListLabel)})</span>`);
+      } else if (totalTodayCount >= 3) {
+        hasWarn = true;
+        multiLoadRows++;
+        badges.push(`<span class="chip bg-orange-200 text-orange-950 font-bold text-[10px]">🔶 3+ Coverages Today in Plan (covering ${esc(periodListLabel)})</span>`);
+      }
+
+      // 3. Back-to-Back Consecutive Streak Pre-Warning
+      if (r.period !== 'HR') {
+        const streakWarnAt = isSub ? 5 : 4;
+        if (streak.streakLen >= streakWarnAt) {
+          hasWarn = true;
+          streakWarnRows++;
+          badges.push(`<span class="chip bg-amber-100 text-amber-900 font-semibold text-[10px]">⚠️ Creates ${streak.streakLen}-period back-to-back streak (${esc(streak.rangeLabel)}) without a break!</span>`);
+        } else if (streak.streakLen > 0 && !hasDoubleBook) {
+          badges.push(`<span class="chip bg-emerald-50 text-emerald-800 text-[10px]">✓ ${streak.streakLen} in a row (${esc(streak.rangeLabel)}) · Keeps Break</span>`);
+        }
+      }
+
+      if (r.cand && r.cand.dutyBlock) {
+        hasWarn = true;
+        badges.push('<span class="chip bg-orange-100 text-red-800 text-[10px]">⚠️ Caf/Hall Duty Override</span>');
+      }
+      if (r.cand && r.cand.isExempt) {
+        hasWarn = true;
+        badges.push('<span class="chip bg-slate-200 text-slate-800 text-[10px]">🛡️ Coverage Exempt</span>');
+      }
+
+      if (hasDoubleBook) doubleBookRows++;
+
+      if (rowEl) {
+        rowEl.className = hasDoubleBook
+          ? 'bg-red-50/90 border-l-4 border-red-500 transition-colors'
+          : (hasWarn ? 'bg-amber-50/60 transition-colors' : 'hover:bg-slate-50 transition-colors');
+      }
+      statusEl.innerHTML = badges.join(' ');
+    });
+
+    const uniqueTeachers = new Set(checkedRows.map(r => r.email)).size;
+    if ($('confirmAutoScheduleBtn')) {
+      $('confirmAutoScheduleBtn').disabled = checkedRows.length === 0;
+    }
+    if ($('autoScheduleSummaryNote')) {
+      $('autoScheduleSummaryNote').textContent = `${checkedRows.length} slot(s) selected across ${uniqueTeachers} teacher(s).`;
+    }
+
+    const banner = $('autoScheduleLiveBanner');
+    if (banner) {
+      banner.classList.remove('hidden');
+      if (doubleBookRows > 0) {
+        banner.className = 'px-4 sm:px-5 py-2.5 border-b border-red-300 bg-red-50 text-red-900 text-xs font-medium flex flex-wrap items-center justify-between gap-2';
+        banner.innerHTML = `<span>⛔ <b>Live Conflict Alert:</b> ${doubleBookRows} row(s) have a <b>Same-Period Double-Book</b> conflict! Swap a candidate below before confirming.</span>`;
+      } else if (multiLoadRows > 0 || streakWarnRows > 0) {
+        const parts = [];
+        if (multiLoadRows > 0) parts.push(`<b>${multiLoadRows}</b> multi-coverage daily load notice(s)`);
+        if (streakWarnRows > 0) parts.push(`<b>${streakWarnRows}</b> back-to-back streak notice(s)`);
+        banner.className = 'px-4 sm:px-5 py-2.5 border-b border-amber-300 bg-amber-50 text-amber-950 text-xs font-medium flex flex-wrap items-center justify-between gap-2';
+        banner.innerHTML = `<span>⚠️ <b>Live Plan Pre-Warning:</b> ${parts.join(' · ')} across ${checkedRows.length} selected slot(s). Review row badges below or confirm to apply.</span>`;
+      } else {
+        banner.className = 'px-4 sm:px-5 py-2.5 border-b border-emerald-200 bg-emerald-50 text-emerald-900 text-xs font-medium flex flex-wrap items-center justify-between gap-2';
+        banner.innerHTML = `<span>✓ <b>Live Check Clean:</b> ${checkedRows.length} selected slot(s) across ${uniqueTeachers} teacher(s) — zero double-books, balanced daily load &amp; breaks preserved.</span>`;
+      }
+    }
+  }
+
+  async function confirmAutoSchedulePlan() {
+    if (!AUTO_SCHEDULE_PLAN) return;
+    const checks = Array.from(document.querySelectorAll('.auto-plan-check:checked'));
+    if (!checks.length) {
+      showBanner('Select at least one proposed assignment to apply.', 'warn');
+      return;
+    }
+    const assignments = checks.map(chk => {
+      const offerId = chk.dataset.offer;
+      const sel = document.querySelector(`.auto-plan-select[data-offer="${cssEsc(offerId)}"]`);
+      return {
+        offerId: offerId,
+        teacherEmail: sel ? sel.value : '',
+        override: true,
+        acknowledgeWarnings: true
+      };
+    }).filter(a => a.offerId && a.teacherEmail);
+
+    closeAutoScheduleModal();
+    withBusy(async () => {
+      const res = await run('applyAutoSchedulePlan', assignments);
+      SELECTED_OFFERS.clear();
+      handleResult(res);
+    });
+  }
+
+  // ------------------------------------------------------------------ UI event registrations
+  registerActions({
+    'auto-schedule-all': () => openAutoScheduleModal(false),
+    'bulk-auto-schedule': () => openAutoScheduleModal(true),
+    'confirm-auto-schedule': () => confirmAutoSchedulePlan()
+  });
+  registerActions({ 'auto-schedule-close': () => closeAutoScheduleModal() }, { busySafe: true, noBusyDim: true });
+
+  registerChangeHandlers({
+    '.auto-plan-select': () => recalculateAutoSchedulePlanLive(),
+    '.auto-plan-check': () => recalculateAutoSchedulePlanLive()
+  });
+
+  registerEscapeHandler(() => {
+    if (!($('autoScheduleModal') && !$('autoScheduleModal').classList.contains('hidden'))) return false;
+    closeAutoScheduleModal();
+    return true;
+  }, 30);
+</script>
+

@@ -1,0 +1,274 @@
+<script>
+  /**
+   * School Coverage Portal — Client Bootstrap & Document-Level Event Wiring (`ClientInit.html`)
+   *
+   * MUST be the LAST client script included. Wires the single document-level click / keydown /
+   * focusin / change / input listeners that dispatch through the registry in ClientCore.html,
+   * then boots the tooltip portal and the first board refresh on DOMContentLoaded.
+   */
+
+  // Event Delegation: one document-level click listener dispatching via ACTION_HANDLERS.
+  document.addEventListener('click', e => {
+    const targetEl = (e.target && typeof e.target.closest === 'function') ? e.target : (e.target && e.target.parentElement ? e.target.parentElement : null);
+    const btn = targetEl ? targetEl.closest('[data-action]') : null;
+    if (!btn) {
+      if ($('printDropdown') && !$('printDropdown').classList.contains('hidden') && (!targetEl || !targetEl.closest('#printMenuBtn'))) {
+        togglePrintMenu(true);
+      }
+      if (typeof isNotifCenterOpen === 'function' && isNotifCenterOpen() && (!targetEl || !targetEl.closest('#notifCenterPanel'))) {
+        setNotifCenterOpen(false);
+      }
+      return;
+    }
+
+    const a = btn.dataset.action;
+
+    // Any action other than the print-menu toggle itself auto-closes the print dropdown.
+    if (a !== 'toggle-print-menu') togglePrintMenu(true);
+    // Any action other than the bell toggle auto-closes the notification center (e.g. Swap opens a modal).
+    if (a !== 'toggle-notif-center' && typeof isNotifCenterOpen === 'function' && isNotifCenterOpen()) setNotifCenterOpen(false);
+
+    if (busy && !BUSY_SAFE_ACTIONS.has(a)) {
+      return;
+    }
+
+    if (!BUSY_SAFE_ACTIONS.has(a)) {
+      window.__activeActionBtn = btn;
+    }
+    const handler = ACTION_HANDLERS[a];
+    if (handler) handler(btn, e);
+  });
+
+  // Keyboard Navigation (Escape to close modals/menus via ESCAPE_HANDLERS, Arrow keys on tabs, Tab trap in modals)
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      for (let i = 0; i < ESCAPE_HANDLERS.length; i++) {
+        if (ESCAPE_HANDLERS[i].fn(e)) {
+          e.preventDefault();
+          return;
+        }
+      }
+    }
+
+    const tabBtn = e.target.closest('[role="tab"]');
+    if (tabBtn && (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Home' || e.key === 'End')) {
+      const tablist = tabBtn.closest('[role="tablist"]');
+      const visibleTabs = tablist
+        ? Array.from(tablist.querySelectorAll('[role="tab"]')).filter(b => !b.classList.contains('hidden'))
+        : [];
+      if (!visibleTabs.length) return;
+      const idx = visibleTabs.indexOf(tabBtn);
+      let nextIdx = idx;
+      if (e.key === 'ArrowRight') nextIdx = (idx + 1) % visibleTabs.length;
+      else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + visibleTabs.length) % visibleTabs.length;
+      else if (e.key === 'Home') nextIdx = 0;
+      else if (e.key === 'End') nextIdx = visibleTabs.length - 1;
+      if (nextIdx !== idx) {
+        e.preventDefault();
+        const nextBtn = visibleTabs[nextIdx];
+        nextBtn.focus();
+        if (nextBtn.dataset.tab && typeof switchTab === 'function') {
+          switchTab(nextBtn.dataset.tab);
+        } else if (nextBtn.dataset.subtab && typeof switchSettingsSubtab === 'function') {
+          switchSettingsSubtab(nextBtn.dataset.subtab);
+        }
+      }
+    }
+
+    if (e.key === 'Tab') {
+      const modalIds = ['modal', 'assignModal', 'autoScheduleModal', 'teacherModal', 'importScheduleModal', 'healthModal', 'emailModal'];
+      const openModal = modalIds.map(id => $(id)).find(el => el && !el.classList.contains('hidden'));
+      if (openModal) {
+        const focusables = Array.from(openModal.querySelectorAll('a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+          .filter(el => !el.classList.contains('hidden') && el.offsetParent !== null);
+        if (focusables.length > 0) {
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          if (e.shiftKey) {
+            if (document.activeElement === first || !openModal.contains(document.activeElement)) {
+              e.preventDefault();
+              last.focus();
+            }
+          } else {
+            if (document.activeElement === last || !openModal.contains(document.activeElement)) {
+              e.preventDefault();
+              first.focus();
+            }
+          }
+        }
+      }
+    }
+  });
+
+  document.addEventListener('focusin', e => {
+    FOCUSIN_HANDLERS.forEach(fn => fn(e));
+  });
+
+  // Inputs & Filters
+  const BUSY_BLOCKED_CHANGE_IDS = new Set(['boardDate', 'finderDate', 'finderPeriod', 'adminViewAsSelect', 'boardBellModeSelect']);
+  document.addEventListener('change', e => {
+    if (busy && e.target && BUSY_BLOCKED_CHANGE_IDS.has(e.target.id)) return;
+    dispatchKeyedHandler(CHANGE_HANDLERS, e);
+  });
+
+  document.addEventListener('input', e => {
+    dispatchKeyedHandler(INPUT_HANDLERS, e);
+  });
+
+  // ------------------------------------------------------------------ Live Auto-Refresh (BroadcastChannel + Storage Pub/Sub + 6s Revision Heartbeat)
+  let BOARD_PUBSUB_CHANNEL = null;
+  let LAST_REV_CHECK_TS = 0;
+  let LAST_FULL_SYNC_TS = Date.now();
+  let SILENT_REFRESH_IN_FLIGHT = false;
+  const AUTO_REFRESH_INTERVAL_MS = 6000;
+  const PERIODIC_FULL_SYNC_MS = 45000;
+
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      BOARD_PUBSUB_CHANNEL = new BroadcastChannel('school_coverage_pubsub');
+      BOARD_PUBSUB_CHANNEL.onmessage = ev => {
+        const msg = ev && ev.data;
+        if (!msg || msg.type !== 'BOARD_MUTATED') return;
+        if (msg.revision && msg.revision === window.__lastBoardRevision) return;
+        silentRefreshBoard();
+      };
+    }
+  } catch (_e) { /* BroadcastChannel unavailable */ }
+
+  try {
+    window.addEventListener('storage', ev => {
+      if (ev && ev.key === 'school_coverage_pubsub_evt' && ev.newValue) {
+        try {
+          const msg = JSON.parse(ev.newValue);
+          if (msg && msg.revision && msg.revision === window.__lastBoardRevision) return;
+        } catch (_err) { /* ignore */ }
+        silentRefreshBoard();
+      }
+    });
+  } catch (_e) { /* storage listener unavailable */ }
+
+  window.publishBoardMutation = function(revision) {
+    if (revision) window.__lastBoardRevision = String(revision);
+    const payload = { type: 'BOARD_MUTATED', revision: window.__lastBoardRevision || '', ts: Date.now() };
+    try {
+      if (BOARD_PUBSUB_CHANNEL) BOARD_PUBSUB_CHANNEL.postMessage(payload);
+    } catch (_e) { /* ignore */ }
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem('school_coverage_pubsub_evt', JSON.stringify(payload));
+    } catch (_e) { /* ignore */ }
+  };
+
+  function isAnyModalOpen() {
+    const ids = ['modal', 'assignModal', 'autoScheduleModal', 'teacherModal', 'importScheduleModal', 'healthModal', 'emailModal'];
+    return ids.some(id => {
+      const el = $(id);
+      return el && !el.classList.contains('hidden');
+    });
+  }
+
+  async function silentRefreshBoard() {
+    if (busy || SILENT_REFRESH_IN_FLIGHT || isAnyModalOpen()) return;
+    SILENT_REFRESH_IN_FLIGHT = true;
+    try {
+      const s = await run('getDashboardData', viewAsEmail || '');
+      if (s) {
+        LAST_FULL_SYNC_TS = Date.now();
+        if (s.boardRevision) window.__lastBoardRevision = String(s.boardRevision);
+        applyState(s);
+        if (activeTab === 'schedule' && typeof loadMasterSchedule === 'function') loadMasterSchedule(true);
+        else if (activeTab === 'analytics' && RBAC.isAdmin() && typeof loadAnalytics === 'function') loadAnalytics(true);
+        else if (activeTab === 'ledger' && RBAC.isAdmin() && typeof loadLedger === 'function') loadLedger(true);
+        else if (activeTab === 'permissions' && RBAC.isAdmin() && typeof window.loadPermissionsTab === 'function') window.loadPermissionsTab(true);
+      }
+    } catch (_e) {
+      // Silent background refresh ignores transient network hiccups
+    } finally {
+      SILENT_REFRESH_IN_FLIGHT = false;
+    }
+  }
+  window.silentRefreshBoard = silentRefreshBoard;
+
+  async function checkRemoteBoardRevision(forceNow) {
+    if (busy || SILENT_REFRESH_IN_FLIGHT || isAnyModalOpen()) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    const now = Date.now();
+    if (!forceNow && (now - LAST_REV_CHECK_TS < 4000)) return;
+    LAST_REV_CHECK_TS = now;
+    const duePeriodicSync = (now - LAST_FULL_SYNC_TS) >= (forceNow ? 15000 : PERIODIC_FULL_SYNC_MS);
+    try {
+      const res = await run('getBoardRevision');
+      if (!res || !res.revision) {
+        if (duePeriodicSync) await silentRefreshBoard();
+        return;
+      }
+      const remoteRev = String(res.revision);
+      if (!window.__lastBoardRevision) {
+        window.__lastBoardRevision = remoteRev;
+        if (duePeriodicSync) await silentRefreshBoard();
+        return;
+      }
+      if (remoteRev !== window.__lastBoardRevision || duePeriodicSync) {
+        window.__lastBoardRevision = remoteRev;
+        await silentRefreshBoard();
+      }
+    } catch (_e) {
+      if (duePeriodicSync) {
+        try { await silentRefreshBoard(); } catch (_err) { /* ignore */ }
+      }
+    }
+  }
+  window.checkRemoteBoardRevision = checkRemoteBoardRevision;
+
+  window.hydrateAdminUi = function(adminHtml) {
+    if (!adminHtml || typeof adminHtml !== 'string' || $('tabViewSettings')) return false;
+    try {
+      const doc = new DOMParser().parseFromString(adminHtml, 'text/html');
+      const fullWrap = doc && doc.querySelector('.max-w-7xl');
+      const liveWrap = document.querySelector('.max-w-7xl');
+      if (fullWrap && liveWrap) liveWrap.innerHTML = fullWrap.innerHTML;
+      const modRe = /<!--\s*ADMIN_MODULE_START\s*-->([\s\S]*?)<!--\s*ADMIN_MODULE_END\s*-->/g;
+      let modMatch;
+      while ((modMatch = modRe.exec(adminHtml))) {
+        const scriptRe = /<script>([\s\S]*?)<\/script>/g;
+        let sMatch;
+        while ((sMatch = scriptRe.exec(modMatch[1]))) {
+          const sEl = document.createElement('script');
+          sEl.textContent = sMatch[1];
+          document.body.appendChild(sEl);
+        }
+      }
+      if (typeof applyThemeMode === 'function' && typeof getSavedThemeMode === 'function') applyThemeMode(getSavedThemeMode(), false);
+      if (typeof renderScheduleLegendAndQuickFill === 'function') renderScheduleLegendAndQuickFill();
+      if (typeof window.syncBellCycleUi === 'function') window.syncBellCycleUi();
+      return true;
+    } catch (_e) {
+      return false;
+    }
+  };
+
+  let HYDRATING_ADMIN_UI = false;
+  window.ensureAdminUiHydrated = async function() {
+    if (HYDRATING_ADMIN_UI || $('tabViewSettings')) return;
+    HYDRATING_ADMIN_UI = true;
+    try {
+      const res = await run('getAdminUiBundle');
+      if (res && res.adminHtml && window.hydrateAdminUi(res.adminHtml) && STATE) {
+        applyState(STATE);
+        if (typeof scheduleBackgroundTabPrefetch === 'function') scheduleBackgroundTabPrefetch(true);
+      }
+    } catch (_e) { /* ignore */ } finally {
+      HYDRATING_ADMIN_UI = false;
+    }
+  };
+
+  // Init
+  window.addEventListener('DOMContentLoaded', () => {
+    initTooltipPortal();
+    refreshBoard();
+    setInterval(() => checkRemoteBoardRevision(false), AUTO_REFRESH_INTERVAL_MS);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') checkRemoteBoardRevision(true);
+    });
+    window.addEventListener('focus', () => checkRemoteBoardRevision(false));
+  });
+</script>

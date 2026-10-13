@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>School Coverage Portal</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%234f46e5'/%3E%3Cpath d='M32 14L12 24l20 10 16.36-8.18V38H52V24L32 14zm-12 17.64V42c0 4.42 5.37 8 12 8s12-3.58 12-8V31.64L32 37.64l-12-6z' fill='%23ffffff'/%3E%3C/svg%3E">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <?!= include_('Css'); ?>
+  <?!= include_('ThemeCss'); ?>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen p-4 sm:p-6">
+  <div class="max-w-7xl mx-auto space-y-6">
+    <?!= include_('Header'); ?>
+    <?!= include_('Nav'); ?>
+    <?!= include_('BoardView'); ?>
+    <?!= include_('ScheduleView'); ?>
+    <?!= include_('AnalyticsView'); ?>
+    <?!= include_('LedgerView'); ?>
+    <?!= include_('PermissionsView'); ?>
+    <?!= include_('SettingsView'); ?>
+    <?!= include_('AssignModal'); ?>
+    <?!= include_('EmailModal'); ?>
+    <?!= include_('HealthModal'); ?>
+    <?!= include_('AutoScheduleModal'); ?>
+    <?!= include_('TeacherEditModal'); ?>
+    <?!= include_('ImportScheduleModal'); ?>
+    <?!= include_('ModalGeneric'); ?>
+  </div>
+
+  <?!= include_('RbacClient'); ?>
+  <?!= include_('ClientCore'); ?>
+  <?!= include_('ClientTheme'); ?>
+  <?!= include_('ClientBoard'); ?>
+  <?!= include_('ClientBoardWidgets'); ?>
+  <?!= include_('ClientActions'); ?>
+  <?!= include_('ClientAssign'); ?>
+  <?!= include_('ClientAutoSchedule'); ?>
+  <?!= include_('ClientAbsence'); ?>
+  <?!= include_('ClientSchedule'); ?>
+  <?!= include_('ClientRosterEditor'); ?>
+  <?!= include_('ClientAnalytics'); ?>
+  <?!= include_('ClientLedger'); ?>
+  <?!= include_('ClientAdmin'); ?>
+  <?!= include_('ClientPrint'); ?>
+  <?!= include_('ClientPermissions'); ?>
+  <?!= include_('ClientSettings'); ?>
+  <?!= include_('ClientInit'); ?>
+</body>
+</html>

@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" width="1200" height="680">
+  
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="125%" height="130%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0f172a" flood-opacity="0.22"/>
+    </filter>
+    <filter id="cardShadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+  <rect width="1200" height="680" fill="#f8fafc" rx="12"/>
+  <!-- Top Step Header -->
+  <rect width="1200" height="44" fill="#1e1b4b"/>
+  <rect x="20" y="9" width="118" height="26" rx="6" fill="#4f46e5"/>
+  <text x="79" y="26" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="800" fill="#ffffff">SETUP STEP 3 OF 4</text>
+  <text x="152" y="27" font-family="Inter, sans-serif" font-size="14" font-weight="700" fill="#ffffff">Refresh Sheet &amp; Click Coverage Admin → Initialize Workbook</text>
+  <text x="1180" y="27" text-anchor="end" font-family="Inter, sans-serif" font-size="12" fill="#a5b4fc">Auto-Builds All 5 Tabs &amp; CQRS Formulas</text>
+
+  <!-- Google Sheets Toolbar -->
+  <rect x="0" y="44" width="1200" height="68" fill="#f9fbfd" stroke="#dadce0"/>
+  <rect x="20" y="58" width="38" height="38" rx="8" fill="#0f9d58"/>
+  <text x="39" y="83" text-anchor="middle" font-family="Inter, sans-serif" font-size="20" font-weight="900" fill="#ffffff">⊞</text>
+  <text x="74" y="72" font-family="Inter, sans-serif" font-size="17" font-weight="700" fill="#202124">School Coverage Portal</text>
+
+  <!-- Menu Items -->
+  <g font-family="Inter, sans-serif" font-size="13" fill="#202124" transform="translate(74, 100)">
+    <text x="0" y="0">File</text>
+    <text x="38" y="0">Edit</text>
+    <text x="78" y="0">View</text>
+    <text x="124" y="0">Insert</text>
+    <text x="176" y="0">Format</text>
+    <text x="236" y="0">Data</text>
+    <text x="282" y="0">Tools</text>
+    <text x="330" y="0">Extensions</text>
+    <text x="412" y="0">Help</text>
+    <rect x="454" y="-17" width="144" height="25" rx="5" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
+    <text x="464" y="0" font-weight="800" fill="#dc2626">🛡️ Coverage Admin</text>
+  </g>
+  
+    <g transform="translate(686, 80)">
+      <rect x="0" y="0" width="398" height="28" rx="14" fill="#dc2626" stroke="#ffffff" stroke-width="2" filter="url(#shadow)"/>
+      <circle cx="15" cy="14" r="9.5" fill="#ffffff"/>
+      <text x="15" y="18" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" font-weight="900" fill="#dc2626">1</text>
+      <text x="31" y="18.5" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="800" fill="#ffffff">Refresh sheet tab to see &quot;Coverage Admin&quot; menu</text>
+    </g>
+
+  <!-- Coverage Admin Dropdown -->
+  <g transform="translate(528, 114)" filter="url(#shadow)">
+    <rect x="0" y="0" width="305" height="126" rx="8" fill="#ffffff" stroke="#dadce0"/>
+    <rect x="2" y="8" width="301" height="36" fill="#e8f0fe"/>
+    <rect x="2" y="8" width="4" height="36" fill="#1967d2"/>
+    <text x="18" y="31" font-family="Inter, sans-serif" font-size="13.5" font-weight="800" fill="#1967d2">🚀  Initialize Workbook</text>
+    <rect x="236" y="16" width="54" height="20" rx="4" fill="#1967d2"/>
+    <text x="263" y="30" text-anchor="middle" font-family="Inter, sans-serif" font-size="10.5" font-weight="700" fill="#ffffff">Run 1st</text>
+    <text x="18" y="66" font-family="Inter, sans-serif" font-size="13" fill="#202124">👥  Insert 25-Staff Sample Roster</text>
+    <line x1="0" y1="82" x2="305" y2="82" stroke="#e8eaed"/>
+    <text x="18" y="108" font-family="Inter, sans-serif" font-size="13" fill="#202124">🗄️  Run Nightly Archive &amp; Reset Now</text>
+  </g>
+  
+    <g transform="translate(844, 126)">
+      <rect x="0" y="0" width="360" height="28" rx="14" fill="#dc2626" stroke="#ffffff" stroke-width="2" filter="url(#shadow)"/>
+      <circle cx="15" cy="14" r="9.5" fill="#ffffff"/>
+      <text x="15" y="18" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" font-weight="900" fill="#dc2626">2</text>
+      <text x="31" y="18.5" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="800" fill="#ffffff">Click &quot;Initialize Workbook&quot; (1-time auth)</text>
+    </g>
+
+  <!-- Preview of Auto-Created Master_Schedule Table -->
+  <g transform="translate(24, 264)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="1152" height="336" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <rect x="0" y="0" width="1152" height="36" rx="10" fill="#1e293b"/>
+    <text x="18" y="23" font-family="Inter, sans-serif" font-size="12.5" font-weight="700" fill="#ffffff">✓ Auto-Generated Master_Schedule &amp; Formula Tabs (Columns A–Q pre-formatted with validation)</text>
+
+    <!-- Table Headers -->
+    <g transform="translate(0, 36)" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#334155">
+      <rect x="0" y="0" width="1152" height="32" fill="#f1f5f9"/>
+      <text x="14" y="21">Teacher_Email</text>
+      <text x="175" y="21">Teacher_Name</text>
+      <text x="315" y="21">Department</text>
+      <text x="430" y="21">Homeroom</text>
+      <text x="560" y="21">P1</text>
+      <text x="705" y="21">P2</text>
+      <text x="845" y="21">P3</text>
+      <text x="955" y="21">P4</text>
+      <text x="1065" y="21">Role</text>
+    </g>
+
+    <!-- Row 1 -->
+    <g transform="translate(0, 68)" font-family="Inter, sans-serif" font-size="11.5" fill="#0f172a">
+      <line x1="0" y1="0" x2="1152" y2="0" stroke="#e2e8f0"/>
+      <text x="14" y="24" font-family="monospace">adoe@school.edu</text>
+      <text x="175" y="24" font-weight="700">Alice Doe</text>
+      <text x="315" y="24">Science</text>
+      <text x="430" y="24">HR - Rm 101</text>
+      <text x="560" y="24">Biology - Rm 101</text>
+      <text x="705" y="24">AP Bio - Rm 101</text>
+      <rect x="838" y="6" width="96" height="24" rx="4" fill="#ecfdf5" stroke="#a7f3d0"/>
+      <text x="886" y="22" text-anchor="middle" font-weight="700" fill="#065f46">PREP</text>
+      <rect x="948" y="6" width="96" height="24" rx="4" fill="#faf5ff" stroke="#d8b4fe"/>
+      <text x="996" y="22" text-anchor="middle" font-weight="700" fill="#6b21a8">LUNCH</text>
+      <text x="1065" y="24" font-weight="700" fill="#4f46e5">TEACHER</text>
+    </g>
+
+    <!-- Row 2 -->
+    <g transform="translate(0, 106)" font-family="Inter, sans-serif" font-size="11.5" fill="#0f172a">
+      <line x1="0" y1="0" x2="1152" y2="0" stroke="#e2e8f0"/>
+      <text x="14" y="24" font-family="monospace">mcarter@school.edu</text>
+      <text x="175" y="24" font-weight="700">Miles Carter</text>
+      <text x="315" y="24">Substitute</text>
+      <text x="430" y="24" font-family="monospace" font-size="10.5" fill="#065f46">SUB:MON,TUE,WED,THU,FRI</text>
+      <rect x="554" y="6" width="130" height="24" rx="4" fill="#ecfdf5" stroke="#a7f3d0"/>
+      <text x="619" y="22" text-anchor="middle" font-weight="700" fill="#065f46">PREP</text>
+      <rect x="698" y="6" width="126" height="24" rx="4" fill="#ecfdf5" stroke="#a7f3d0"/>
+      <text x="761" y="22" text-anchor="middle" font-weight="700" fill="#065f46">PREP</text>
+      <rect x="838" y="6" width="96" height="24" rx="4" fill="#ecfdf5" stroke="#a7f3d0"/>
+      <text x="886" y="22" text-anchor="middle" font-weight="700" fill="#065f46">PREP</text>
+      <rect x="948" y="6" width="96" height="24" rx="4" fill="#faf5ff" stroke="#d8b4fe"/>
+      <text x="996" y="22" text-anchor="middle" font-weight="700" fill="#6b21a8">LUNCH</text>
+      <text x="1065" y="24" font-weight="700" fill="#059669">SUB</text>
+    </g>
+
+    <!-- Least-Privilege Info Banner -->
+    <rect x="18" y="162" width="1116" height="152" rx="8" fill="#eff6ff" stroke="#bfdbfe"/>
+    <text x="36" y="190" font-family="Inter, sans-serif" font-size="13" font-weight="800" fill="#1e3a8a">🔒 One-Time Admin Authorization (Least-Privilege OAuth Scopes):</text>
+    <text x="36" y="216" font-family="Inter, sans-serif" font-size="12" fill="#1e40af">• <tspan font-weight="700">spreadsheets.currentonly</tspan> — Scoped strictly to this single Google Sheet (never accesses any other Drive files).</text>
+    <text x="36" y="240" font-family="Inter, sans-serif" font-size="12" fill="#1e40af">• <tspan font-weight="700">script.send_mail</tspan> &amp; <tspan font-weight="700">userinfo.email</tspan> — Sends internal @school.edu notifications and identifies the signed-in teacher.</text>
+    <text x="36" y="264" font-family="Inter, sans-serif" font-size="12" fill="#1e40af">• <tspan font-weight="700">If testing on a personal @gmail.com account:</tspan> Click <tspan font-weight="700">Advanced → Go to School Coverage Portal → Continue</tspan>.</text>
+    <text x="36" y="290" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#047857">✓ Teachers never see this prompt because the Web App executes as the deploying administrator.</text>
+  </g>
+
+  <!-- Bottom 5 Tabs Bar -->
+  <rect x="0" y="628" width="1200" height="52" fill="#f8f9fa" stroke="#dadce0"/>
+  
+    <g transform="translate(18, 640)">
+      <rect x="0" y="0" width="299" height="28" rx="14" fill="#dc2626" stroke="#ffffff" stroke-width="2" filter="url(#shadow)"/>
+      <circle cx="15" cy="14" r="9.5" fill="#ffffff"/>
+      <text x="15" y="18" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" font-weight="900" fill="#dc2626">3</text>
+      <text x="31" y="18.5" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="800" fill="#ffffff">All 5 tabs created automatically:</text>
+    </g>
+  <g transform="translate(324, 636)" font-family="Inter, sans-serif" font-size="12" font-weight="700">
+    <rect x="0" y="0" width="138" height="34" rx="5" fill="#ffffff" stroke="#0f9d58" stroke-width="2"/>
+    <text x="69" y="21" text-anchor="middle" fill="#0f9d58">Master_Schedule</text>
+
+    <rect x="148" y="0" width="144" height="34" rx="5" fill="#ffffff" stroke="#1967d2" stroke-width="1.5"/>
+    <text x="220" y="21" text-anchor="middle" fill="#1967d2">Materialized_View</text>
+
+    <rect x="302" y="0" width="144" height="34" rx="5" fill="#ffffff" stroke="#dadce0"/>
+    <text x="374" y="21" text-anchor="middle" fill="#5f6368">Historical_Archive</text>
+
+    <rect x="456" y="0" width="104" height="34" rx="5" fill="#ffffff" stroke="#dadce0"/>
+    <text x="508" y="21" text-anchor="middle" fill="#5f6368">Stats_View</text>
+
+    <rect x="570" y="0" width="156" height="34" rx="5" fill="#f1f5f9" stroke="#cbd5e1" stroke-dasharray="4,3"/>
+    <text x="648" y="21" text-anchor="middle" fill="#64748b">🔒 Event_Log (Hidden)</text>
+  </g>
+</svg>

@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" width="1200" height="680">
+  
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="125%" height="130%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0f172a" flood-opacity="0.22"/>
+    </filter>
+    <filter id="cardShadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+  <rect width="1200" height="680" fill="#f8fafc" rx="12"/>
+  <!-- Top Step Header -->
+  <rect width="1200" height="44" fill="#1e1b4b"/>
+  <rect x="20" y="9" width="118" height="26" rx="6" fill="#4f46e5"/>
+  <text x="79" y="26" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="800" fill="#ffffff">SETUP STEP 1 OF 4</text>
+  <text x="152" y="27" font-family="Inter, sans-serif" font-size="14" font-weight="700" fill="#ffffff">Create a New Google Sheet &amp; Open Extensions → Apps Script</text>
+  <text x="1180" y="27" text-anchor="end" font-family="Inter, sans-serif" font-size="12" fill="#a5b4fc">Google Workspace for Education</text>
+
+  <!-- Google Sheets Toolbar -->
+  <rect x="0" y="44" width="1200" height="68" fill="#f9fbfd" stroke="#dadce0"/>
+  <rect x="20" y="58" width="38" height="38" rx="8" fill="#0f9d58"/>
+  <text x="39" y="83" text-anchor="middle" font-family="Inter, sans-serif" font-size="20" font-weight="900" fill="#ffffff">⊞</text>
+
+  <!-- Sheet Title Box -->
+  <rect x="70" y="53" width="225" height="28" rx="5" fill="#ffffff" stroke="#4f46e5" stroke-width="2"/>
+  <text x="80" y="72" font-family="Inter, sans-serif" font-size="16" font-weight="700" fill="#202124">School Coverage Portal</text>
+  
+    <g transform="translate(306, 53)">
+      <rect x="0" y="0" width="250" height="28" rx="14" fill="#dc2626" stroke="#ffffff" stroke-width="2" filter="url(#shadow)"/>
+      <circle cx="15" cy="14" r="9.5" fill="#ffffff"/>
+      <text x="15" y="18" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" font-weight="900" fill="#dc2626">1</text>
+      <text x="31" y="18.5" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="800" fill="#ffffff">Name your new Google Sheet</text>
+    </g>
+
+  <!-- Menu Items -->
+  <g font-family="Inter, sans-serif" font-size="13" fill="#202124" transform="translate(74, 100)">
+    <text x="0" y="0">File</text>
+    <text x="38" y="0">Edit</text>
+    <text x="78" y="0">View</text>
+    <text x="124" y="0">Insert</text>
+    <text x="176" y="0">Format</text>
+    <text x="236" y="0">Data</text>
+    <text x="282" y="0">Tools</text>
+    <rect x="324" y="-16" width="86" height="24" rx="4" fill="#e8f0fe" stroke="#1967d2" stroke-width="2"/>
+    <text x="333" y="0" font-weight="700" fill="#1967d2">Extensions</text>
+    <text x="424" y="0">Help</text>
+  </g>
+
+  <!-- Share Button -->
+  <rect x="1040" y="60" width="92" height="34" rx="17" fill="#c2e7ff"/>
+  <text x="1086" y="82" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="#001d35">🔒 Share</text>
+  <circle cx="1160" cy="77" r="16" fill="#4f46e5"/>
+  <text x="1160" y="82" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="#ffffff">A</text>
+
+  <!-- Formula Bar -->
+  <rect x="0" y="112" width="1200" height="30" fill="#ffffff" stroke="#e0e0e0"/>
+  <text x="24" y="131" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#202124">A1</text>
+  <text x="72" y="131" font-family="Georgia, serif" font-size="13" font-style="italic" font-weight="700" fill="#5f6368">fx</text>
+
+  <!-- Spreadsheet Grid -->
+  <rect x="0" y="142" width="1200" height="494" fill="#ffffff"/>
+  <g stroke="#e2e8f0" stroke-width="1">
+    <line x1="50" y1="142" x2="50" y2="636"/><line x1="175" y1="142" x2="175" y2="636"/><line x1="300" y1="142" x2="300" y2="636"/><line x1="425" y1="142" x2="425" y2="636"/><line x1="550" y1="142" x2="550" y2="636"/><line x1="675" y1="142" x2="675" y2="636"/><line x1="800" y1="142" x2="800" y2="636"/><line x1="925" y1="142" x2="925" y2="636"/><line x1="1050" y1="142" x2="1050" y2="636"/><line x1="1175" y1="142" x2="1175" y2="636"/>
+    <line x1="0" y1="142" x2="1200" y2="142"/><line x1="0" y1="174" x2="1200" y2="174"/><line x1="0" y1="206" x2="1200" y2="206"/><line x1="0" y1="238" x2="1200" y2="238"/><line x1="0" y1="270" x2="1200" y2="270"/><line x1="0" y1="302" x2="1200" y2="302"/><line x1="0" y1="334" x2="1200" y2="334"/><line x1="0" y1="366" x2="1200" y2="366"/><line x1="0" y1="398" x2="1200" y2="398"/><line x1="0" y1="430" x2="1200" y2="430"/><line x1="0" y1="462" x2="1200" y2="462"/><line x1="0" y1="494" x2="1200" y2="494"/><line x1="0" y1="526" x2="1200" y2="526"/><line x1="0" y1="558" x2="1200" y2="558"/><line x1="0" y1="590" x2="1200" y2="590"/>
+  </g>
+  <rect x="50" y="174" width="125" height="32" fill="none" stroke="#1a73e8" stroke-width="2"/>
+
+  <!-- Extensions Dropdown Menu -->
+  <g transform="translate(398, 114)" filter="url(#shadow)">
+    <rect x="0" y="0" width="270" height="156" rx="8" fill="#ffffff" stroke="#dadce0"/>
+    <text x="18" y="30" font-family="Inter, sans-serif" font-size="13" fill="#5f6368">➕  Add-ons</text>
+    <text x="246" y="30" font-family="Inter, sans-serif" font-size="13" fill="#5f6368">▸</text>
+    <text x="18" y="62" font-family="Inter, sans-serif" font-size="13" fill="#5f6368">⚙️  Macros</text>
+    <text x="246" y="62" font-family="Inter, sans-serif" font-size="13" fill="#5f6368">▸</text>
+    <line x1="0" y1="76" x2="270" y2="76" stroke="#e8eaed"/>
+    <rect x="2" y="82" width="266" height="36" fill="#e8f0fe"/>
+    <rect x="2" y="82" width="4" height="36" fill="#1967d2"/>
+    <text x="18" y="105" font-family="Inter, sans-serif" font-size="13.5" font-weight="800" fill="#1967d2">&lt;/&gt;  Apps Script</text>
+    <rect x="208" y="90" width="46" height="20" rx="4" fill="#1967d2"/>
+    <text x="231" y="104" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#ffffff">Click</text>
+    <text x="18" y="140" font-family="Inter, sans-serif" font-size="13" fill="#5f6368">📋  AppSheet</text>
+  </g>
+  
+    <g transform="translate(682, 200)">
+      <rect x="0" y="0" width="276" height="28" rx="14" fill="#dc2626" stroke="#ffffff" stroke-width="2" filter="url(#shadow)"/>
+      <circle cx="15" cy="14" r="9.5" fill="#ffffff"/>
+      <text x="15" y="18" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" font-weight="900" fill="#dc2626">2</text>
+      <text x="31" y="18.5" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="800" fill="#ffffff">Click Extensions → Apps Script</text>
+    </g>
+
+  <!-- Bottom Tab Strip -->
+  <rect x="0" y="636" width="1200" height="44" fill="#f8f9fa" stroke="#dadce0"/>
+  <rect x="52" y="642" width="90" height="38" rx="4" fill="#ffffff" stroke="#dadce0"/>
+  <line x1="52" y1="678" x2="142" y2="678" stroke="#1967d2" stroke-width="3"/>
+  <text x="97" y="665" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" font-weight="700" fill="#1967d2">Sheet1</text>
+</svg>

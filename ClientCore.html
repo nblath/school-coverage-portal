@@ -1,0 +1,494 @@
+<script>
+  /**
+   * School Coverage Portal — Client Core: Shared State, Utilities, Modals, Tabs & UI Event Registry (`ClientCore.html`)
+   *
+   * Loaded FIRST among Client* scripts. Classic <script> blocks share one global scope, so the
+   * const/let/function declarations here are visible to every later module. Feature modules must
+   * only reference symbols from later files inside functions (never at load time).
+   *
+   * UI EVENT REGISTRY (see bottom of this file): modules call registerActions(),
+   * registerChangeHandlers(), registerInputHandlers(), registerEscapeHandler() and
+   * registerFocusInHandler() at load time; ClientInit.html wires the document-level listeners.
+   */
+  const PERIOD_KEYS = ['HR', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16'];
+
+  // State
+  let STATE = null;
+  let ANALYTICS = null;
+  let MASTER_SCHEDULE = null;
+  let selectedDate = null;
+  let viewAsEmail = '';
+  let activeTab = 'board';
+  window.activeTab = 'board';
+  let schedView = 'matrix';
+  let busy = false;
+  let modalResolver = null;
+  let lastFocusedEl = null;
+  const SELECTED_OFFERS = new Set();
+  const HISTORICAL_CACHE = {};
+
+  // Utilities
+  const $ = id => document.getElementById(id);
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function isPreviewMode() {
+    return Boolean((typeof viewAsEmail !== 'undefined' && viewAsEmail) || (STATE && (STATE.isViewingAs || STATE.viewingAs)));
+  }
+  window.isPreviewMode = isPreviewMode;
+  function isNoEmailAddress(e) { return !e || /@no-email\.local$/i.test(String(e)); }
+  function formatDisplayEmail(e) { return isNoEmailAddress(e) ? 'No email on file' : String(e); }
+  window.isNoEmailAddress = isNoEmailAddress;
+  window.formatDisplayEmail = formatDisplayEmail;
+  function periodLabel(p) { return p === 'HR' ? 'Homeroom' : 'Period ' + p; }
+  function periodShort(p) { return p === 'HR' ? 'HR' : 'P' + p; }
+  function periodRank(p) { const i = PERIOD_KEYS.indexOf(p); return i === -1 ? 99 : i; }
+  function fmtDate(d) {
+    if (!d) return '';
+    const [y, m, day] = d.split('-').map(Number);
+    return new Date(y, m - 1, day).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  }
+  function shiftIsoDate(isoStr, deltaDays) {
+    if (!isoStr) return '';
+    const [y, m, day] = isoStr.split('-').map(Number);
+    const d = new Date(y, m - 1, day);
+    if (deltaDays === 0) return (STATE && STATE.today) ? STATE.today : isoStr;
+    let remaining = Math.abs(deltaDays);
+    const step = deltaDays > 0 ? 1 : -1;
+    while (remaining > 0) {
+      d.setDate(d.getDate() + step);
+      const dow = d.getDay();
+      if (dow !== 0 && dow !== 6) remaining--;
+    }
+    const yr = d.getFullYear();
+    const mo = String(d.getMonth() + 1).padStart(2, '0');
+    const da = String(d.getDate()).padStart(2, '0');
+    return `${yr}-${mo}-${da}`;
+  }
+  function isStatusFlagVisible(code) {
+    if (typeof DISABLED_CHIPS_SET !== 'undefined' && DISABLED_CHIPS_SET.has(code)) return false;
+    if (typeof CHIP_VISIBILITY !== 'undefined') {
+      if (code === 'STATUS_WARNING_LUNCH' && !CHIP_VISIBILITY.showLunchWarningChip) return false;
+      if (code === 'STATUS_WARN_2_CLASSES' && !CHIP_VISIBILITY.show2ClassesChip) return false;
+      if (code === 'STATUS_WARN_3_CLASSES' && !CHIP_VISIBILITY.show3ClassesChip) return false;
+    }
+    return true;
+  }
+  function chip(code, text, tooltipText) {
+    const defaultMeta = { label: 'Available', cls: 'bg-emerald-50 text-emerald-700', ring: '#a7f3d0', desc: 'Free or on Prep period' };
+    const meta = (typeof STATUS_META !== 'undefined' && (STATUS_META[code] || STATUS_META.STATUS_AVAILABLE)) || defaultMeta;
+    const label = text || meta.label;
+    const tip = tooltipText || meta.desc || label;
+    return `<span class="chip ${meta.cls}" style="--ring:${meta.ring}" tabindex="0" role="note" data-tooltip="${esc(tip)}" aria-label="${esc(label)}: ${esc(tip)}">${esc(label)}</span>`;
+  }
+  function evalChips(ev) {
+    if (!ev) return '';
+    const visibleFlags = (ev.flags || []).filter(f => isStatusFlagVisible(f.code));
+    if (!visibleFlags.length) {
+      if (ev.inRoster === false) {
+        const noteLbl = ev.note || 'You are not in Master_Schedule — schedule unknown';
+        return `<span class="chip bg-slate-100 text-slate-700" style="--ring:#cbd5e1" tabindex="0" role="note" data-tooltip="Your account is not listed on the Master_Schedule tab yet, so your bell schedule cannot be checked automatically." aria-label="${esc(noteLbl)}">${esc(noteLbl)}</span>`;
+      }
+      const availMeta = (typeof STATUS_META !== 'undefined' && STATUS_META.STATUS_AVAILABLE) || { desc: '' };
+      return chip('STATUS_AVAILABLE', ev.note, availMeta.desc);
+    }
+    return visibleFlags.map(f => {
+      const meta = (typeof STATUS_META !== 'undefined' && (STATUS_META[f.code] || STATUS_META.STATUS_AVAILABLE)) || {};
+      const defMeta = (typeof DEFAULT_STATUS_META !== 'undefined' && DEFAULT_STATUS_META[f.code]) || {};
+      const hasCustomLabel = meta.label && defMeta.label && meta.label !== defMeta.label;
+      const chipLabel = hasCustomLabel ? meta.label : (f.label || meta.label);
+      return chip(f.code, chipLabel, f.message || meta.desc);
+    }).join('');
+  }
+  function evalMessages(ev) {
+    const visibleFlags = (ev && ev.flags ? ev.flags : []).filter(f => isStatusFlagVisible(f.code));
+    return visibleFlags.length ? visibleFlags.map(f => {
+      const meta = (typeof STATUS_META !== 'undefined' && (STATUS_META[f.code] || STATUS_META.STATUS_AVAILABLE)) || {};
+      const defMeta = (typeof DEFAULT_STATUS_META !== 'undefined' && DEFAULT_STATUS_META[f.code]) || {};
+      const hasCustomLabel = meta.label && defMeta.label && meta.label !== defMeta.label;
+      const chipLabel = hasCustomLabel ? meta.label : (f.label || meta.label);
+      return `<li>${chip(f.code, chipLabel, f.message)} <span class="ml-1">${esc(f.message)}</span></li>`;
+    }).join('') : '';
+  }
+
+  const READ_ONLY_RPCS = new Set([
+    'getBoardRevision', 'getDashboardData', 'getMasterScheduleData', 'getStaffAvailabilityByPeriod',
+    'getAssignmentCandidates', 'autoScheduleCoveragePlan', 'getTeacherScheduleForAbsence',
+    'getAdminAnalytics', 'getHistoricalCoverage', 'getActivityLedger', 'getCoverageExportData',
+    'getSystemHealthStatus', 'getAdminManagementData', 'getStaffAccessData', 'getPortalSettingsData',
+    'getScheduleImportTemplateCsv', 'previewScheduleImport', 'getBellCycleStatus'
+  ]);
+  function run(fn, ...args) {
+    return new Promise((resolve, reject) => {
+      google.script.run.withSuccessHandler(res => {
+        if (!READ_ONLY_RPCS.has(fn) && res && res.ok !== false && typeof window.publishBoardMutation === 'function') {
+          const rev = (res.data && res.data.boardRevision) || res.boardRevision || '';
+          window.publishBoardMutation(rev);
+        }
+        resolve(res);
+      }).withFailureHandler(reject)[fn](...args);
+    });
+  }
+
+  let lockedBusyBtn = null;
+  let lockedBusyInputs = [];
+  const BUSY_LOCK_INPUT_IDS = ['boardDate', 'finderDate', 'finderPeriod', 'adminViewAsSelect'];
+
+  function setBusy(on) {
+    busy = on;
+    const btn = window.__activeActionBtn;
+    if ($('refreshSpinner')) $('refreshSpinner').classList.toggle('hidden', !on);
+    const sr = $('refreshStatusSr');
+    if (sr) sr.textContent = on ? 'Loading coverage data…' : '';
+    document.querySelectorAll('[data-action]').forEach(b => {
+      if (!BUSY_NODIM_ACTIONS.has(b.dataset.action)) b.toggleAttribute('data-busy', on);
+    });
+    if (on) {
+      lockedBusyInputs = [];
+      BUSY_LOCK_INPUT_IDS.forEach(id => {
+        const el = $(id);
+        if (el && !el.disabled) { el.disabled = true; lockedBusyInputs.push(el); }
+      });
+      if (btn && btn.tagName === 'BUTTON' && !BUSY_NODIM_ACTIONS.has(btn.dataset.action)) {
+        lockedBusyBtn = btn;
+        btn.dataset.wasDisabled = btn.disabled ? '1' : '0';
+        btn.disabled = true;
+        btn.setAttribute('aria-busy', 'true');
+        if (!btn.querySelector('.spinner')) {
+          const sp = document.createElement('span');
+          sp.className = 'spinner busy-btn-spinner mr-1.5';
+          sp.setAttribute('aria-hidden', 'true');
+          btn.insertBefore(sp, btn.firstChild);
+        }
+      }
+    } else {
+      lockedBusyInputs.forEach(el => { el.disabled = false; });
+      lockedBusyInputs = [];
+      if (lockedBusyBtn) {
+        const sp = lockedBusyBtn.querySelector('.busy-btn-spinner');
+        if (sp) sp.remove();
+        lockedBusyBtn.removeAttribute('aria-busy');
+        if (lockedBusyBtn.dataset.wasDisabled !== '1') lockedBusyBtn.disabled = false;
+        delete lockedBusyBtn.dataset.wasDisabled;
+        lockedBusyBtn = null;
+      }
+      window.__activeActionBtn = null;
+    }
+  }
+
+  async function withBusy(promiseFn) {
+    if (busy) return await promiseFn();
+    setBusy(true);
+    try { return await promiseFn(); }
+    catch (err) { showBanner((err && err.message) || String(err), 'error'); }
+    finally { setBusy(false); }
+  }
+
+  const NOTIF_LOG = [];
+  let bannerTimer = null;
+
+  function showBanner(msg, tone) {
+    const el = $('statusBanner');
+    const tones = { error: 'bg-red-100 text-red-800 border-red-200', success: 'bg-emerald-100 text-emerald-800 border-emerald-200', info: 'bg-sky-100 text-sky-800 border-sky-200', warn: 'bg-amber-100 text-amber-800 border-amber-200' };
+    $('statusText').textContent = msg;
+    el.setAttribute('role', tone === 'error' ? 'alert' : 'status');
+    el.className = `fixed bottom-4 right-4 left-4 sm:left-auto sm:max-w-md z-[70] p-3.5 rounded-lg border shadow-lg text-sm font-medium flex justify-between items-start gap-4 ${tones[tone] || tones.info}`;
+    el.classList.remove('hidden');
+    NOTIF_LOG.unshift({ msg: String(msg || ''), tone: tone || 'info', time: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) });
+    if (NOTIF_LOG.length > 10) NOTIF_LOG.length = 10;
+    if (typeof renderNotifCenterLog === 'function') renderNotifCenterLog();
+    clearTimeout(bannerTimer);
+    // Errors stay until dismissed; everything else fades out on its own (still listed under 🔔).
+    if (tone !== 'error') bannerTimer = setTimeout(() => el.classList.add('hidden'), tone === 'warn' ? 9000 : 5000);
+  }
+
+  // Modals & Focus Management
+  function openModal({ title, body, buttons }) {
+    lastFocusedEl = document.activeElement;
+    $('modalTitle').textContent = title || '';
+    $('modalBody').innerHTML = body || '';
+    $('modalFooter').innerHTML = (buttons || []).map((b, i) =>
+      `<button data-action="modal-btn" data-index="${i}" class="px-4 py-2 rounded-lg text-sm font-medium ${b.cls || 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">${esc(b.label)}</button>`
+    ).join('');
+    $('modal').classList.remove('hidden');
+    const inputEl = $('modalBody').querySelector('input, textarea');
+    if (inputEl) {
+      inputEl.focus();
+    } else {
+      const btns = $('modalFooter').querySelectorAll('button');
+      if (btns.length) btns[btns.length - 1].focus();
+    }
+    return new Promise(resolve => { modalResolver = { resolve, buttons: buttons || [] }; });
+  }
+
+  function closeModal(value) {
+    $('modal').classList.add('hidden');
+    if (modalResolver) { const r = modalResolver; modalResolver = null; r.resolve(value); }
+    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') {
+      lastFocusedEl.focus();
+    }
+  }
+
+  function askConfirm(title, html, confirmLabel, danger) {
+    return openModal({
+      title, body: html,
+      buttons: [
+        { label: 'Cancel', value: false },
+        { label: confirmLabel || 'Confirm', value: true, cls: danger ? 'bg-red-600 text-white hover:bg-red-500' : 'bg-blue-600 text-white hover:bg-blue-500' }
+      ]
+    });
+  }
+
+  async function askPrompt(title, descriptionHtml, placeholder, confirmLabel) {
+    const ok = await openModal({
+      title,
+      body: `
+        <div class="space-y-3">
+          <div class="text-xs text-slate-600">${descriptionHtml}</div>
+          <div>
+            <label for="modalPromptInput" class="sr-only">Reason or note</label>
+            <textarea id="modalPromptInput" rows="3" placeholder="${esc(placeholder || 'Enter reason…')}" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+          </div>
+        </div>
+      `,
+      buttons: [
+        { label: 'Cancel', value: false },
+        { label: confirmLabel || 'Submit', value: true, cls: 'bg-indigo-600 text-white hover:bg-indigo-500' }
+      ]
+    });
+    if (!ok) return null;
+    const el = $('modalPromptInput');
+    return el ? el.value.trim() : '';
+  }
+
+  // ------------------------------------------------------------------ tabs & nav
+  function switchTab(tabId) {
+    if (!RBAC.canViewTab(tabId)) {
+      showBanner('Access Denied: You do not have permission to access that section.', 'error');
+      return;
+    }
+    activeTab = tabId;
+    window.activeTab = tabId;
+
+    // Update active tab styles & ARIA state safely WITHOUT clobbering 'hidden' on restricted tabs
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      const isCurrent = btn.dataset.tab === tabId;
+      btn.classList.toggle('border-indigo-600', isCurrent);
+      btn.classList.toggle('text-indigo-600', isCurrent);
+      btn.classList.toggle('border-transparent', !isCurrent);
+      btn.classList.toggle('text-slate-500', !isCurrent);
+      btn.setAttribute('aria-selected', isCurrent ? 'true' : 'false');
+      btn.setAttribute('tabindex', isCurrent ? '0' : '-1');
+    });
+
+    if ($('tabViewBoard')) $('tabViewBoard').classList.toggle('hidden', tabId !== 'board');
+    if ($('tabViewSchedule')) $('tabViewSchedule').classList.toggle('hidden', tabId !== 'schedule');
+    if ($('tabViewAnalytics')) $('tabViewAnalytics').classList.toggle('hidden', tabId !== 'analytics');
+    if ($('tabViewLedger')) $('tabViewLedger').classList.toggle('hidden', tabId !== 'ledger');
+    if ($('tabViewPermissions')) $('tabViewPermissions').classList.toggle('hidden', tabId !== 'permissions');
+    if ($('tabViewSettings')) $('tabViewSettings').classList.toggle('hidden', tabId !== 'settings');
+
+    if (tabId === 'schedule') { if (MASTER_SCHEDULE) renderMasterSchedule(); else if (typeof loadMasterSchedule === 'function') loadMasterSchedule(false); }
+    if (tabId === 'analytics') { if (ANALYTICS && typeof renderAnalytics === 'function') renderAnalytics(); else if (typeof window.loadAnalytics === 'function') window.loadAnalytics(false); }
+    if (tabId === 'ledger') { if (typeof LEDGER !== 'undefined' && LEDGER && typeof renderLedger === 'function') { renderLedger(); if (typeof window.loadLedger === 'function') window.loadLedger(true); } else if (typeof window.loadLedger === 'function') window.loadLedger(false); }
+    if (tabId === 'permissions') window.loadPermissionsTab && window.loadPermissionsTab(!!(typeof STAFF_ACCESS_DATA !== 'undefined' && STAFF_ACCESS_DATA));
+    if (tabId === 'settings') window.loadSettingsTab && window.loadSettingsTab(!!(typeof PORTAL_SETTINGS_DATA !== 'undefined' && PORTAL_SETTINGS_DATA));
+  }
+  window.switchTab = switchTab;
+
+  // ------------------------------------------------------------------ Viewport-Clamped Floating Tooltip Portal
+  function initTooltipPortal() {
+    if ($('portalTooltip')) return;
+    const tipEl = document.createElement('div');
+    tipEl.id = 'portalTooltip';
+    tipEl.setAttribute('role', 'tooltip');
+    tipEl.setAttribute('aria-hidden', 'true');
+    tipEl.innerHTML = '<span id="portalTooltipText"></span><div id="portalTooltipArrow"></div>';
+    document.body.appendChild(tipEl);
+
+    const textEl = $('portalTooltipText');
+    const arrowEl = $('portalTooltipArrow');
+    let activeTarget = null;
+
+    function positionTooltip(target) {
+      const msg = target.getAttribute('data-tooltip');
+      if (!msg) {
+        hideTooltip();
+        return;
+      }
+      // Strip native title if present so browser native tooltip never overlaps
+      if (target.hasAttribute('title')) {
+        target.removeAttribute('title');
+      }
+      textEl.textContent = msg;
+      tipEl.classList.add('visible');
+      tipEl.setAttribute('aria-hidden', 'false');
+
+      const rect = target.getBoundingClientRect();
+      const tipRect = tipEl.getBoundingClientRect();
+      const pad = 10;
+      const gap = 8;
+
+      // Decide top vs bottom placement based on available viewport space above target
+      let placement = 'top';
+      let top = rect.top - tipRect.height - gap;
+      if (top < pad) {
+        placement = 'bottom';
+        top = rect.bottom + gap;
+      }
+      tipEl.setAttribute('data-placement', placement);
+
+      // Center horizontally over target, then clamp within [pad, window.innerWidth - tipRect.width - pad]
+      const targetCenterX = rect.left + rect.width / 2;
+      let left = targetCenterX - tipRect.width / 2;
+      left = Math.max(pad, Math.min(window.innerWidth - tipRect.width - pad, left));
+
+      tipEl.style.top = `${Math.round(top)}px`;
+      tipEl.style.left = `${Math.round(left)}px`;
+
+      // Position arrow so it points directly at the target center even when tooltip box is clamped
+      const arrowLeft = Math.max(10, Math.min(tipRect.width - 18, targetCenterX - left - 4));
+      arrowEl.style.left = `${Math.round(arrowLeft)}px`;
+    }
+
+    function hideTooltip() {
+      activeTarget = null;
+      tipEl.classList.remove('visible');
+      tipEl.setAttribute('aria-hidden', 'true');
+    }
+
+    document.addEventListener('mouseover', e => {
+      const t = e.target.closest('[data-tooltip]');
+      if (t) {
+        activeTarget = t;
+        positionTooltip(t);
+      } else if (activeTarget) {
+        hideTooltip();
+      }
+    });
+
+    document.addEventListener('mouseout', e => {
+      if (activeTarget && !activeTarget.contains(e.relatedTarget)) {
+        hideTooltip();
+      }
+    });
+
+    document.addEventListener('focusin', e => {
+      const t = e.target.closest('[data-tooltip]');
+      if (t) {
+        activeTarget = t;
+        positionTooltip(t);
+      }
+    });
+
+    document.addEventListener('focusout', () => {
+      hideTooltip();
+    });
+
+    window.addEventListener('scroll', () => {
+      if (activeTarget) positionTooltip(activeTarget);
+    }, true);
+
+    window.addEventListener('resize', () => {
+      if (activeTarget) positionTooltip(activeTarget);
+    });
+  }
+
+  // ------------------------------------------------------------------ UI event registry
+  /**
+   * Delegated UI event registry. Every feature module registers its handlers at load time
+   * (registration only populates these maps, so it is safe because ClientCore loads first);
+   * ClientInit.html owns the single document-level listeners that dispatch through them.
+   *
+   *   registerActions({ 'my-action': (btn, event) => { ... } }, { busySafe, noBusyDim })
+   *     - Click on any element with data-action="my-action" calls the handler with that element.
+   *     - busySafe: handler still runs while a server call is in flight (close/dismiss/tab buttons).
+   *     - noBusyDim: element never receives the [data-busy] dimmed style during setBusy(true).
+   *   registerChangeHandlers({ elementId: (target, event) => { ... }, '.css-class': (target, event) => { ... } })
+   *   registerInputHandlers({ elementId: (target, event) => { ... }, '.css-class': (target, event) => { ... } })
+   *     - Keys are an element id, or a class name prefixed with '.'; id matches win over class matches.
+   *   registerEscapeHandler(event => boolean, priority)
+   *     - Escape key: handlers run in ascending priority; the first returning true consumes the key
+   *       (preventDefault is applied by the dispatcher). Built-ins use 10..80; default is 100.
+   *   registerFocusInHandler(event => { ... })
+   */
+  const ACTION_HANDLERS = {};
+  const BUSY_SAFE_ACTIONS = new Set();
+  const BUSY_NODIM_ACTIONS = new Set();
+  const CHANGE_HANDLERS = {};
+  const INPUT_HANDLERS = {};
+  const ESCAPE_HANDLERS = [];
+  const FOCUSIN_HANDLERS = [];
+
+  function registerActions(map, opts) {
+    const o = opts || {};
+    Object.keys(map || {}).forEach(name => {
+      if (ACTION_HANDLERS[name]) console.warn(`registerActions: overriding existing handler for "${name}"`);
+      ACTION_HANDLERS[name] = map[name];
+      if (o.busySafe) BUSY_SAFE_ACTIONS.add(name);
+      if (o.noBusyDim) BUSY_NODIM_ACTIONS.add(name);
+    });
+  }
+
+  function registerKeyedHandlers(registry, map, kind) {
+    Object.keys(map || {}).forEach(key => {
+      if (registry[key]) console.warn(`register${kind}Handlers: overriding existing handler for "${key}"`);
+      registry[key] = map[key];
+    });
+  }
+  function registerChangeHandlers(map) { registerKeyedHandlers(CHANGE_HANDLERS, map, 'Change'); }
+  function registerInputHandlers(map) { registerKeyedHandlers(INPUT_HANDLERS, map, 'Input'); }
+
+  /** Dispatches a change/input event to the handler keyed by target id, else by '.class'. */
+  function dispatchKeyedHandler(registry, e) {
+    const t = e.target;
+    if (!t) return false;
+    if (t.id && Object.prototype.hasOwnProperty.call(registry, t.id)) {
+      registry[t.id](t, e);
+      return true;
+    }
+    if (t.classList) {
+      const keys = Object.keys(registry);
+      for (let i = 0; i < keys.length; i++) {
+        const key = keys[i];
+        if (key.charAt(0) === '.' && t.classList.contains(key.slice(1))) {
+          registry[key](t, e);
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function registerEscapeHandler(fn, priority) {
+    ESCAPE_HANDLERS.push({ fn, priority: typeof priority === 'number' ? priority : 100, seq: ESCAPE_HANDLERS.length });
+    ESCAPE_HANDLERS.sort((a, b) => (a.priority - b.priority) || (a.seq - b.seq));
+  }
+
+  function registerFocusInHandler(fn) {
+    FOCUSIN_HANDLERS.push(fn);
+  }
+
+  // ------------------------------------------------------------------ core UI event registrations
+  registerActions({
+    'modal-close': () => closeModal(false),
+    'dismiss-banner': () => $('statusBanner').classList.add('hidden')
+  }, { busySafe: true, noBusyDim: true });
+
+  registerActions({
+    'modal-btn': btn => {
+      if (modalResolver) {
+        const idx = parseInt(btn.dataset.index, 10);
+        const val = modalResolver.buttons[idx] ? modalResolver.buttons[idx].value : false;
+        closeModal(val);
+      }
+    },
+    'switch-tab': btn => switchTab(btn.dataset.tab)
+  }, { busySafe: true });
+
+  registerEscapeHandler(() => {
+    if ($('modal').classList.contains('hidden')) return false;
+    closeModal(false);
+    return true;
+  }, 10);
+</script>

@@ -1,0 +1,379 @@
+<script>
+  /**
+   * School Coverage Portal — Print Sheets, Sub Slips & Coverage CSV Export (`ClientPrint.html`)
+   */
+
+  const BELL_TIMES = {
+    HR: '7:45 – 8:00 AM',
+    '1': '8:04 – 8:50 AM',
+    '2': '8:54 – 9:40 AM',
+    '3': '9:44 – 10:30 AM',
+    '4': '10:34 – 11:20 AM',
+    '5': '11:24 AM – 12:10 PM',
+    '6': '12:14 – 1:00 PM',
+    '7': '1:04 – 1:50 PM',
+    '8': '1:54 – 2:40 PM',
+    '9': '2:44 – 3:30 PM'
+  };
+
+  function fmtFullPrintDate(isoDate) {
+    if (!isoDate) return '';
+    const parts = String(isoDate).split('-').map(Number);
+    if (parts.length !== 3 || !parts[0]) return String(isoDate);
+    const d = new Date(parts[0], parts[1] - 1, parts[2]);
+    return d.toLocaleDateString(undefined, {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric'
+    });
+  }
+
+  function findRosterTeacher_(email, name) {
+    const roster = (STATE && STATE.roster) || (MASTER_SCHEDULE && MASTER_SCHEDULE.teachers) || [];
+    const eLower = String(email || '').trim().toLowerCase();
+    const nLower = String(name || '').trim().toLowerCase();
+    if (eLower) {
+      const byEmail = roster.find(t => String(t.email || '').toLowerCase() === eLower);
+      if (byEmail) return byEmail;
+    }
+    if (nLower) {
+      return roster.find(t => String(t.name || '').toLowerCase() === nLower) || null;
+    }
+    return null;
+  }
+
+  /**
+   * Looks up the teacher's department, current period schedule value, and
+   * Previous / Next period transition context from `STATE.roster` + `daySlots`.
+   */
+  function getTeacherTransitionContext_(email, name, periodKey, daySlots) {
+    const teacher = findRosterTeacher_(email, name);
+    const pKey = String(periodKey || '');
+    const activeKeys = typeof window.getClientActivePeriods === 'function' ? window.getClientActivePeriods(selectedDate || (STATE && STATE.today)) : PERIOD_KEYS.slice(0, 10);
+    const idx = activeKeys.indexOf(pKey);
+    const slots = daySlots || [];
+
+    function describeAdjacent(adjIdx, boundaryLabel) {
+      if (adjIdx < 0 || adjIdx >= activeKeys.length) return boundaryLabel;
+      const key = activeKeys[adjIdx];
+      const shortLbl = periodShort(key);
+      if (teacher && teacher.email) {
+        const otherCover = slots.find(s =>
+          !s.isOpen &&
+          String(s.period) === key &&
+          String(s.coveringEmail || '').toLowerCase() === String(teacher.email).toLowerCase()
+        );
+        if (otherCover) {
+          return `${shortLbl}: Covering ${otherCover.absentTeacher} (${otherCover.location})`;
+        }
+      }
+      if (!teacher) return `${shortLbl}: Schedule N/A`;
+      const raw = key === 'HR' ? teacher.homeroom : (teacher.periods && teacher.periods[key]);
+      const val = String(raw || '').trim();
+      return `${shortLbl}: ${val || 'Free / Prep'}`;
+    }
+
+    const currentSched = teacher
+      ? String((pKey === 'HR' ? teacher.homeroom : (teacher.periods && teacher.periods[pKey])) || 'Free / Prep').trim()
+      : '—';
+
+    return {
+      department: (teacher && teacher.department) ? teacher.department : '',
+      currentSchedule: currentSched || 'Free / Prep',
+      prevPeriod: idx !== -1 ? describeAdjacent(idx - 1, 'Start of School Day') : '—',
+      nextPeriod: idx !== -1 ? describeAdjacent(idx + 1, 'End of School Day') : '—'
+    };
+  }
+
+  function ensurePrintKpiContainer_() {
+    const masterSheet = $('printableMasterSheet');
+    if (!masterSheet) return null;
+    masterSheet.setAttribute('data-print-container', 'printMasterContainer');
+    let kpiEl = $('printMasterKpiBar');
+    if (!kpiEl) {
+      kpiEl = document.createElement('div');
+      kpiEl.id = 'printMasterKpiBar';
+      kpiEl.className = 'grid grid-cols-4 gap-3 mb-5';
+      const tableEl = masterSheet.querySelector('table');
+      if (tableEl && tableEl.parentNode === masterSheet) {
+        masterSheet.insertBefore(kpiEl, tableEl);
+      } else {
+        masterSheet.appendChild(kpiEl);
+      }
+    }
+    return kpiEl;
+  }
+
+  // Print Handlers
+  function printMasterSheet() {
+    const s = STATE;
+    if (!s) return;
+    const viewDate = selectedDate || s.today;
+    let sourceSlots = (s.slots || []).filter(sl => sl.dateStr === viewDate);
+    if (!sourceSlots.length && HISTORICAL_CACHE[viewDate]) {
+      sourceSlots = HISTORICAL_CACHE[viewDate];
+    }
+
+    // Sort chronologically by Period then Absent Teacher
+    const slots = sourceSlots.slice().sort((a, b) => {
+      const rDiff = periodRank(String(a.period)) - periodRank(String(b.period));
+      if (rDiff !== 0) return rDiff;
+      return String(a.absentTeacher || '').localeCompare(String(b.absentTeacher || ''));
+    });
+
+    const totalSlots = slots.length;
+    const openSlots = slots.filter(sl => sl.isOpen).length;
+    const coveredSlots = totalSlots - openSlots;
+    const fillRate = totalSlots > 0 ? Math.round((coveredSlots / totalSlots) * 100) : 100;
+    const schoolName = (STATE && STATE.portalSettings && STATE.portalSettings.schoolName) ? STATE.portalSettings.schoolName : 'School Coverage Portal';
+    if ($('printMasterSchoolName')) $('printMasterSchoolName').textContent = schoolName;
+    if ($('printMasterFooterSchool')) $('printMasterFooterSchool').textContent = schoolName + ' · Event-Sourced & Verified';
+
+    if ($('printDateStr')) {
+      $('printDateStr').textContent = `${fmtFullPrintDate(viewDate)} (${viewDate})`;
+    }
+    if ($('printTimestamp')) {
+      $('printTimestamp').textContent = new Date().toLocaleString();
+    }
+
+    const kpiBar = ensurePrintKpiContainer_();
+    if (kpiBar) {
+      kpiBar.innerHTML = `
+        <div class="border border-slate-300 rounded-lg p-2.5 bg-white">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Slots</div>
+          <div class="text-lg font-black text-slate-900 tabular-nums">${esc(totalSlots)}</div>
+        </div>
+        <div class="border border-slate-300 rounded-lg p-2.5 bg-white">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Covered</div>
+          <div class="text-lg font-black text-slate-900 tabular-nums">${esc(coveredSlots)}</div>
+        </div>
+        <div class="border border-slate-300 rounded-lg p-2.5 bg-white">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Open / Unfilled</div>
+          <div class="text-lg font-black text-slate-900 tabular-nums">${esc(openSlots)}</div>
+        </div>
+        <div class="border border-slate-300 rounded-lg p-2.5 bg-white">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Fill Rate %</div>
+          <div class="text-lg font-black text-slate-900 tabular-nums">${esc(fillRate)}%</div>
+        </div>
+      `;
+    }
+
+    $('printTableBody').innerHTML = slots.length ? slots.map(sl => {
+      const absentObj = findRosterTeacher_(sl.absentEmail, sl.absentTeacher);
+      const absentDept = (absentObj && absentObj.department) ? ` (${absentObj.department})` : '';
+      const bellTime = BELL_TIMES[String(sl.period)] || '';
+      const statusText = sl.isOpen
+        ? 'OPEN / UNFILLED'
+        : (sl.isDoubleBooked
+          ? 'COVERED (DOUBLE-BOOKED)'
+          : (sl.pendingRelease ? 'COVERED (RELEASE REQ)' : 'COVERED'));
+
+      let coveringHtml = '<span class="text-slate-500 font-semibold">— Unassigned —</span>';
+      if (!sl.isOpen) {
+        const ctx = getTeacherTransitionContext_(sl.coveringEmail, sl.coveringName, sl.period, slots);
+        const deptTag = ctx.department ? ` · ${esc(ctx.department)}` : '';
+        coveringHtml = `
+          <div class="font-bold text-slate-900">${esc(sl.coveringName)}${deptTag}</div>
+          <div class="text-[10px] text-slate-600 mt-0.5">
+            Prev: ${esc(ctx.prevPeriod)} &nbsp;|&nbsp; Next: ${esc(ctx.nextPeriod)}
+          </div>
+        `;
+      }
+
+      return `
+        <tr class="print-row">
+          <td class="p-2 border border-slate-300 align-top whitespace-nowrap">
+            <div class="font-bold text-slate-900">${esc(sl.periodLabel)}</div>
+            ${bellTime ? `<div class="text-[10px] text-slate-500">${esc(bellTime)}</div>` : ''}
+          </td>
+          <td class="p-2 border border-slate-300 align-top">
+            <div class="font-semibold text-slate-900">${esc(sl.absentTeacher)}</div>
+            ${absentDept ? `<div class="text-[10px] text-slate-500">${esc(absentDept)}</div>` : ''}
+          </td>
+          <td class="p-2 border border-slate-300 align-top font-medium text-slate-800">${esc(sl.location)}</td>
+          <td class="p-2 border border-slate-300 align-top font-bold text-[11px] whitespace-nowrap">${esc(statusText)}</td>
+          <td class="p-2 border border-slate-300 align-top">${coveringHtml}</td>
+          <td class="p-2 border border-slate-300 align-bottom w-28 text-[10px] text-slate-400">Sign: ____________</td>
+        </tr>
+      `;
+    }).join('') : '<tr><td colspan="6" class="p-4 text-center">No coverage recorded for this date.</td></tr>';
+
+    document.body.setAttribute('data-print-mode', 'master');
+    window.print();
+  }
+
+  function printSubSlips() {
+    const s = STATE;
+    if (!s) return;
+    const viewDate = selectedDate || s.today;
+    let sourceSlots = (s.slots || []).filter(sl => sl.dateStr === viewDate);
+    if (!sourceSlots.length && HISTORICAL_CACHE[viewDate]) {
+      sourceSlots = HISTORICAL_CACHE[viewDate];
+    }
+    let covered = sourceSlots.filter(sl => !sl.isOpen);
+
+    // If teacher role, default to their own slips
+    if (!RBAC.isAdmin() && s.currentUser) {
+      covered = covered.filter(sl => sl.coveringEmail === s.currentUser);
+    }
+
+    if (!covered.length) {
+      showBanner('No covered assignments found to print for this date.', 'warn');
+      return;
+    }
+
+    // Sort chronologically by period then covering teacher
+    covered = covered.slice().sort((a, b) => {
+      const rDiff = periodRank(String(a.period)) - periodRank(String(b.period));
+      if (rDiff !== 0) return rDiff;
+      return String(a.coveringName || '').localeCompare(String(b.coveringName || ''));
+    });
+
+    const formattedDay = fmtFullPrintDate(viewDate);
+    const schoolName = (s.portalSettings && s.portalSettings.schoolName) ? s.portalSettings.schoolName : 'School Coverage Portal';
+    const slipsRoot = $('slipsContainer');
+    if ($('printableSubSlips')) {
+      $('printableSubSlips').setAttribute('data-print-container', 'printSlipsContainer');
+    }
+
+    slipsRoot.innerHTML = covered.map((sl, idx) => {
+      const ctx = getTeacherTransitionContext_(sl.coveringEmail, sl.coveringName, sl.period, sourceSlots);
+      const bellTime = BELL_TIMES[String(sl.period)] || 'Standard Bell Schedule';
+      const absentObj = findRosterTeacher_(sl.absentEmail, sl.absentTeacher);
+      const absentDept = (absentObj && absentObj.department) ? absentObj.department : 'General';
+
+      return `
+        <div class="print-slip-card border-2 border-dashed border-slate-400 p-4 rounded-lg bg-white mb-5">
+          <div class="flex justify-between items-start border-b-2 border-slate-800 pb-2 mb-3">
+            <div>
+              <div class="text-[10px] font-bold uppercase tracking-widest text-slate-500">${esc(schoolName)} · Official Sub Slip #${esc(idx + 1)}</div>
+              <h2 class="font-black text-base text-slate-900 uppercase tracking-wide">Class Coverage Assignment &amp; Verification</h2>
+            </div>
+            <div class="text-right">
+              <div class="text-xs font-bold text-slate-900">${esc(formattedDay)}</div>
+              <div class="text-xs font-extrabold text-slate-900">${esc(sl.periodLabel)} · ${esc(bellTime)}</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 text-xs mb-3">
+            <div class="border border-slate-300 rounded p-2">
+              <span class="text-slate-500 uppercase font-bold text-[10px] block">Covering Teacher &amp; Dept:</span>
+              <div class="text-sm font-bold text-slate-900">${esc(sl.coveringName)}</div>
+              <div class="text-[11px] text-slate-600">${esc(ctx.department || 'Staff')} (${esc(sl.coveringEmail || 'Verified')})</div>
+            </div>
+            <div class="border border-slate-300 rounded p-2">
+              <span class="text-slate-500 uppercase font-bold text-[10px] block">Absent Teacher &amp; Room / Course:</span>
+              <div class="text-sm font-bold text-slate-900">${esc(sl.absentTeacher)} <span class="font-normal text-xs text-slate-600">(${esc(absentDept)})</span></div>
+              <div class="text-xs font-semibold text-slate-800">📍 ${esc(sl.location)}</div>
+              ${(RBAC.isAdmin() || sl.isMine) && sl.coverageNote ? `<div class="mt-1 text-[11px] text-slate-800 bg-slate-100 border border-slate-300 rounded px-1.5 py-0.5"><b>Note:</b> ${esc(sl.coverageNote)}</div>` : ''}
+            </div>
+          </div>
+
+          <div class="border border-slate-300 rounded p-2 mb-3 bg-slate-50 text-[11px]">
+            <div class="font-bold uppercase text-[10px] text-slate-600 mb-1">Covering Teacher Schedule Transition Context (from Master_Schedule):</div>
+            <div class="grid grid-cols-3 gap-2">
+              <div><span class="font-semibold text-slate-500">Previous:</span> <span class="font-medium text-slate-900">${esc(ctx.prevPeriod)}</span></div>
+              <div><span class="font-semibold text-slate-500">This Period (${esc(periodShort(sl.period))}):</span> <span class="font-medium text-slate-900">${esc(ctx.currentSchedule)}</span></div>
+              <div><span class="font-semibold text-slate-500">Next:</span> <span class="font-medium text-slate-900">${esc(ctx.nextPeriod)}</span></div>
+            </div>
+          </div>
+
+          <div class="border border-slate-300 rounded p-2 mb-3 text-[11px]">
+            <div class="font-bold uppercase text-[10px] text-slate-600 mb-2">Attendance &amp; Classroom Notes (Students Absent / Tardy / Hall Passes):</div>
+            <div class="h-8 border-b border-dotted border-slate-300"></div>
+          </div>
+
+          <div class="pt-2 border-t border-slate-300 flex justify-between items-end text-[10px] text-slate-600">
+            <div>
+              <div class="font-mono">Fencing Token: ${esc(sl.offerId)}</div>
+              <div>Date: ${esc(sl.dateStr)} · Return signed slip to Main Office for payroll credit.</div>
+            </div>
+            <div class="text-right space-x-4">
+              <span>Covering Teacher Signature: _______________________</span>
+              <span>Time: __________</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    document.body.setAttribute('data-print-mode', 'slips');
+    window.print();
+  }
+
+  /**
+   * Security Fix I1: Escapes CSV cells against spreadsheet formula injection,
+   * catching ASCII formula triggers, leading control characters (\x00-\x1F),
+   * and full-width Unicode variants (\uff1d, \uff0b, \uff0d, \uff20).
+   */
+  function sanitizeCsvCell(val) {
+    const raw = String(val == null ? '' : val);
+    const trimmed = raw.trim();
+    // eslint-disable-next-line no-control-regex
+    const isFormula = /^[\s\x00-\x1f]*[=+\-@\t\r\n|%\uff1d\uff0b\uff0d\uff20]/.test(raw);
+    const safe = isFormula ? "'" + trimmed : trimmed;
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+
+  async function exportCoverageCsv() {
+    if (!RBAC.can(PERMISSIONS.EXPORT_PAYROLL_CSV)) {
+      showBanner('Admin access required to export payroll CSV.', 'error');
+      return;
+    }
+    withBusy(async () => {
+      const records = await run('getCoverageExportData');
+      if (!records || !records.length) {
+        showBanner('No records to export.', 'info');
+        return;
+      }
+      const headers = ['Date', 'Period', 'Period_Label', 'Absent_Teacher', 'Location', 'Status', 'Covering_Teacher', 'Covering_Email', 'Department'];
+      const rows = records.map(r => [
+        sanitizeCsvCell(r.date),
+        sanitizeCsvCell(r.period),
+        sanitizeCsvCell(r.periodLabel),
+        sanitizeCsvCell(r.absentTeacher),
+        sanitizeCsvCell(r.location),
+        sanitizeCsvCell(r.status),
+        sanitizeCsvCell(r.coveringTeacher),
+        sanitizeCsvCell(r.coveringEmail),
+        sanitizeCsvCell(r.department)
+      ]);
+      const csv = [headers.join(',')].concat(rows.map(r => r.join(','))).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.setAttribute('href', url);
+      link.setAttribute('download', `coverage_export_${new Date().toISOString().slice(0, 10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showBanner(`Exported ${records.length} records to CSV.`, 'success');
+    });
+  }
+
+  function togglePrintMenu(forceClose) {
+    const menu = $('printDropdown');
+    if (!menu) return;
+    const btn = $('printMenuBtn');
+    const willHide = forceClose ? true : !menu.classList.contains('hidden');
+    menu.classList.toggle('hidden', willHide);
+    if (btn) btn.setAttribute('aria-expanded', willHide ? 'false' : 'true');
+  }
+
+  // ------------------------------------------------------------------ UI event registrations
+  registerActions({
+    'print-master': () => printMasterSheet(),
+    'print-slips': () => printSubSlips(),
+    'export-csv': () => exportCoverageCsv()
+  });
+  // The document click dispatcher (ClientInit.html) auto-closes the print menu for every other action.
+  registerActions({ 'toggle-print-menu': () => togglePrintMenu(false) }, { busySafe: true, noBusyDim: true });
+
+  registerEscapeHandler(() => {
+    if ($('printDropdown').classList.contains('hidden')) return false;
+    togglePrintMenu(true);
+    $('printMenuBtn').focus();
+    return true;
+  }, 80);
+</script>

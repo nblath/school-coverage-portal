@@ -1,0 +1,494 @@
+<script>
+  /**
+   * School Coverage Portal — Coverage Board Rendering, Date Navigation & Bulk Selection (`ClientBoard.html`)
+   *
+   * applyState() is the single entry point for every server payload; renderBoard() draws the daily board.
+   */
+  // ------------------------------------------------------------------ renderers
+  let isKnownAdminSession = false;
+  let knownRealAdminEmail = '';
+
+  function applyState(state) {
+    if (!state) return;
+    STATE = state;
+    if (state.boardRevision) window.__lastBoardRevision = String(state.boardRevision);
+    if (typeof applyPortalChipCustomizations === 'function' && state.portalSettings) applyPortalChipCustomizations(state.portalSettings);
+    const schoolName = (state.portalSettings && state.portalSettings.schoolName) ? String(state.portalSettings.schoolName).trim() : '';
+    if ($('headerPortalTitle')) $('headerPortalTitle').textContent = schoolName ? (schoolName + ' — Coverage Portal') : 'School Coverage Portal';
+    if ($('headerSchoolMonogram')) {
+      const initials = schoolName ? schoolName.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') : 'SC';
+      $('headerSchoolMonogram').textContent = initials || 'SC';
+    }
+    try { document.title = schoolName ? (schoolName + ' · School Coverage Portal') : 'School Coverage Portal'; } catch (_e) {}
+
+    // 1. Update RBAC Role & Apply DOM Guards
+    RBAC.update(state.role || (state.isAdmin ? 'ADMIN' : 'TEACHER'), state.permissions || []);
+
+    if (state.isRealAdmin !== undefined) {
+      isKnownAdminSession = !!state.isRealAdmin;
+      knownRealAdminEmail = state.isRealAdmin ? (state.realUser || state.realAdminUser || state.currentUser || knownRealAdminEmail) : '';
+    } else if (state.isAdmin || state.realAdminUser) {
+      isKnownAdminSession = true;
+      knownRealAdminEmail = state.realUser || state.realAdminUser || state.currentUser || knownRealAdminEmail;
+    }
+    const isTrueAdmin = !!(state.isRealAdmin !== undefined ? state.isRealAdmin : (isKnownAdminSession || state.realAdminUser || state.isAdmin));
+    const isViewingAs = !!(state.isViewingAs || state.viewingAs || (isTrueAdmin && viewAsEmail));
+    if (!isTrueAdmin) {
+      ANALYTICS = null;
+      if (typeof LEDGER !== 'undefined') LEDGER = null;
+      if (typeof STAFF_ACCESS_DATA !== 'undefined') STAFF_ACCESS_DATA = null;
+      if (typeof PORTAL_SETTINGS_DATA !== 'undefined') PORTAL_SETTINGS_DATA = null;
+    }
+    if ($('exitViewAsBtn')) $('exitViewAsBtn').classList.toggle('hidden', !isViewingAs);
+    if ($('viewAsBanner')) {
+      $('viewAsBanner').classList.toggle('hidden', !isViewingAs);
+      if (isViewingAs && $('viewAsBannerTarget')) {
+        $('viewAsBannerTarget').textContent = state.currentUserName ? `${state.currentUserName} (${state.currentUser})` : (state.currentUser || viewAsEmail);
+      }
+    }
+    if ($('adminViewAsBox')) {
+      $('adminViewAsBox').classList.toggle('hidden', !isTrueAdmin);
+      const sel = $('adminViewAsSelect');
+      if (sel && state.roster && state.roster.length) {
+        const adminLabel = knownRealAdminEmail || state.realUser || state.realAdminUser || state.currentUser;
+        const teachers = state.roster.slice().sort((a, b) => a.name.localeCompare(b.name));
+        sel.innerHTML = `<option value="">My Admin View (${esc(adminLabel)})</option>` + teachers.map(t => `<option value="${esc(t.email)}">${esc(t.name)} — ${esc(t.department)}</option>`).join('');
+        sel.value = viewAsEmail || '';
+      }
+    }
+    if (isTrueAdmin && !$('tabViewSettings') && typeof window.ensureAdminUiHydrated === 'function') {
+      window.ensureAdminUiHydrated();
+      return;
+    }
+    if (!isTrueAdmin && activeTab && !RBAC.canViewTab(activeTab)) switchTab('board');
+    if (typeof window.syncDemoUserSelect === 'function' && state.roster) window.syncDemoUserSelect(state.roster);
+
+    const signInMode = (state.portalSettings && state.portalSettings.externalSignInMode) || 'DISABLED';
+    const canExtSignIn = !state.currentUser || Boolean(state.guestBoardBlocked) || (!state.inRoster && !state.isAdmin);
+    const who = state.currentUser
+      ? `${isViewingAs ? '👁️ Previewing as Teacher: ' : 'Signed in as: '}${state.currentUserName ? state.currentUserName + ' · ' : ''}${state.currentUser}`
+      : (signInMode !== 'DISABLED' ? 'Not signed in — click "🔑 Sign In" to verify your email or enter an admin code.' : 'Not signed in — sign in with your Workspace account or enter an admin sign-in code.');
+    $('userDisplay').textContent = who + (state.generatedAt ? `  ·  updated ${state.generatedAt}` : '');
+    if ($('headerSignInBtn')) $('headerSignInBtn').classList.toggle('hidden', !canExtSignIn);
+    if ($('headerSignOutBtn')) $('headerSignOutBtn').classList.toggle('hidden', !(state.currentUser && state.isLinkedSession));
+
+    const notOnRoster = $('notOnRosterNote');
+    if (notOnRoster) notOnRoster.classList.toggle('hidden', !!state.inRoster || !state.currentUser || !!state.isAdmin);
+    if (!selectedDate) selectedDate = state.today;
+    $('boardDate').value = selectedDate;
+    if ($('finderDate')) $('finderDate').value = selectedDate;
+
+    const emails = state.recentNotifications || [];
+    const emailBadge = $('emailCountBadge');
+    if (emailBadge) { emailBadge.textContent = String(emails.length); emailBadge.classList.toggle('hidden', emails.length === 0); }
+
+    if (!MASTER_SCHEDULE && state.roster && state.roster.length && typeof renderMasterSchedule === 'function') {
+      const deptSet = {};
+      state.roster.forEach(t => { if (t.department) deptSet[t.department] = true; });
+      MASTER_SCHEDULE = { periods: state.periods || PERIOD_KEYS, teachers: state.roster.map(t => Object.assign({ periodKinds: t.periodKinds || {} }, t)), departments: Object.keys(deptSet).sort() };
+      renderMasterSchedule();
+    }
+
+    if (RBAC.can(PERMISSIONS.REPORT_ABSENCE)) renderAdminInputs(state);
+    renderAlertsWidget();
+    renderBoard();
+    renderMySummary();
+  }
+
+  function renderAdminInputs(state) {
+    if (!state.roster || !state.roster.length || !$('absenceTeacher')) return;
+    const teachers = state.roster.slice().sort((a, b) => a.name.localeCompare(b.name));
+    const currentAbsenceVal = $('absenceTeacher').value;
+    $('absenceTeacher').innerHTML = '<option value="">Select absent teacher…</option>' + teachers.map(t => `<option value="${esc(t.email)}">${esc(t.name)} (${esc(t.department)})</option>`).join('');
+    if (currentAbsenceVal) $('absenceTeacher').value = currentAbsenceVal;
+    if ($('rosterNames')) $('rosterNames').innerHTML = teachers.map(t => `<option value="${esc(t.name)}">${esc(t.department)} · ${esc(t.email)}</option>`).join('');
+    const activeP = typeof window.getClientActivePeriods === 'function' ? window.getClientActivePeriods(selectedDate || state.today) : PERIOD_KEYS.slice(0, 10);
+    if ($('periodInput')) $('periodInput').innerHTML = activeP.map(p => `<option value="${p}">${esc(periodLabel(p))}</option>`).join('');
+    ['absenceDate', 'quickDate'].forEach(id => { if ($(id) && !$(id).value) $(id).value = selectedDate || state.today; });
+    autoFillQuickAddLocation(false);
+    updateWeekendBadges();
+  }
+
+  function getWeekendDayName(dateStr) {
+    if (!dateStr || typeof dateStr !== 'string') return '';
+    const parts = dateStr.split('-').map(Number);
+    if (parts.length !== 3 || !parts[0]) return '';
+    const dow = new Date(parts[0], parts[1] - 1, parts[2]).getDay();
+    return dow === 6 ? 'Saturday' : (dow === 0 ? 'Sunday' : '');
+  }
+
+  function updateWeekendBadges() {
+    const bEl = $('boardWeekendBadge'), bDay = getWeekendDayName(selectedDate || (STATE && STATE.today));
+    if (bEl) { bEl.textContent = bDay ? `📅 Weekend Date (${bDay})` : ''; bEl.classList.toggle('hidden', !bDay); }
+    const applyDateChip = (badgeId, dateStr) => {
+      const el = $(badgeId);
+      if (!el) return;
+      const dStr = dateStr || selectedDate || (STATE && STATE.today) || '';
+      const wkDay = getWeekendDayName(dStr);
+      if (wkDay) {
+        el.textContent = `📅 ${wkDay.slice(0, 3)} · Wknd`;
+        el.className = 'inline-flex items-center px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200 text-[10px] font-semibold leading-none whitespace-nowrap';
+        return;
+      }
+      const cyc = (typeof window.resolveClientBellCycle === 'function' && dStr) ? window.resolveClientBellCycle(dStr) : null;
+      el.textContent = cyc ? (cyc.isHalfDay ? `🕒 ${cyc.shortDay} · Half` : (cyc.mode === 'MON_FRI' ? `🗓️ ${cyc.shortDay} · M–F` : `🗓️ ${cyc.shortDay} · ${cyc.cycleCode}`)) : '🗓️ M–F';
+      el.className = (cyc && cyc.isHalfDay)
+        ? 'inline-flex items-center px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200 text-[10px] font-semibold leading-none whitespace-nowrap'
+        : 'inline-flex items-center px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-semibold leading-none whitespace-nowrap';
+    };
+    applyDateChip('quickWeekendBadge', $('quickDate') ? $('quickDate').value : '');
+    applyDateChip('absenceWeekendBadge', $('absenceDate') ? $('absenceDate').value : '');
+    if (typeof window.syncBellCycleUi === 'function') window.syncBellCycleUi();
+  }
+
+  function selfDirectText(str) {
+    if (!str) return '';
+    return String(str)
+      .replace(/^(?:Not in Master_Schedule\s*[—-]\s*schedule unknown|Not in roster)$/i, 'You are not in Master_Schedule — schedule unknown')
+      .replace(/^Absent (This Period|Today)$/i, "You're Absent $1")
+      .replace(/^Already Covering \((.+)\)$/i, "You're Already Covering ($1)")
+      .replace(/^Teaching:\s*(.+)$/i, "You're Teaching: $1")
+      .replace(/^Has Homeroom \((.+)\)$/i, 'Your Homeroom ($1)')
+      .replace(/^Available \((Prep|Free)\)$/i, "You're Available ($1)")
+      .replace(/^Available \(Office duty\)$/i, "You're Available (Office Duty)")
+      .replace(/^Listed as absent (during |today )/i, 'You are listed as absent $1')
+      .replace(/^Already covering /i, 'You are already covering ')
+      .replace(/^Teaching their own class(?: during [^:]+)?:\s*/i, 'You are teaching your class: ')
+      .replace(/^Has their own homeroom /i, 'You have your own homeroom ')
+      .replace(/^Scheduled for /i, 'You are scheduled for ')
+      .replace(/^Would be covering (\d+) classes/i, 'This puts you at $1 covered classes')
+      .replace(/Claiming this slot puts the teacher at (\d+) covered (?:periods|classes)(?: on the same day| today)?\.?/gi, 'This puts you at $1 covered classes today.')
+      .replace(/puts the teacher at (\d+) covered (?:periods|classes)(?: on the same day| today)?/gi, 'puts you at $1 covered classes today')
+      .replace(/\b(?:this |the )?teacher's\b/gi, 'your')
+      .replace(/\b(?:the )?teacher is\b/gi, 'you are')
+      .replace(/\b(?:the )?teacher has\b/gi, 'you have');
+  }
+
+  function formatSelfEval(ev) {
+    if (!ev) return null;
+    return Object.assign({}, ev, {
+      note: selfDirectText(ev.note),
+      busyReasons: selfDirectText(ev.busyReasons),
+      flags: Array.isArray(ev.flags) ? ev.flags.map(f => Object.assign({}, f, { label: selfDirectText(f.label), message: selfDirectText(f.message) })) : []
+    });
+  }
+
+  /**
+   * Unified global date selector across Board, Availability Finder, and Admin forms.
+   */
+  async function setGlobalDate(dateStr) {
+    if (!dateStr) return;
+    return withBusy(async () => {
+      selectedDate = dateStr;
+      SELECTED_OFFERS.clear();
+      if ($('boardDate')) $('boardDate').value = selectedDate;
+      if ($('finderDate')) $('finderDate').value = selectedDate;
+      if ($('quickDate')) $('quickDate').value = selectedDate;
+      updateWeekendBadges();
+
+      const s = STATE;
+      if (s && selectedDate && selectedDate < s.today) {
+        try {
+          const hist = await run('getHistoricalCoverage', selectedDate);
+          HISTORICAL_CACHE[selectedDate] = (hist && hist.slots) ? hist.slots : (Array.isArray(hist) ? hist : []);
+        } catch (_err) {
+          HISTORICAL_CACHE[selectedDate] = HISTORICAL_CACHE[selectedDate] || [];
+        }
+        if ((s.slots || []).some(sl => sl.dateStr === selectedDate)) {
+          const fresh = await run('getDashboardData', viewAsEmail || '');
+          if (fresh) applyState(fresh);
+        }
+      } else {
+        const fresh = await run('getDashboardData', viewAsEmail || '');
+        if (fresh) applyState(fresh);
+      }
+      renderBoard();
+      if (activeTab === 'schedule' && schedView === 'finder') await runAvailabilityFinder();
+    });
+  }
+
+  function selectBoardDate(dateStr) { return setGlobalDate(dateStr); }
+
+  function renderBoard() {
+    const s = STATE;
+    if (!s) return;
+    if (s.guestBoardBlocked && typeof window.renderGuestBlockedState === 'function') {
+      window.renderGuestBlockedState(s);
+      return;
+    }
+    const viewDate = selectedDate || s.today;
+    const isToday = viewDate === s.today;
+    const activeForDate = (s.slots || []).filter(sl => sl.dateStr === viewDate);
+    const cachedHist = (HISTORICAL_CACHE[viewDate] || []).filter(h => !activeForDate.some(a => a.offerId === h.offerId)).map(h => Object.assign({}, h, { isArchived: true }));
+    let slots = activeForDate.concat(cachedHist);
+    const isArchivedView = !activeForDate.length && cachedHist.length > 0;
+    const pOrd = p => (String(p) === 'HR' ? 0 : (Number(p) || 99));
+    slots = slots.slice().sort((a, b) => (pOrd(a.period) - pOrd(b.period)) || String(a.absentTeacher || '').localeCompare(String(b.absentTeacher || '')));
+
+    updateWeekendBadges();
+    if (typeof window.syncBellCycleUi === 'function') window.syncBellCycleUi();
+    $('boardTitle').textContent = isToday
+      ? "Today's Coverage Needs"
+      : `Coverage for ${fmtDate(viewDate)} (${viewDate})${isArchivedView ? ' — Historical Archive' : ''}`;
+
+    const dateList = Array.from(new Set((s.dates || []).concat(viewDate ? [viewDate] : []))).sort();
+    $('dateChips').innerHTML = dateList.map(d => {
+      const active = d === viewDate;
+      const cyc = typeof window.resolveClientBellCycle === 'function' ? window.resolveClientBellCycle(d) : null;
+      const cycSuffix = (cyc && cyc.mode !== 'MON_FRI') ? ` · ${cyc.cycleCode}` : '';
+      const label = d === s.today ? `Today (${fmtDate(d)}${cycSuffix})` : `${fmtDate(d)}${cycSuffix}`;
+      const cls = active ? 'bg-slate-900 text-white border-slate-900 font-semibold' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100';
+      return `<button data-action="pick-date" data-date="${esc(d)}" aria-pressed="${active ? 'true' : 'false'}" class="text-xs px-2.5 py-1 rounded-full border transition-colors ${cls}">${esc(label)}</button>`;
+    }).join('');
+
+    const openCount = slots.filter(sl => sl.isOpen).length, coveredCount = slots.length - openCount;
+    $('boardCounts').textContent = slots.length ? `${slots.length} total · ${openCount} open · ${coveredCount} covered` : 'No coverage requests posted for this date.';
+    const canManageSlots = RBAC.can(PERMISSIONS.ASSIGN_COVERAGE) && !isArchivedView, showSchedCheck = !!s.inRoster, isPreviewMode = !!(s.isViewingAs || s.viewingAs || viewAsEmail);
+    if ($('autoScheduleAllBtn')) $('autoScheduleAllBtn').classList.toggle('hidden', !canManageSlots || openCount === 0);
+    if ($('boardSelectAllTh')) $('boardSelectAllTh').classList.toggle('hidden', !canManageSlots);
+    if ($('boardSchedCheckTh')) $('boardSchedCheckTh').classList.toggle('hidden', !showSchedCheck);
+
+    // Prune SELECTED_OFFERS to active date's slots
+    const validIds = new Set(slots.filter(sl => !sl.isArchived).map(sl => sl.offerId));
+    Array.from(SELECTED_OFFERS).forEach(id => { if (!validIds.has(id)) SELECTED_OFFERS.delete(id); });
+    updateBulkActionBar(slots, canManageSlots);
+
+    const tbody = $('boardBody');
+    const colSpan = 5 + (canManageSlots ? 1 : 0) + (showSchedCheck ? 1 : 0);
+    if (!slots.length) {
+      tbody.innerHTML = `<tr><td colspan="${colSpan}" class="px-4 py-8 text-center text-slate-500">
+        ${isToday ? 'No classes need coverage right now. Check back later!' : 'No coverage records for this date.'}
+      </td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = slots.map(slot => {
+      const id = esc(slot.offerId);
+      const slotDesc = `${slot.periodLabel} coverage for ${slot.absentTeacher} (${slot.location})`;
+      const slotArchived = !!(isArchivedView || slot.isArchived);
+      let rowCls = '';
+      let statusCell = '';
+      let checkCell = '';
+      const actions = [];
+
+      if (slot.isOpen) {
+        const ev = slotArchived ? null : formatSelfEval(slot.myEval);
+        rowCls = STATUS_META.STATUS_OPEN.row;
+        statusCell = `<div class="min-h-[28px] flex flex-wrap items-center gap-1.5">${chip('STATUS_OPEN')}</div>`;
+        checkCell = ev ? `<div class="min-h-[28px] flex flex-wrap items-center gap-1">${evalChips(ev)}</div>` : `<div class="min-h-[28px] flex items-center text-slate-600 text-xs font-medium">${slotArchived ? 'Archived' : '—'}</div>`;
+        if (!showSchedCheck && slotArchived) statusCell += `<div class="mt-1 whitespace-normal">${checkCell}</div>`;
+        if (!slotArchived) {
+          if (ev && ev.hardBlock) {
+            const rawMsg = ev.flags.map(f => f.message).join(' ');
+            const blockLbl = /absent/i.test(rawMsg) ? 'Absent' : (/already covering/i.test(rawMsg) ? 'Already Covering' : 'Teaching Class');
+            actions.push(`<button disabled title="${esc(rawMsg)}" aria-label="Blocked from claiming ${esc(slotDesc)}" class="bg-slate-200 text-slate-700 border border-slate-300 px-3 py-1.5 rounded-md text-xs font-semibold">${blockLbl}</button>`);
+          } else if (ev && ev.blocking && !RBAC.isAdmin()) {
+            const blockLbl = ev.isExempt ? 'Exempt' : 'On Duty';
+            actions.push(`<button disabled title="${esc(ev.flags.map(f => f.message).join(' '))}" aria-label="${blockLbl} during ${esc(slotDesc)}" class="bg-slate-200 text-slate-700 border border-slate-300 px-3 py-1.5 rounded-md text-xs font-semibold">${blockLbl}</button>`);
+          } else if (s.currentUser && (s.inRoster || RBAC.isAdmin()) && RBAC.can(PERMISSIONS.CLAIM_COVERAGE)) {
+            actions.push(isPreviewMode
+              ? `<button disabled title="Disabled while previewing another teacher&#39;s view" aria-label="Claim disabled in preview mode" class="bg-emerald-600/50 text-white px-3 py-1.5 rounded-md text-xs font-medium cursor-not-allowed opacity-60">Claim</button>`
+              : `<button data-action="claim" data-offer="${id}" aria-label="Claim ${esc(slotDesc)}" class="bg-emerald-600 text-white px-3 py-1.5 rounded-md text-xs font-medium hover:bg-emerald-500 shadow-2xs">Claim</button>`);
+          }
+          if (slot.canAssign && RBAC.can(PERMISSIONS.ASSIGN_COVERAGE)) {
+            actions.push(`<button data-action="assign" data-offer="${id}" aria-label="Assign teacher to ${esc(slotDesc)}" class="bg-indigo-600 text-white px-3 py-1.5 rounded-md text-xs font-medium hover:bg-indigo-500 shadow-2xs">Assign…</button>`);
+          }
+          if (slot.canCancel && RBAC.can(PERMISSIONS.CANCEL_NEED)) {
+            actions.push(`<button data-action="cancel" data-offer="${id}" aria-label="Remove ${esc(slotDesc)}" class="text-slate-600 hover:text-red-600 hover:underline text-xs font-medium px-1.5 py-1">Remove</button>`);
+          }
+        }
+      } else {
+        const isSelfView = !!(slot.isMine || !s.isAdmin);
+        const ev = isSelfView ? formatSelfEval(slot.coverEval) : slot.coverEval;
+        const isDouble = !!(slot.isDoubleBooked || (ev && ev.hardBlock));
+        const conflict = ev && ev.blocking;
+        if (slot.pendingRelease) {
+          rowCls = STATUS_META.STATUS_RELEASE_REQUESTED.row;
+        } else if (isDouble) {
+          rowCls = STATUS_META.STATUS_DOUBLE_BOOKED.row;
+        } else {
+          rowCls = conflict && STATUS_META[ev.code] ? STATUS_META[ev.code].row : STATUS_META.STATUS_COVERED.row;
+        }
+
+        const covRoleTip = staffRoleTooltip(slot.coveringEmail || slot.coveringName);
+        const covTip = slot.isMine ? `You\x27re covering ${slot.periodLabel} for ${slot.absentTeacher} (${slot.location}) · ${covRoleTip}` : (covRoleTip ? `Covered by ${covRoleTip}` : STATUS_META.STATUS_COVERED.desc);
+        const primaryBadges = slot.isMine
+          ? [chip('STATUS_COVERED', "✓ You're Covering", covTip), `<span class="text-xs font-semibold text-emerald-950" data-tooltip="${esc(covRoleTip)}">${esc(slot.coveringName)}</span>`]
+          : [chip('STATUS_COVERED', slot.coveringName, covTip)];
+        const secondaryBadges = [];
+        if (isDouble) {
+          const busyStr = String((ev && ev.busyReasons) || '');
+          const dblTag = /absent/i.test(busyStr) ? '⚠️ ABSENT OVERRIDE' : '⚠️ DOUBLE-BOOKED';
+          secondaryBadges.push(chip('STATUS_DOUBLE_BOOKED', dblTag, busyStr || 'Administrator conflict override active.'));
+        }
+        if (slot.pendingRelease) {
+          secondaryBadges.push(chip('STATUS_RELEASE_REQUESTED', '⏳ Release Requested', `Reason: "${slot.releaseReason || 'Requested release'}"`));
+        }
+        statusCell = `<div class="min-h-[28px] flex flex-wrap items-center gap-1.5">${primaryBadges.join('')}</div>${secondaryBadges.length ? `<div class="mt-1 flex flex-wrap items-center gap-1">${secondaryBadges.join('')}</div>` : ''}`;
+
+        const cleanCheckNote = ev
+          ? (ev.scheduleKind === 'PREP' ? '✓ Covered on Prep (no conflicts)' : (ev.scheduleKind === 'DUTY_OFFICE' ? '✓ Covered on Office Duty' : '✓ No schedule conflicts'))
+          : (slotArchived ? 'Archived' : '');
+        checkCell = ev && ev.flags && ev.flags.length
+          ? `<div class="min-h-[28px] flex flex-wrap items-center gap-1">${evalChips(ev)}</div>`
+          : `<div class="min-h-[28px] flex items-center text-slate-600 text-xs font-medium">${esc(cleanCheckNote)}</div>`;
+        if (slot.pendingRelease && slot.releaseReason) {
+          checkCell += `<div class="text-[11px] text-orange-950 font-medium mt-1">💬 "${esc(slot.releaseReason)}"</div>`;
+        }
+
+        if (RBAC.isAdmin()) {
+          const adv = slot.optimizationAdvisory || null;
+          const silenced = slot.silencedAdvisory || null;
+          if (adv) {
+            const isSubSwap = !!(adv.isSubSwap || adv.recommendedDept === 'Substitute');
+            const sevBadge = adv.severity === 'HIGH' ? 'bg-rose-200 text-rose-950 font-bold' : (adv.severity === 'MEDIUM' ? 'bg-amber-200 text-amber-950 font-bold' : 'bg-slate-200 text-slate-700 font-semibold');
+            const sevLabel = adv.severity === 'HIGH' ? '⚡ Swap Recommended' : (adv.severity === 'MEDIUM' ? '💡 Swap Tip' : 'ℹ️ Tip');
+            const sevBox = adv.severity === 'HIGH' ? 'bg-rose-50/90 border border-rose-300 text-rose-950' : (adv.severity === 'MEDIUM' ? 'bg-amber-50/90 border border-amber-300 text-amber-950' : 'bg-slate-50 border border-slate-200 text-slate-700');
+            const whyText = (adv.issues && adv.issues[0]) || adv.summary || '';
+            const recTip = staffRoleTooltip(adv.recommendedEmail || adv.recommendedName, { isSub: isSubSwap, department: adv.recommendedDept });
+            const recShort = isSubSwap ? `${esc(adv.recommendedName)} (Sub)` : `${esc(adv.recommendedName)} (${esc(adv.recommendedScore)}% vs ${esc(adv.currentScore)}%)`;
+            checkCell += `<div class="mt-1.5 px-2 py-1 rounded-md flex flex-wrap items-center justify-between gap-2 text-[11px] ${sevBox}" data-tooltip="${esc(whyText)}">
+              <div class="flex flex-wrap items-center gap-1.5 min-w-0"><span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] ${sevBadge}">${sevLabel}</span><span>→ <b data-tooltip="${esc(recTip + ' · ' + whyText)}">${recShort}</b></span></div>
+              <div class="inline-flex items-center gap-2 shrink-0">
+                <button type="button" data-action="modify-slot" data-offer="${id}" data-email="${esc(adv.recommendedEmail || '')}" class="text-indigo-700 hover:underline font-bold">⇄ Swap</button>
+                <button type="button" data-action="silence-advisory" data-offer="${id}" aria-label="Dismiss optimization advisory" class="text-slate-600 hover:underline font-medium">🔕 Dismiss</button>
+              </div>
+            </div>`;
+          } else if (silenced) {
+            checkCell += `<div class="mt-1 text-[10px] text-slate-600" data-tooltip="${esc('Advisory dismissed by ' + (silenced.actorName || silenced.actorEmail) + ': ' + (silenced.reason || 'Acknowledged'))}">🔕 Optimization advisory dismissed (${esc(silenced.reason || 'Acknowledged')})</div>`;
+          }
+        }
+        if (!showSchedCheck && checkCell) {
+          statusCell += `<div class="mt-1 whitespace-normal">${checkCell}</div>`;
+        }
+
+        if (!slotArchived) {
+          if (RBAC.isAdmin() && slot.pendingRelease) {
+            actions.push(`<button data-action="approve-release" data-offer="${id}" aria-label="Approve release for ${esc(slotDesc)}" class="bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1 rounded-md text-xs font-semibold shadow-2xs">Approve</button>`);
+            actions.push(`<button data-action="deny-release" data-offer="${id}" aria-label="Deny release for ${esc(slotDesc)}" class="bg-white hover:bg-red-50 text-red-700 border border-red-300 px-2.5 py-1 rounded-md text-xs font-semibold">Deny</button>`);
+          }
+          if ((slot.canAssign || slot.canRelease || RBAC.can(PERMISSIONS.ASSIGN_COVERAGE)) && RBAC.can(PERMISSIONS.ASSIGN_COVERAGE)) {
+            actions.push(`<button data-action="modify-slot" data-offer="${id}" aria-label="Modify or swap coverage for ${esc(slotDesc)}" class="text-indigo-700 hover:text-indigo-900 border border-indigo-200 bg-indigo-50/80 hover:bg-indigo-100 px-2.5 py-1 rounded-md text-xs font-semibold">⇄ Modify / Swap…</button>`);
+          }
+          if (RBAC.can(PERMISSIONS.RELEASE_ANY) && !(RBAC.isAdmin() && slot.pendingRelease)) {
+            actions.push(`<button data-action="release" data-offer="${id}" aria-label="Release ${esc(slotDesc)}" class="text-red-600 hover:underline text-xs font-medium px-1.5 py-1">Release</button>`);
+          } else if (slot.isMine && !RBAC.can(PERMISSIONS.RELEASE_ANY)) {
+            if (slot.pendingRelease) {
+              actions.push(`<span class="text-xs text-amber-800 font-semibold px-2 py-1 bg-amber-100 rounded">Pending Admin</span>`);
+              actions.push(isPreviewMode
+                ? `<button disabled title="Disabled while previewing another teacher&#39;s view" class="text-xs text-red-700/50 border border-red-200 bg-white px-2 py-1 rounded font-semibold cursor-not-allowed opacity-60">Cancel Request</button>`
+                : `<button data-action="cancel-release-request" data-offer="${id}" aria-label="Cancel release request for ${esc(slotDesc)}" class="text-xs text-red-700 hover:bg-red-50 border border-red-200 bg-white px-2 py-1 rounded font-semibold">Cancel Request</button>`);
+            } else {
+              actions.push(isPreviewMode
+                ? `<button disabled title="Disabled while previewing another teacher&#39;s view" class="text-amber-700/60 border border-amber-300 bg-amber-50/50 px-2.5 py-1 rounded-md text-xs font-medium cursor-not-allowed opacity-60">Request Release…</button>`
+                : `<button data-action="request-release" data-offer="${id}" aria-label="Request release from ${esc(slotDesc)}" class="text-amber-700 hover:text-amber-900 border border-amber-300 bg-amber-50 hover:bg-amber-100 px-2.5 py-1 rounded-md text-xs font-medium">Request Release…</button>`);
+            }
+          }
+          if (RBAC.can(PERMISSIONS.CANCEL_NEED)) {
+            actions.push(`<button data-action="cancel" data-offer="${id}" aria-label="Remove ${esc(slotDesc)}" class="text-slate-600 hover:text-red-600 hover:underline text-xs font-medium px-1.5 py-1">Remove</button>`);
+          }
+        }
+      }
+      const initials = String(slot.absentTeacher || '?')
+        .replace(/[^a-zA-Z\s]/g, ' ').trim().split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase() || '?';
+
+      const selectCell = canManageSlots
+        ? `<td class="w-9 px-3 py-3 align-top text-center">
+             <div class="min-h-[28px] flex items-center justify-center"><input type="checkbox" class="board-row-check rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" data-offer="${id}" aria-label="Select ${esc(slotDesc)}" ${SELECTED_OFFERS.has(slot.offerId) ? 'checked' : ''} /></div>
+           </td>`
+        : '';
+
+      const previewing = typeof isPreviewMode === 'function' ? isPreviewMode() : Boolean(isPreviewMode);
+      const canEditSlot = RBAC.can(PERMISSIONS.ASSIGN_COVERAGE) && !previewing && !slotArchived;
+      const canSeeNote = (RBAC.isAdmin() || slot.isMine) && Boolean(slot.coverageNote);
+      const editLocBtn = canEditSlot ? `<button type="button" data-action="edit-slot-details" data-offer="${id}" aria-label="Edit location or coverage note for ${esc(slotDesc)}" data-tooltip="Modify location for this slot only (does not change Master_Schedule) or edit private coverage note" class="ml-1.5 px-1.5 py-0.5 rounded border border-slate-200 bg-slate-50 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 text-[10px] font-semibold whitespace-nowrap">✏️ ${slot.coverageNote ? 'Edit / Note' : 'Edit'}</button>` : '';
+      const noteHtml = canSeeNote ? `<div class="mt-1 flex items-start gap-1.5 px-2 py-1 rounded bg-indigo-50/90 border border-indigo-200 text-indigo-950 text-[11px] leading-snug coverage-private-note"><span class="font-bold uppercase text-[9px] px-1 py-0.2 rounded bg-indigo-200/80 text-indigo-950 shrink-0 whitespace-nowrap">🔒 ${slot.isMine ? 'Note for You' : 'Cover Note'}</span><span class="font-normal break-words">${esc(slot.coverageNote)}</span></div>` : '';
+
+      return `<tr class="${rowCls} transition-colors">
+        ${selectCell}
+        <td class="px-4 py-3 align-top whitespace-nowrap">
+          <span class="inline-flex items-center justify-center min-w-[4.75rem] h-7 px-2.5 rounded-md bg-white/90 border border-slate-200/90 text-slate-800 font-semibold text-xs shadow-2xs">${esc(slot.periodLabel)}</span>
+        </td>
+        <td class="px-4 py-3 align-top whitespace-nowrap">
+          <div class="min-h-[28px] flex items-center gap-2" data-tooltip="${esc(staffRoleTooltip(slot.absentEmail || slot.absentTeacher))}">
+            <span class="w-6 h-6 rounded-full bg-slate-200/80 text-slate-700 text-[10px] font-bold inline-flex items-center justify-center shrink-0" aria-hidden="true">${esc(initials)}</span>
+            <span class="font-medium text-slate-900">${esc(slot.absentTeacher)}</span>
+          </div>
+        </td>
+        <td class="px-4 py-3 align-top font-medium text-slate-700"><div class="min-h-[28px] flex flex-wrap items-center gap-1"><span>${esc(slot.location)}</span>${editLocBtn}</div>${noteHtml}</td>
+        <td class="px-4 py-3 align-top">${statusCell}</td>
+        ${showSchedCheck ? `<td class="px-4 py-3 align-top">${checkCell}</td>` : ''}
+        <td class="px-4 py-3 align-top text-right"><div class="min-h-[28px] flex flex-wrap items-center justify-end gap-1.5">${actions.join('')}</div></td>
+      </tr>`;
+    }).join('');
+  }
+
+  function updateBulkActionBar(slots, canManageSlots) {
+    const bar = $('bulkActionBar');
+    if (!bar) return;
+    if (!canManageSlots || !slots || !slots.length) {
+      bar.classList.add('hidden');
+      return;
+    }
+    bar.classList.remove('hidden');
+
+    const selectedSlots = slots.filter(sl => SELECTED_OFFERS.has(sl.offerId));
+    const selectedOpen = selectedSlots.filter(sl => sl.isOpen).length;
+    const selectedCovered = selectedSlots.filter(sl => !sl.isOpen).length;
+
+    if ($('bulkSelectedCount')) $('bulkSelectedCount').textContent = `${selectedSlots.length} of ${slots.length} selected`;
+    if ($('boardSelectAll')) {
+      $('boardSelectAll').checked = slots.length > 0 && selectedSlots.length === slots.length;
+      $('boardSelectAll').indeterminate = selectedSlots.length > 0 && selectedSlots.length < slots.length;
+    }
+    if ($('bulkAutoScheduleBtn')) { $('bulkAutoScheduleBtn').disabled = selectedOpen === 0; $('bulkAutoScheduleBtn').classList.toggle('opacity-50', selectedOpen === 0); }
+    if ($('bulkReleaseBtn')) { $('bulkReleaseBtn').disabled = selectedCovered === 0; $('bulkReleaseBtn').classList.toggle('opacity-50', selectedCovered === 0); }
+    if ($('bulkCancelBtn')) { $('bulkCancelBtn').disabled = selectedSlots.length === 0; $('bulkCancelBtn').classList.toggle('opacity-50', selectedSlots.length === 0); }
+  }
+
+  // ------------------------------------------------------------------ actions & handlers
+  let prefetchTimer = null;
+  function scheduleBackgroundTabPrefetch(forceRefresh) {
+    clearTimeout(prefetchTimer);
+    prefetchTimer = setTimeout(() => {
+      if (RBAC.can(PERMISSIONS.VIEW_MASTER_SCHEDULE) && (!MASTER_SCHEDULE || forceRefresh) && typeof loadMasterSchedule === 'function') loadMasterSchedule(true);
+      if (RBAC.can(PERMISSIONS.VIEW_ADMIN_ANALYTICS) && (!ANALYTICS || forceRefresh) && typeof window.loadAnalytics === 'function') window.loadAnalytics(true);
+      if (RBAC.can(PERMISSIONS.VIEW_ACTIVITY_LEDGER) && (typeof LEDGER === 'undefined' || !LEDGER || forceRefresh) && typeof window.loadLedger === 'function') window.loadLedger(true);
+      if (RBAC.can(PERMISSIONS.MANAGE_ADMINS) && (typeof STAFF_ACCESS_DATA === 'undefined' || !STAFF_ACCESS_DATA) && window.loadPermissionsTab) window.loadPermissionsTab(true);
+      if (RBAC.can(PERMISSIONS.SYSTEM_MAINTENANCE) && (typeof PORTAL_SETTINGS_DATA === 'undefined' || !PORTAL_SETTINGS_DATA) && window.loadSettingsTab) window.loadSettingsTab(true);
+    }, 120);
+  }
+
+  function refreshBoard(silent) {
+    return withBusy(async () => {
+      applyState(await run('getDashboardData', viewAsEmail || ''));
+    }).then(() => { scheduleBackgroundTabPrefetch(!silent); });
+  }
+
+  // ------------------------------------------------------------------ UI event registrations
+  registerActions({
+    'refresh': () => refreshBoard(false),
+    'exit-view-as': () => { viewAsEmail = ''; if ($('adminViewAsSelect')) $('adminViewAsSelect').value = ''; refreshBoard(true); },
+    'pick-date': btn => setGlobalDate(btn.dataset.date),
+    'shift-date': btn => {
+      const delta = parseInt(btn.dataset.delta || '0', 10);
+      setGlobalDate(shiftIsoDate(selectedDate || (STATE && STATE.today), delta));
+    }
+  });
+
+  registerChangeHandlers({
+    adminViewAsSelect: target => { viewAsEmail = target.value || ''; refreshBoard(true); },
+    boardSelectAll: target => handleBulkSelectFilter(target.checked ? 'all' : 'none'),
+    '.board-row-check': target => {
+      const id = target.dataset.offer;
+      if (id) {
+        if (target.checked) SELECTED_OFFERS.add(id);
+        else SELECTED_OFFERS.delete(id);
+        const viewDate = selectedDate || (STATE && STATE.today);
+        const slots = ((STATE && STATE.slots) || []).filter(sl => sl.dateStr === viewDate);
+        updateBulkActionBar(slots, RBAC.can(PERMISSIONS.ASSIGN_COVERAGE));
+      }
+    },
+    boardDate: target => setGlobalDate(target.value)
+  });
+</script>

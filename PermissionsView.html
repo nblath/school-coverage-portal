@@ -1,0 +1,194 @@
+<!-- =================================================================== -->
+<!-- TAB 5: STAFF PERMISSIONS & COVERAGE EXEMPTIONS (ADMIN-ONLY)         -->
+<!-- =================================================================== -->
+<div id="tabViewPermissions" role="tabpanel" aria-labelledby="tabBtnPermissions" data-permission="manage_admins" class="hidden space-y-5">
+  <!-- Top Header & Summary KPI Strip -->
+  <div class="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-4">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h2 id="permissionsTitle" class="text-base font-bold text-slate-900 flex items-center gap-2">
+          <span aria-hidden="true">🛡️</span> Staff Permissions &amp; Coverage Exemptions
+        </h2>
+        <p class="text-xs text-slate-500 mt-0.5">
+          Manage Portal Administrator roles (<code class="font-mono text-[11px]">ADMIN_EMAILS</code> &amp; <code class="font-mono text-[11px]">Master_Schedule</code>) and configure date-ranged or indefinite coverage exemptions.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" data-action="jump-to-email-settings" data-subtab="access" class="border border-indigo-200 bg-indigo-50 text-indigo-800 px-3 py-2 rounded-lg text-xs font-semibold hover:bg-indigo-100">
+          🔐 Sign-In &amp; Guest Access Policy
+        </button>
+        <button type="button" data-action="perm-open-exempt-drawer" class="bg-indigo-600 text-white px-3.5 py-2 rounded-lg text-xs font-semibold hover:bg-indigo-500 shadow-2xs">
+          + Set Coverage Exemption
+        </button>
+        <button type="button" data-action="perm-refresh" class="border border-slate-300 bg-white text-slate-700 px-3 py-2 rounded-lg text-xs font-semibold hover:bg-slate-50">
+          ↻ Refresh
+        </button>
+      </div>
+    </div>
+
+    <!-- Summary KPI Strip -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Faculty</div>
+        <div id="permKpiTotal" class="text-2xl font-extrabold text-slate-900 mt-0.5">20</div>
+        <div class="text-[11px] text-slate-500 mt-0.5">On Master Schedule</div>
+      </div>
+      <div class="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-700">Active Portal Admins</div>
+        <div id="permKpiAdmins" class="text-2xl font-extrabold text-indigo-950 mt-0.5">0</div>
+        <div class="text-[11px] text-indigo-700/80 mt-0.5">Owner, Editors &amp; RBAC</div>
+      </div>
+      <div class="rounded-xl border border-amber-200 bg-amber-50/60 p-3.5">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-amber-800">Active Exemptions</div>
+        <div id="permKpiExemptActive" class="text-2xl font-extrabold text-amber-950 mt-0.5">0</div>
+        <div class="text-[11px] text-amber-800/80 mt-0.5">Excluded from Auto-Assign</div>
+      </div>
+      <div class="rounded-xl border border-sky-200 bg-sky-50/60 p-3.5">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-sky-800">Upcoming Exemptions</div>
+        <div id="permKpiExemptUpcoming" class="text-2xl font-extrabold text-sky-950 mt-0.5">0</div>
+        <div class="text-[11px] text-sky-800/80 mt-0.5">Scheduled future start</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Set / Edit Coverage Exemption Drawer Card -->
+  <div id="exemptDrawerCard" class="hidden bg-white rounded-xl shadow-md border-2 border-indigo-500 overflow-hidden">
+    <div class="bg-indigo-50/80 px-5 py-3.5 border-b border-indigo-200 flex items-center justify-between gap-2">
+      <div>
+        <h3 id="exemptDrawerTitle" class="text-sm font-bold text-indigo-950 flex items-center gap-2">
+          <span aria-hidden="true">🛡️</span> Set Teacher Coverage Exemption
+        </h3>
+        <p class="text-[11px] text-indigo-800 mt-0.5">
+          Exempt teachers are automatically excluded from the Multi-Coverage Auto-Scheduler and self-claim, and flagged on manual admin assignments.
+        </p>
+      </div>
+      <button type="button" data-action="perm-close-exempt-drawer" aria-label="Close exemption drawer" class="text-slate-500 hover:text-slate-800 text-base font-bold px-2 py-1">✕</button>
+    </div>
+
+    <div class="p-5 space-y-4 text-xs">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label for="exemptTeacherSelect" class="block font-bold text-slate-700 mb-1">1. Select Faculty Member</label>
+          <select id="exemptTeacherSelect" class="w-full h-9 border border-slate-300 rounded-lg px-2.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+        </div>
+
+        <div>
+          <span class="block font-bold text-slate-700 mb-1">2. Quick Duration Preset</span>
+          <div class="flex flex-wrap gap-1.5" id="exemptPresetBar">
+            <button type="button" data-action="exempt-preset" data-preset="today" class="exempt-preset-btn px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-50">Today Only</button>
+            <button type="button" data-action="exempt-preset" data-preset="7d" class="exempt-preset-btn px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-50">1 Week (7d)</button>
+            <button type="button" data-action="exempt-preset" data-preset="14d" class="exempt-preset-btn px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-50">2 Weeks (14d)</button>
+            <button type="button" data-action="exempt-preset" data-preset="28d" class="exempt-preset-btn px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-50">4 Weeks (28d)</button>
+            <button type="button" data-action="exempt-preset" data-preset="30d" class="exempt-preset-btn px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-50">30 Days</button>
+            <button type="button" data-action="exempt-preset" data-preset="indefinite" class="exempt-preset-btn px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-50">Indefinite (Forever)</button>
+            <button type="button" data-action="exempt-preset" data-preset="custom" class="exempt-preset-btn px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-50">Custom Range</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+        <div>
+          <label for="exemptStartInput" class="block font-bold text-slate-700 mb-1">Start Date (Inclusive)</label>
+          <input id="exemptStartInput" type="date" class="w-full h-9 border border-slate-300 rounded-lg px-2.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label for="exemptUntilInput" class="block font-bold text-slate-700 mb-1">Until Date (Inclusive)</label>
+          <input id="exemptUntilInput" type="date" class="w-full h-9 border border-slate-300 rounded-lg px-2.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 disabled:text-slate-400" />
+        </div>
+        <div class="flex items-center h-9">
+          <label class="inline-flex items-center gap-2 cursor-pointer select-none font-semibold text-slate-700">
+            <input id="exemptIndefiniteCheck" type="checkbox" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <span>Indefinite / Forever (No End Date)</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Repeat on Specific Days of Week -->
+      <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="font-bold text-slate-800">3. Repeat on Days of Week <span class="font-normal text-slate-500">(Optional — e.g. Mondays only for 4 weeks)</span></span>
+          </div>
+          <div class="flex flex-wrap items-center gap-1">
+            <span class="text-[11px] text-slate-400">1-Click Recurring:</span>
+            <button type="button" data-action="exempt-quick-repeat" data-days="MON" data-weeks="4" class="px-2 py-0.5 rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 font-medium text-[11px]">Mondays Only × 4 Wks</button>
+            <button type="button" data-action="exempt-quick-repeat" data-days="FRI" data-weeks="4" class="px-2 py-0.5 rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 font-medium text-[11px]">Fridays Only × 4 Wks</button>
+            <button type="button" data-action="exempt-quick-repeat" data-days="MON,WED,FRI" data-weeks="4" class="px-2 py-0.5 rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 font-medium text-[11px]">Mon/Wed/Fri × 4 Wks</button>
+            <button type="button" data-action="exempt-quick-repeat" data-days="TUE,THU" data-weeks="4" class="px-2 py-0.5 rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 font-medium text-[11px]">Tue/Thu × 4 Wks</button>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Repeat on days of week">
+          <button type="button" id="exemptDayAllBtn" data-action="exempt-day-all" aria-pressed="true" class="px-3 py-1.5 rounded-lg border text-xs font-bold bg-indigo-600 text-white border-indigo-600">All Days (Every Day)</button>
+          <button type="button" data-action="exempt-day-toggle" data-day="MON" aria-pressed="false" class="exempt-day-btn px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-100">Mon</button>
+          <button type="button" data-action="exempt-day-toggle" data-day="TUE" aria-pressed="false" class="exempt-day-btn px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-100">Tue</button>
+          <button type="button" data-action="exempt-day-toggle" data-day="WED" aria-pressed="false" class="exempt-day-btn px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-100">Wed</button>
+          <button type="button" data-action="exempt-day-toggle" data-day="THU" aria-pressed="false" class="exempt-day-btn px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-100">Thu</button>
+          <button type="button" data-action="exempt-day-toggle" data-day="FRI" aria-pressed="false" class="exempt-day-btn px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-100">Fri</button>
+        </div>
+        <div id="exemptScheduleSummary" class="text-[11px] font-medium text-indigo-900 bg-indigo-50/80 border border-indigo-200 rounded-lg px-3 py-1.5"></div>
+      </div>
+
+      <div>
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+          <label for="exemptReasonInput" class="font-bold text-slate-700">4. Exemption Reason <span class="text-red-600">*</span> <span class="font-normal text-slate-500">(Required, max 200 chars)</span></label>
+          <div class="flex flex-wrap items-center gap-1">
+            <span class="text-[11px] text-slate-400">Quick fill:</span>
+            <button type="button" data-action="exempt-quick-reason" data-reason="FMLA transition" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px]">FMLA transition</button>
+            <button type="button" data-action="exempt-quick-reason" data-reason="AP Testing Coordinator" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px]">AP Testing Coordinator</button>
+            <button type="button" data-action="exempt-quick-reason" data-reason="Medical accommodation" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px]">Medical accommodation</button>
+            <button type="button" data-action="exempt-quick-reason" data-reason="IEP / 504 Case Manager" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px]">IEP / 504 Case Manager</button>
+          </div>
+        </div>
+        <input id="exemptReasonInput" type="text" maxlength="200" placeholder="e.g., FMLA transition, AP Testing Coordinator, Medical accommodation..." class="w-full h-9 border border-slate-300 rounded-lg px-3 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+        <button type="button" data-action="perm-close-exempt-drawer" class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-50">
+          Cancel
+        </button>
+        <button type="button" data-action="perm-save-exempt" class="px-4 py-2 rounded-lg bg-indigo-600 text-white font-semibold hover:bg-indigo-500 shadow-2xs">
+          Save Coverage Exemption
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Filter, Search & Quick Grant External Admin Bar -->
+  <div class="bg-white rounded-xl shadow-xs border border-slate-200 p-4 space-y-3">
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <!-- Search + Filter Pills -->
+      <div class="flex flex-wrap items-center gap-2 flex-1">
+        <div class="relative flex-1 min-w-[220px] max-w-sm">
+          <label for="permSearchInput" class="sr-only">Search faculty by name, email, or department</label>
+          <input id="permSearchInput" type="search" placeholder="Search name, email, or department…" class="w-full h-9 border border-slate-300 rounded-lg pl-3 pr-3 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter staff list">
+          <button type="button" data-action="perm-filter" data-filter="all" aria-pressed="true" class="perm-filter-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white">All Staff</button>
+          <button type="button" data-action="perm-filter" data-filter="admins" aria-pressed="false" class="perm-filter-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">Admins Only</button>
+          <button type="button" data-action="perm-filter" data-filter="exempt" aria-pressed="false" class="perm-filter-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">Exempt Staff</button>
+          <button type="button" data-action="perm-filter" data-filter="available" aria-pressed="false" class="perm-filter-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">Available Staff</button>
+        </div>
+      </div>
+
+      <!-- Quick Grant Admin Input -->
+      <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+        <label for="permExternalAdminInput" class="sr-only">Grant Admin Email</label>
+        <input id="permExternalAdminInput" type="email" list="permRosterDatalist" placeholder="Grant admin email (e.g. principal@school.edu)…" class="h-9 flex-1 min-w-[170px] sm:min-w-[230px] border border-slate-300 rounded-lg px-3 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <datalist id="permRosterDatalist"></datalist>
+        <button type="button" data-action="perm-grant-external-admin" class="h-9 px-3.5 rounded-lg bg-slate-800 text-white text-xs font-semibold hover:bg-slate-700 whitespace-nowrap">
+          + Grant Admin Email
+        </button>
+      </div>
+    </div>
+
+    <!-- Non-roster / External Admins Strip (populated if nonRosterAdmins present) -->
+    <div id="permNonRosterAdminsBox" class="hidden pt-2 border-t border-slate-200"></div>
+  </div>
+
+  <!-- Staff Permissions & Exemptions Table / Mobile Cards Container -->
+  <div class="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
+    <div id="permissionsRoot" class="divide-y divide-slate-200">
+      <div class="p-8 text-center text-slate-500 text-sm">Loading staff permissions &amp; coverage exemptions…</div>
+    </div>
+  </div>
+</div>

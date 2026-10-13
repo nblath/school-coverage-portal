@@ -1,0 +1,478 @@
+<script>
+  /**
+   * School Coverage Portal — Quick-Add Single Period & Full-Day Absence Entry (`ClientAbsence.html`)
+   */
+  let ABSENCE = null;
+
+  /**
+   * Resolves a teacher from STATE.roster by full name, email, or abbreviated initial ("A. Doe").
+   */
+  function findRosterTeacher(queryStr) {
+    if (!STATE || !STATE.roster || !queryStr) return null;
+    const q = String(queryStr).trim().toLowerCase();
+    if (!q) return null;
+    return STATE.roster.find(t => {
+      if (t.name.toLowerCase() === q || t.email.toLowerCase() === q) return true;
+      const parts = t.name.trim().split(/\s+/);
+      return parts.length >= 2 && (parts[0][0] + '. ' + parts.slice(1).join(' ')).toLowerCase() === q;
+    }) || null;
+  }
+
+  /**
+   * Auto-fills Course & Room Location in Quick-Add Single Period when teacher or period changes.
+   */
+  function autoFillQuickAddLocation(overwriteLocation) {
+    const absentEl = $('absentInput');
+    const periodEl = $('periodInput');
+    const locEl = $('locationInput');
+    const hintEl = $('quickAddScheduleHint');
+    if (!absentEl || !periodEl || !locEl) return;
+
+    const teacher = findRosterTeacher(absentEl.value);
+    const p = periodEl.value || 'HR';
+    if (!teacher) {
+      if (hintEl) { hintEl.textContent = 'Auto-fills from schedule'; hintEl.className = 'text-[10px] font-medium text-indigo-600'; }
+      return;
+    }
+
+    const dateStr = ($('quickDate') && $('quickDate').value) || selectedDate || (STATE && STATE.today) || '';
+    const schedVal = p === 'HR'
+      ? (teacher.homeroom || (teacher.periods && teacher.periods.HR) || '')
+      : (typeof window.resolveClientTeacherPeriod === 'function'
+          ? window.resolveClientTeacherPeriod(teacher, p, dateStr).value
+          : ((teacher.periods && teacher.periods[p]) || ''));
+
+    const kind = typeof window.classifyClientPeriodKind === 'function' ? window.classifyClientPeriodKind(schedVal) : '';
+    const isNonClass = !schedVal || (kind && kind !== 'CLASS');
+
+    if (hintEl) {
+      if (schedVal) {
+        hintEl.textContent = isNonClass ? `${teacher.name} is on ${schedVal} during ${periodShort(p)}` : `Scheduled: ${schedVal}`;
+        hintEl.className = isNonClass ? 'text-[10px] font-semibold text-amber-700' : 'text-[10px] font-semibold text-emerald-700';
+      } else {
+        hintEl.textContent = `${teacher.name}: Free during ${periodShort(p)}`;
+        hintEl.className = 'text-[10px] font-medium text-slate-500';
+      }
+    }
+
+    if (overwriteLocation || !locEl.value.trim() || locEl.dataset.autoFilled === 'true') {
+      if (schedVal && !isNonClass) { locEl.value = schedVal; locEl.dataset.autoFilled = 'true'; }
+      else if (overwriteLocation && locEl.dataset.autoFilled === 'true') { locEl.value = schedVal || ''; locEl.dataset.autoFilled = 'true'; }
+    }
+  }
+
+  async function handleQuickAdd() {
+    const absent = $('absentInput').value.trim();
+    const p = $('periodInput').value;
+    const dateStr = $('quickDate').value;
+    let location = $('locationInput').value.trim();
+    const coverageNote = ($('quickNoteInput') && $('quickNoteInput').value.trim()) || '';
+
+    if (!location && absent) {
+      autoFillQuickAddLocation(true);
+      location = $('locationInput').value.trim();
+    }
+
+    if (!absent || !location) {
+      showBanner('Please provide teacher name and location.', 'warn');
+      return;
+    }
+
+    const wkDay = typeof getWeekendDayName === 'function' ? getWeekendDayName(dateStr) : '';
+    let ackWeekend = false;
+    if (wkDay && !(STATE && STATE.portalSettings && STATE.portalSettings.weekendWarningEnabled === false)) {
+      const ok = await askConfirm('Weekend Date Warning', `<p><b>${esc(fmtDate(dateStr))}</b> falls on a <b>${esc(wkDay)}</b>.</p><p class="mt-2 text-xs text-slate-600">Are you sure you want to post a coverage need for <b>${esc(absent)}</b> (${esc(periodLabel(p))}) on a weekend date?</p>`, 'Post on Weekend');
+      if (!ok) return;
+      ackWeekend = true;
+    }
+
+    withBusy(async () => {
+      let res = await run('createCoverageSlot', absent, p, location, dateStr, { checkWeekend: true, acknowledgeWeekend: ackWeekend, coverageNote: coverageNote });
+      if (res && res.status === 'NEEDS_CONFIRMATION' && (res.isWeekendWarning || res.reason === 'WEEKEND')) {
+        const ok = await askConfirm('Weekend Date Warning', `<p>${esc(res.message || (fmtDate(dateStr) + ' is a weekend date. Post coverage anyway?'))}</p>`, 'Post on Weekend');
+        if (!ok) return;
+        res = await run('createCoverageSlot', absent, p, location, dateStr, { checkWeekend: true, acknowledgeWeekend: true, coverageNote: coverageNote });
+      }
+      handleResult(res);
+      if (res && res.ok) {
+        $('absentInput').value = '';
+        $('locationInput').value = '';
+        if ($('quickNoteInput')) $('quickNoteInput').value = '';
+        delete $('locationInput').dataset.autoFilled;
+        autoFillQuickAddLocation(false);
+      }
+    });
+  }
+
+  function classifyClientPeriodKind(val) {
+    const s = String(val == null ? '' : val).trim().toUpperCase();
+    if (!s) return 'FREE';
+    if (typeof ACTIVE_SCHEDULE_CHIPS !== 'undefined' && Array.isArray(ACTIVE_SCHEDULE_CHIPS)) {
+      for (let i = 0; i < ACTIVE_SCHEDULE_CHIPS.length; i++) {
+        const ch = ACTIVE_SCHEDULE_CHIPS[i];
+        if (!ch || !ch.code) continue;
+        const code = String(ch.code).toUpperCase();
+        const lbl = String(ch.label || '').toUpperCase();
+        if (s === code || s.startsWith(code + ' ') || s.startsWith(code + '-') || (lbl && s === lbl)) {
+          return ch.enabled === false ? 'CLASS' : (ch.behavior || 'PREP');
+        }
+      }
+    }
+    if (s === 'PREP' || s.startsWith('PREP ') || s.startsWith('PREP-') || s.startsWith('PREP.') || s.endsWith('/ PREP') || s.endsWith('/PREP')) return 'PREP';
+    if (s === 'LUNCH' || s.endsWith('/LUNCH') || s.endsWith('/ LUNCH')) return 'LUNCH';
+    if (s === 'DUTY_OFFICE' || (s.startsWith('DUTY') && s.indexOf('OFFICE') !== -1)) return 'DUTY_OFFICE';
+    if (s.startsWith('DUTY_CAF') || s.startsWith('DUTY_HALL') || s === 'DUTY' || s.startsWith('DUTY ') || s.startsWith('DUTY-')) return 'DUTY_BLOCK';
+    return 'CLASS';
+  }
+  window.classifyClientPeriodKind = classifyClientPeriodKind;
+
+  function absencePlaceholderText(dateStr) {
+    const bC = typeof window.resolveClientBellCycle === 'function' ? window.resolveClientBellCycle(dateStr || ($('absenceDate') ? $('absenceDate').value : '')) : null;
+    return `Choose a teacher to load their ${bC ? (bC.includeHomeroom ? 'Homeroom + ' : '') + 'Periods 1–' + bC.maxPeriods : 'Homeroom + Periods 1–9'}.`;
+  }
+
+  async function handleAbsenceTeacherChange() {
+    if (typeof updateWeekendBadges === 'function') updateWeekendBadges();
+    if (typeof window.syncBellCycleUi === 'function') window.syncBellCycleUi();
+    const email = $('absenceTeacher').value;
+    const dateStr = $('absenceDate').value || (STATE && STATE.today) || '';
+    const box = $('absencePeriods');
+    const postBtn = $('postAbsenceBtn');
+
+    if (!email) {
+      box.innerHTML = absencePlaceholderText(dateStr);
+      postBtn.disabled = true;
+      ABSENCE = null;
+      return;
+    }
+
+    // Fast path: compute instantly in 0ms from STATE.roster & STATE.slots already in browser memory
+    const localTeacher = findRosterTeacher(email);
+    if (localTeacher && localTeacher.periods) {
+      const postedOffers = ((STATE && STATE.slots) || []).filter(s => s.dateStr === dateStr && ((s.absentEmail && s.absentEmail.toLowerCase() === localTeacher.email.toLowerCase()) || (s.absentTeacher && s.absentTeacher.toLowerCase() === localTeacher.name.toLowerCase())));
+      const cycleInfo = window.resolveClientBellCycle ? window.resolveClientBellCycle(dateStr) : null;
+      const cutoff = Number((cycleInfo && cycleInfo.halfDayMaxPeriod) || 4);
+      ABSENCE = {
+        teacherName: localTeacher.name,
+        teacherEmail: localTeacher.email,
+        department: localTeacher.department,
+        dateStr: dateStr,
+        periods: (typeof window.getClientActivePeriods === 'function' ? window.getClientActivePeriods(dateStr) : PERIOD_KEYS).map(p => {
+          const meta = (p !== 'HR' && typeof window.resolveClientTeacherPeriod === 'function')
+            ? window.resolveClientTeacherPeriod(localTeacher, p, dateStr)
+            : { value: p === 'HR' ? (localTeacher.homeroom || localTeacher.periods.HR || '') : (localTeacher.periods[p] || ''), rawValue: localTeacher.periods[p] || '', hasRules: false, isLab: false };
+          const val = meta.value, kind = classifyClientPeriodKind(val);
+          const already = postedOffers.some(s => String(s.period) === String(p));
+          const dismissed = !!(cycleInfo && cycleInfo.isHalfDay && cycleInfo.halfDayDismissalMode !== 'SHORTENED_ALL' && p !== 'HR' && Number(p) > cutoff);
+          const displayVal = (p === 'HR' && val) ? ('Homeroom - ' + val) : val;
+          return {
+            period: p, label: periodLabel(p), value: displayVal, kind: kind,
+            defaultSelected: !dismissed && (p === 'HR' ? Boolean(val) : kind === 'CLASS') && !already,
+            alreadyPosted: already, isDismissedHalfDay: dismissed, isLab: meta.isLab, hasRules: meta.hasRules, matchedToken: meta.matchedToken
+          };
+        })
+      };
+      renderAbsencePeriods();
+      return;
+    }
+
+    box.innerHTML = '<span class="spinner mr-2" aria-hidden="true"></span>Loading teacher schedule…';
+    postBtn.disabled = true;
+
+    await withBusy(async () => {
+      try {
+        ABSENCE = await run('getTeacherScheduleForAbsence', email, dateStr);
+        if (ABSENCE && Array.isArray(ABSENCE.periods)) {
+          const activeKeys = typeof window.getClientActivePeriods === 'function' ? window.getClientActivePeriods(dateStr) : PERIOD_KEYS;
+          const activeSet = new Set(activeKeys.map(String));
+          ABSENCE.periods = ABSENCE.periods.filter(p => activeSet.has(String(p.period)));
+          const cInfo = window.resolveClientBellCycle ? window.resolveClientBellCycle(dateStr) : null;
+          const cCut = Number((cInfo && cInfo.halfDayMaxPeriod) || 4);
+          ABSENCE.periods.forEach(p => {
+            const dis = !!(cInfo && cInfo.isHalfDay && cInfo.halfDayDismissalMode !== 'SHORTENED_ALL' && p.period !== 'HR' && Number(p.period) > cCut);
+            p.isDismissedHalfDay = dis;
+            if (dis) p.defaultSelected = false;
+          });
+        }
+        renderAbsencePeriods();
+      } catch (err) {
+        box.innerHTML = `<span class="text-red-600">${esc(err.message || err)}</span>`;
+      }
+    });
+  }
+
+  function cancelAbsenceForm() {
+    $('absenceTeacher').value = '';
+    if ($('absenceCoverageNote')) $('absenceCoverageNote').value = '';
+    $('absencePeriods').innerHTML = absencePlaceholderText();
+    $('postAbsenceBtn').disabled = true;
+    ABSENCE = null;
+    showBanner('Absence reporting form reset.', 'info');
+  }
+
+  function handleAbsenceSelect(mode) {
+    if (!ABSENCE) return;
+    const cutoff = Number((STATE && STATE.portalSettings && STATE.portalSettings.halfDayMaxPeriod) || 4);
+    document.querySelectorAll('.absence-check').forEach(chk => {
+      if (chk.disabled) return;
+      if (mode === 'none') {
+        chk.checked = false;
+      } else if (mode === 'classes') {
+        const pObj = (ABSENCE.periods || []).find(p => String(p.period) === String(chk.dataset.period));
+        chk.checked = pObj ? !!pObj.defaultSelected : false;
+      } else if (mode === 'am') {
+        const pObj = (ABSENCE.periods || []).find(p => String(p.period) === String(chk.dataset.period));
+        chk.checked = !!(pObj && (pObj.period === 'HR' || Number(pObj.period) <= cutoff) && (pObj.period === 'HR' ? Boolean(pObj.value) : pObj.kind === 'CLASS'));
+      } else if (mode === 'pm') {
+        const pObj = (ABSENCE.periods || []).find(p => String(p.period) === String(chk.dataset.period));
+        chk.checked = !!(pObj && pObj.period !== 'HR' && Number(pObj.period) > cutoff && pObj.kind === 'CLASS');
+      }
+    });
+    updatePostAbsenceBtn();
+  }
+  window.handleAbsenceSelect = handleAbsenceSelect;
+  window.selectAbsencePeriods = handleAbsenceSelect;
+
+  function renderAbsencePeriods() {
+    const data = ABSENCE;
+    if (!data) return;
+    const box = $('absencePeriods');
+    const wkDay = typeof getWeekendDayName === 'function' ? getWeekendDayName(data.dateStr) : '';
+
+    box.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <span class="text-xs font-semibold uppercase text-slate-600">Select periods needing coverage on ${esc(fmtDate(data.dateStr))}:</span>
+        ${wkDay ? `<span class="chip bg-amber-100 text-amber-900 text-[10px] font-semibold">📅 Weekend (${esc(wkDay)})</span>` : ''}
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+        ${data.periods.map(p => {
+          const disabled = p.alreadyPosted;
+          const checked = p.defaultSelected;
+          return `
+            <div class="border rounded-lg p-2.5 flex flex-col justify-between text-xs transition-colors ${disabled ? 'bg-slate-100 opacity-60 cursor-not-allowed border-slate-200' : 'bg-white hover:bg-slate-50 border-slate-300'}">
+              <label class="flex items-center justify-between mb-1 cursor-pointer select-none">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="font-bold text-slate-800">${esc(p.label)}</span>
+                  ${p.isDismissedHalfDay ? '<span class="px-1 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[9px] shrink-0">🕒 Dismissed</span>' : ''}
+                  ${p.isLab ? '<span class="px-1 py-0.2 rounded bg-indigo-100 text-indigo-900 font-bold text-[9px] shrink-0">🧪 Lab</span>' : (p.hasRules ? `<span class="px-1 py-0.2 rounded bg-indigo-50 text-indigo-800 font-semibold text-[9px] shrink-0">${esc(p.matchedToken || 'Rule')}</span>` : '')}
+                </div>
+                <input type="checkbox" data-period="${esc(p.period)}" aria-label="${esc(p.label)} (${esc(p.value || 'Free')})" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''} class="absence-check rounded shrink-0" />
+              </label>
+              ${!disabled
+                ? `<input type="text" data-period="${esc(p.period)}" value="${esc(p.value || '')}" placeholder="Course / Room (this day only)" aria-label="${esc(p.label)} location override" title="Modify location for this absence only (does not change Master_Schedule)" class="absence-loc-input w-full h-6 px-1.5 rounded border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-indigo-400 text-[11px] text-slate-700 focus:outline-none" />`
+                : `<div class="truncate text-[11px] text-slate-500" title="${esc(p.value)}">${esc(p.value || 'Free')}</div>`}
+              ${disabled ? '<div class="text-[10px] text-amber-800 font-semibold mt-1">Already posted</div>' : ''}
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+    updatePostAbsenceBtn();
+  }
+
+  function updatePostAbsenceBtn() {
+    const checks = document.querySelectorAll('.absence-check:checked');
+    $('postAbsenceBtn').disabled = checks.length === 0;
+  }
+
+  async function postTeacherAbsence() {
+    if (!ABSENCE) return;
+    const email = ABSENCE.teacherEmail;
+    const dateStr = ABSENCE.dateStr;
+    const checks = Array.from(document.querySelectorAll('.absence-check:checked')).map(c => c.dataset.period);
+    const locNotes = {};
+    document.querySelectorAll('.absence-loc-input').forEach(inp => { if (inp.dataset.period && inp.value.trim()) locNotes[inp.dataset.period] = inp.value.trim(); });
+    const covNote = ($('absenceCoverageNote') && $('absenceCoverageNote').value.trim()) || '';
+
+    const wkDay = typeof getWeekendDayName === 'function' ? getWeekendDayName(dateStr) : '';
+    let ackWeekend = false;
+    if (wkDay && !(STATE && STATE.portalSettings && STATE.portalSettings.weekendWarningEnabled === false)) {
+      const ok = await askConfirm('Weekend Date Warning', `<p><b>${esc(fmtDate(dateStr))}</b> falls on a <b>${esc(wkDay)}</b>.</p><p class="mt-2 text-xs text-slate-600">Are you sure you want to post <b>${checks.length} period(s)</b> of absence coverage on a weekend date?</p>`, 'Post on Weekend');
+      if (!ok) return;
+      ackWeekend = true;
+    }
+
+    withBusy(async () => {
+      let res = await run('createTeacherAbsenceDay', email, dateStr, checks, locNotes, { checkWeekend: true, acknowledgeWeekend: ackWeekend, coverageNote: covNote });
+      if (res && res.status === 'NEEDS_CONFIRMATION' && (res.isWeekendWarning || res.reason === 'WEEKEND')) {
+        const ok = await askConfirm('Weekend Date Warning', `<p>${esc(res.message || (fmtDate(dateStr) + ' is a weekend date. Post absence periods anyway?'))}</p>`, 'Post on Weekend');
+        if (!ok) return;
+        res = await run('createTeacherAbsenceDay', email, dateStr, checks, locNotes, { checkWeekend: true, acknowledgeWeekend: true, coverageNote: covNote });
+      }
+      handleResult(res);
+      if (res && res.ok) cancelAbsenceForm();
+    });
+  }
+
+  // ------------------------------------------------------------------ Lab / Split Builder & Previews
+  let LAB_BUILDER_MODE = 'weekly';
+
+  function syncPeriodPreviews() {
+    for (let p = 1; p <= 16; p++) {
+      const input = $('editPeriod' + p), prev = $('editPeriodPreview' + p);
+      if (!input || !prev) continue;
+      const val = (input.value || '').trim();
+      const parsed = typeof window.parseClientPeriodRules === 'function' ? window.parseClientPeriodRules(val) : { hasRules: false };
+      if (!parsed.hasRules) { prev.textContent = ''; continue; }
+      const isAb = (parsed.segments || []).some(s => (s.tokens || []).some(t => t === 'A' || t === 'B'));
+      if (isAb) {
+        const segA = parsed.segments.find(s => (s.tokens || []).includes('A')), segB = parsed.segments.find(s => (s.tokens || []).includes('B'));
+        prev.textContent = `🔄 A: ${segA ? segA.value : (parsed.fallback || 'PREP')} · B: ${segB ? segB.value : (parsed.fallback || 'PREP')}`;
+      } else {
+        const labSegs = (parsed.segments || []).filter(s => !(s.tokens || []).some(t => t === 'DEFAULT' || t === 'OTHER' || t === 'ELSE'));
+        prev.textContent = `🧪 ${labSegs.map(s => `${s.tokens.join('/')}: ${s.value}`).join(' · ')}${parsed.fallback ? ` · Other: ${parsed.fallback}` : ''}`;
+      }
+    }
+  }
+  window.syncPeriodPreviews = syncPeriodPreviews;
+
+  function setLabBuilderMode(mode) {
+    LAB_BUILDER_MODE = mode === 'ab' ? 'ab' : 'weekly';
+    document.querySelectorAll('[data-action="set-lab-builder-mode"]').forEach(btn => {
+      const active = btn.dataset.mode === LAB_BUILDER_MODE;
+      btn.setAttribute('aria-pressed', String(active));
+      btn.className = active ? 'px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-600 text-white shadow-2xs' : 'px-2 py-0.5 rounded text-[11px] font-medium text-indigo-800 hover:bg-indigo-50';
+    });
+    if ($('labBuilderWeeklyPane')) $('labBuilderWeeklyPane').classList.toggle('hidden', LAB_BUILDER_MODE !== 'weekly');
+    if ($('labBuilderAbPane')) $('labBuilderAbPane').classList.toggle('hidden', LAB_BUILDER_MODE !== 'ab');
+    if ($('labBuilderModeDesc')) $('labBuilderModeDesc').textContent = LAB_BUILDER_MODE === 'weekly' ? 'Lab meets 1–2 days/week and replaces Prep or regular class' : 'Period alternates between A Days and B Days';
+    updateLabBuilderLivePreview();
+  }
+  window.setLabBuilderMode = setLabBuilderMode;
+
+  function updateLabBuilderLivePreview() {
+    let rule = '';
+    if (LAB_BUILDER_MODE === 'ab') {
+      rule = `A: ${($('labBuilderCourseA') && $('labBuilderCourseA').value.trim()) || 'PREP'} / B: ${($('labBuilderCourseB') && $('labBuilderCourseB').value.trim()) || 'PREP'}`;
+    } else {
+      rule = `${($('labBuilderTrigger') && $('labBuilderTrigger').value) || 'THU'}: ${($('labBuilderCourse') && $('labBuilderCourse').value.trim()) || 'Lab'} / ${($('labBuilderFallback') && $('labBuilderFallback').value.trim()) || 'PREP'}`;
+    }
+    if ($('labBuilderLivePreview')) $('labBuilderLivePreview').textContent = rule;
+    return rule;
+  }
+  window.updateLabBuilderLivePreview = updateLabBuilderLivePreview;
+
+  function populateLabBuilderFromPeriod(p) {
+    const input = $('editPeriod' + p);
+    if (!input) return;
+    const val = (input.value || '').trim();
+    const parsed = typeof window.parseClientPeriodRules === 'function' ? window.parseClientPeriodRules(val) : { hasRules: false, segments: [] };
+    if (parsed.hasRules) {
+      const isAb = (parsed.segments || []).some(s => (s.tokens || []).some(t => t === 'A' || t === 'B'));
+      if (isAb) {
+        setLabBuilderMode('ab');
+        const segA = parsed.segments.find(s => (s.tokens || []).includes('A')), segB = parsed.segments.find(s => (s.tokens || []).includes('B'));
+        if ($('labBuilderCourseA')) $('labBuilderCourseA').value = segA ? segA.value : (parsed.fallback || 'PREP');
+        if ($('labBuilderCourseB')) $('labBuilderCourseB').value = segB ? segB.value : (parsed.fallback || 'PREP');
+      } else {
+        setLabBuilderMode('weekly');
+        const labSeg = parsed.segments.find(s => !(s.tokens || []).some(t => t === 'DEFAULT' || t === 'OTHER' || t === 'ELSE'));
+        if (labSeg) {
+          const trigCode = labSeg.tokens.join(',');
+          if ($('labBuilderTrigger')) {
+            const hasOpt = Array.from($('labBuilderTrigger').options).some(o => o.value === trigCode);
+            if (hasOpt) $('labBuilderTrigger').value = trigCode;
+          }
+          if ($('labBuilderCourse')) $('labBuilderCourse').value = labSeg.value;
+        }
+        if ($('labBuilderFallback')) $('labBuilderFallback').value = parsed.fallback || 'PREP';
+      }
+    } else {
+      setLabBuilderMode('weekly');
+      const nonPrep = (val && val.toUpperCase() !== 'PREP') ? val : '';
+      if ($('labBuilderCourse')) $('labBuilderCourse').value = nonPrep;
+      if ($('labBuilderFallback')) $('labBuilderFallback').value = 'PREP';
+      if ($('labBuilderCourseA')) $('labBuilderCourseA').value = nonPrep || 'PREP';
+      if ($('labBuilderCourseB')) $('labBuilderCourseB').value = 'PREP';
+    }
+    updateLabBuilderLivePreview();
+  }
+  window.populateLabBuilderFromPeriod = populateLabBuilderFromPeriod;
+
+  // ------------------------------------------------------------------ UI event registrations
+  registerActions({
+    'quick-add': () => handleQuickAdd(),
+    'post-absence': () => postTeacherAbsence(),
+    'absence-select': btn => handleAbsenceSelect(btn.dataset.mode),
+    'cancel-absence': () => cancelAbsenceForm(),
+    'toggle-lab-builder': () => {
+      const box = $('labSplitBuilderBox');
+      if (!box) return;
+      const isHidden = box.classList.toggle('hidden');
+      if ($('toggleLabBuilderBtn')) $('toggleLabBuilderBtn').setAttribute('aria-expanded', String(!isHidden));
+      if (!isHidden) { populateLabBuilderFromPeriod(($('labBuilderPeriod') && $('labBuilderPeriod').value) || '1'); syncPeriodPreviews(); }
+    },
+    'open-period-lab-builder': btn => {
+      const p = btn.dataset.period || '1';
+      if ($('labSplitBuilderBox')) $('labSplitBuilderBox').classList.remove('hidden');
+      if ($('toggleLabBuilderBtn')) $('toggleLabBuilderBtn').setAttribute('aria-expanded', 'true');
+      if ($('labBuilderPeriod')) $('labBuilderPeriod').value = p;
+      populateLabBuilderFromPeriod(p);
+      syncPeriodPreviews();
+      const focusTarget = LAB_BUILDER_MODE === 'ab' ? $('labBuilderCourseA') : $('labBuilderCourse');
+      if (focusTarget) focusTarget.focus();
+    },
+    'set-lab-builder-mode': btn => setLabBuilderMode(btn.dataset.mode),
+    'apply-lab-rule': () => {
+      const p = ($('labBuilderPeriod') && $('labBuilderPeriod').value) || '1';
+      let ruleStr = '';
+      if (LAB_BUILDER_MODE === 'ab') {
+        ruleStr = `A: ${($('labBuilderCourseA') && $('labBuilderCourseA').value.trim()) || 'PREP'} / B: ${($('labBuilderCourseB') && $('labBuilderCourseB').value.trim()) || 'PREP'}`;
+      } else {
+        const course = ($('labBuilderCourse') && $('labBuilderCourse').value.trim()) || '';
+        if (!course) { showBanner('Please enter a course or lab description.', 'warn'); return; }
+        ruleStr = `${($('labBuilderTrigger') && $('labBuilderTrigger').value) || 'THU'}: ${course} / ${($('labBuilderFallback') && $('labBuilderFallback').value.trim()) || 'PREP'}`;
+      }
+      const targetInput = $('editPeriod' + p);
+      if (targetInput) { targetInput.value = ruleStr; targetInput.focus(); }
+      syncPeriodPreviews();
+      showBanner(`Applied rule to Period ${p}: ${ruleStr}`, 'success');
+    },
+    'clear-lab-rule': () => {
+      const p = ($('labBuilderPeriod') && $('labBuilderPeriod').value) || '1';
+      const targetInput = $('editPeriod' + p);
+      if (targetInput) { targetInput.value = 'PREP'; targetInput.focus(); }
+      syncPeriodPreviews();
+      populateLabBuilderFromPeriod(p);
+      showBanner(`Cleared rule on Period ${p} (set to PREP)`, 'info');
+    },
+    'open-edit-teacher': () => setTimeout(syncPeriodPreviews, 50),
+    'open-add-teacher': () => setTimeout(syncPeriodPreviews, 50),
+    'open-add-sub': () => setTimeout(syncPeriodPreviews, 50)
+  }, { busySafe: true });
+
+  registerFocusInHandler(e => {
+    const t = e.target;
+    if (t && t.getAttribute && t.getAttribute('data-period-input')) {
+      const p = t.getAttribute('data-period-input');
+      if (p && p !== 'HR' && $('labBuilderPeriod')) {
+        $('labBuilderPeriod').value = p;
+        populateLabBuilderFromPeriod(p);
+      }
+      syncPeriodPreviews();
+    }
+  });
+
+  registerChangeHandlers({
+    absenceTeacher: () => handleAbsenceTeacherChange(),
+    absenceDate: () => handleAbsenceTeacherChange(),
+    quickDate: () => { if (typeof updateWeekendBadges === 'function') updateWeekendBadges(); autoFillQuickAddLocation(true); },
+    absentInput: () => autoFillQuickAddLocation(true),
+    periodInput: () => autoFillQuickAddLocation(true),
+    '.absence-check': () => updatePostAbsenceBtn(),
+    labBuilderTrigger: () => updateLabBuilderLivePreview(),
+    labBuilderPeriod: target => populateLabBuilderFromPeriod(target.value)
+  });
+
+  registerInputHandlers({
+    absenceDate: () => handleAbsenceTeacherChange(),
+    quickDate: () => { if (typeof updateWeekendBadges === 'function') updateWeekendBadges(); autoFillQuickAddLocation(true); },
+    absentInput: () => autoFillQuickAddLocation(true),
+    locationInput: target => { delete target.dataset.autoFilled; },
+    labBuilderCourse: () => updateLabBuilderLivePreview(),
+    labBuilderFallback: () => updateLabBuilderLivePreview(),
+    labBuilderCourseA: () => updateLabBuilderLivePreview(),
+    labBuilderCourseB: () => updateLabBuilderLivePreview(),
+    '.period-sched-input': () => syncPeriodPreviews()
+  });
+</script>
