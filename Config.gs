@@ -3,7 +3,7 @@
  * @OnlyCurrentDoc
  */
 
-const PORTAL_VERSION = '1.0.0';
+const PORTAL_VERSION = '1.1.0';
 const DEFAULT_UPDATE_REPO = 'nblath/school-coverage-portal';
 
 // Spreadsheet Tab Identifiers
@@ -42,10 +42,11 @@ const FORMULAS = Object.freeze({
     'IFNA(VLOOKUP(B2:B, {"__NONE__", ""; IFERROR(FILTER({Event_Log!C2:C, Event_Log!H2:H}, Event_Log!G2:G = "CLAIM"), {"__NONE__", ""})}, 2, FALSE), "OPEN"), ' +
     'IFNA(VLOOKUP(B2:B, {"__NONE__", ""; IFERROR(FILTER({Event_Log!C2:C, Event_Log!I2:I}, Event_Log!G2:G = "CLAIM"), {"__NONE__", ""})}, 2, FALSE), "Unassigned")}))',
   STATS_A1:
-    '=QUERY({Historical_Archive!A2:G; Materialized_View!A2:G}, ' +
+    '=IFERROR(QUERY({Historical_Archive!A2:G; Materialized_View!A2:G}, ' +
     '"SELECT Col7, Col6, COUNT(Col2) WHERE Col6 IS NOT NULL AND Col6 <> \'\' AND Col6 <> \'OPEN\' ' +
     'GROUP BY Col7, Col6 ORDER BY COUNT(Col2) DESC ' +
-    'LABEL Col7 \'Teacher Name\', Col6 \'Email\', COUNT(Col2) \'Total Verified Coverages\'", 0)'
+    'LABEL Col7 \'Teacher Name\', Col6 \'Email\', COUNT(Col2) \'Total Verified Coverages\'", 0), ' +
+    '{"Teacher Name", "Email", "Total Verified Coverages"})'
 });
 
 // Event Sourcing Append-Only Action Types
@@ -142,13 +143,24 @@ function compareSlots_(a, b) {
 }
 
 // Date helpers
+function resolveTimeZone_(tz) {
+  if (tz) return tz;
+  let ss = null;
+  try {
+    ss = (typeof SpreadsheetApp !== 'undefined' && SpreadsheetApp.getActiveSpreadsheet) ? SpreadsheetApp.getActiveSpreadsheet() : null;
+  } catch (_e) {
+    ss = null;
+  }
+  return (ss ? (typeof getTimeZone_ === 'function' ? getTimeZone_(ss) : (ss.getSpreadsheetTimeZone ? ss.getSpreadsheetTimeZone() : '')) : '') || 'America/New_York';
+}
+
 function todayStr_(tz) {
-  return Utilities.formatDate(new Date(), tz || 'America/New_York', 'yyyy-MM-dd');
+  return Utilities.formatDate(new Date(), resolveTimeZone_(tz), 'yyyy-MM-dd');
 }
 
 function normDateCell_(val, tz, offerId) {
   if (val instanceof Date) {
-    return Utilities.formatDate(val, tz || 'America/New_York', 'yyyy-MM-dd');
+    return Utilities.formatDate(val, resolveTimeZone_(tz), 'yyyy-MM-dd');
   }
   const s = String(val == null ? '' : val).trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
@@ -163,7 +175,21 @@ function normDateCell_(val, tz, offerId) {
 }
 
 function isValidDateStr_(s) {
-  return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const parts = s.split('-').map(Number);
+  const d = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+  return d.getUTCFullYear() === parts[0] && (d.getUTCMonth() + 1) === parts[1] && d.getUTCDate() === parts[2];
+}
+
+function formatAssignedLocation_(loc, actorEmail, actorName) {
+  const clean = (v, max) => String(v == null ? '' : v).replace(/[\r\n\t]+/g, ' ').trim().slice(0, max);
+  const em = clean(actorEmail, 80).replace(/[[\]|]/g, '');
+  const nm = clean(actorName || em, 60).replace(/[[\]|]/g, '') || em;
+  const tag = '[ASSIGN_BY:' + em + '|' + nm + ']';
+  const rawLoc = clean(loc, 180);
+  const maxLocLen = Math.max(0, 180 - tag.length - (rawLoc ? 1 : 0));
+  const trimmedLoc = rawLoc.slice(0, maxLocLen).trim();
+  return trimmedLoc ? (trimmedLoc + ' ' + tag) : tag;
 }
 
 function isWeekendDateStr_(dateStr) {

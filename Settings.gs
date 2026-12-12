@@ -6,7 +6,6 @@
  */
 
 const PORTAL_SETTINGS_KEY_ = 'PORTAL_SETTINGS_JSON';
-const PORTAL_EMAIL_QUEUE_KEY_ = 'PORTAL_EMAIL_QUEUE_JSON';
 
 const EMAIL_MODES = Object.freeze({
   DRY_RUN: 'DRY_RUN',
@@ -25,8 +24,6 @@ const DEFAULT_PORTAL_SETTINGS_ = Object.freeze({
   showLunchWarningChip: true, show2ClassesChip: true, show3ClassesChip: true,
   chipCustomizations: {}, scheduleChips: [], disabledChips: []
 });
-
-const EMAIL_QUEUE_MEMORY_ = [];
 
 // Checks whether an ISO date string falls on Saturday or Sunday. Delegates to Config.gs isWeekendDateStr_ when available.
 function checkIsWeekendDate_(dateStr) {
@@ -143,8 +140,8 @@ function normalizePortalSettings_(raw, base) {
     halfDayDismissalMode: String(src.halfDayDismissalMode || '').toUpperCase() === 'SHORTENED_ALL' ? 'SHORTENED_ALL' : 'DISMISS_PM',
     emailMode: validMode, emailDelayMinutes: delayMins,
     senderDisplayName: cleanText_(src.senderDisplayName, 80) || DEFAULT_PORTAL_SETTINGS_.senderDisplayName,
-    replyToEmail: cleanText_(src.replyToEmail, 120).toLowerCase(),
-    fromAlias: cleanText_(src.fromAlias, 120).toLowerCase(),
+    replyToEmail: (rawReplyTo_ => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawReplyTo_) ? rawReplyTo_ : ''))(cleanText_(src.replyToEmail, 120).toLowerCase()),
+    fromAlias: (rawAlias_ => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawAlias_) ? rawAlias_ : ''))(cleanText_(src.fromAlias, 120).toLowerCase()),
     allowedDomains: sanitizeAllowedDomains_(src.allowedDomains),
     allowGuestBoardView: allowGuestBoardView, externalSignInMode: externalSignInMode, googleClientId: googleClientId,
     notifyOnClaim: src.notifyOnClaim !== false, notifyOnAssign: src.notifyOnAssign !== false,
@@ -163,10 +160,9 @@ function getSubMaxClasses_() {
 }
 
 let PORTAL_SETTINGS_MEMO_ = null; // Request-scoped; cleared by loadContext_ and on save.
-let EMAIL_QUEUE_LOADED_ = false;
 function clearPortalSettingsMemo_() {
   PORTAL_SETTINGS_MEMO_ = null;
-  EMAIL_QUEUE_LOADED_ = false;
+  if (typeof clearEmailQueueMemo_ === 'function') clearEmailQueueMemo_();
   if (typeof clearBellCycleMemo_ === 'function') clearBellCycleMemo_();
   if (typeof clearSheetProbesMemo_ === 'function') clearSheetProbesMemo_();
 }
@@ -206,137 +202,14 @@ function getAvailableGmailAliases_() {
   return [];
 }
 
-function loadEmailQueue_() {
-  if (EMAIL_QUEUE_LOADED_ || EMAIL_QUEUE_MEMORY_.length > 0) {
-    return EMAIL_QUEUE_MEMORY_;
-  }
-  EMAIL_QUEUE_LOADED_ = true;
-  try {
-    let raw = null;
-    if (typeof PropertiesService !== 'undefined' && PropertiesService.getScriptProperties) {
-      raw = PropertiesService.getScriptProperties().getProperty(PORTAL_EMAIL_QUEUE_KEY_);
-    }
-    if (!raw && typeof CacheService !== 'undefined' && CacheService.getScriptCache) {
-      const cache = CacheService.getScriptCache();
-      raw = cache ? cache.get(PORTAL_EMAIL_QUEUE_KEY_) : null;
-    }
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        EMAIL_QUEUE_MEMORY_.splice(0, EMAIL_QUEUE_MEMORY_.length, ...parsed);
-      }
-    }
-  } catch (_e) {
-    // Ignore parse error
-  }
-  return EMAIL_QUEUE_MEMORY_;
-}
-
-function saveEmailQueue_(queue) {
-  const active = (queue || []).slice(0, 50);
-  EMAIL_QUEUE_MEMORY_.splice(0, EMAIL_QUEUE_MEMORY_.length, ...active);
-  const serialized = JSON.stringify(active);
-  try {
-    if (typeof PropertiesService !== 'undefined' && PropertiesService.getScriptProperties && PropertiesService.getScriptProperties().setProperty) {
-      PropertiesService.getScriptProperties().setProperty(PORTAL_EMAIL_QUEUE_KEY_, serialized);
-    }
-    if (typeof CacheService !== 'undefined' && CacheService.getScriptCache) {
-      const cache = CacheService.getScriptCache();
-      if (cache && cache.put) cache.put(PORTAL_EMAIL_QUEUE_KEY_, serialized, 21600);
-    }
-  } catch (_e) {
-    // Ignore storage limits
-  }
-}
-
-function getQueuedEmails_() {
-  const queue = loadEmailQueue_();
-  return queue.filter(item => item && item.status === 'QUEUED');
-}
-
-function enqueueDelayedEmail_(opts) {
-  const queue = loadEmailQueue_();
-  const nowMs = Date.now();
-  const delayMins = Math.max(1, Math.min(30, Number(opts.delayMinutes) || 3));
-  const flushMs = nowMs + delayMins * 60000;
-  const item = {
-    id: 'EMQ_' + Utilities.getUuid().slice(0, 8), offerId: String(opts.offerId || ''),
-    to: String(opts.to || ''), subject: String(opts.subject || ''), body: String(opts.body || ''),
-    type: String(opts.type || 'INFO'), replyTo: String(opts.replyTo || ''),
-    createdAt: nowMs, createdAtFormatted: Utilities.formatDate(new Date(nowMs), 'America/New_York', 'h:mm:ss a'),
-    scheduledFlushAt: flushMs, scheduledFlushFormatted: Utilities.formatDate(new Date(flushMs), 'America/New_York', 'h:mm:ss a'),
-    status: 'QUEUED'
-  };
-  queue.push(item);
-  saveEmailQueue_(queue);
-  return item;
-}
-
-// Anti-spam superseding: cancels queued emails for an offer if slot was modified before send window.
-function cancelQueuedEmailsForOffer_(offerId, reason) {
-  if (!offerId) return 0;
-  const target = String(offerId).trim();
-  const queue = loadEmailQueue_();
-  let supersededCount = 0;
-  const remaining = [];
-
-  queue.forEach(item => {
-    if (item && item.status === 'QUEUED' && item.offerId === target) {
-      item.status = 'SUPERSEDED_CANCELLED';
-      item.supersededReason = reason || 'Slot changed before send window';
-      supersededCount++;
-      if (typeof updateOutboxStatusByQueueId_ === 'function') updateOutboxStatusByQueueId_(item.id, 'SUPERSEDED_CANCELLED');
-    } else if (item && item.status === 'QUEUED') {
-      remaining.push(item);
-    }
-  });
-
-  if (supersededCount > 0) {
-    saveEmailQueue_(remaining);
-  }
-  return supersededCount;
-}
-
-// Flushes queued emails whose scheduledFlushAt <= Date.now() (or all if forceAll is true).
-function flushDueEmails_(forceAll) {
-  const queue = loadEmailQueue_();
-  if (!queue.length) return { sentCount: 0 };
-
-  const nowMs = Date.now();
-  const settings = getPortalSettings_();
-  const remaining = [];
-  let sentCount = 0;
-
-  queue.forEach(item => {
-    if (!item || item.status !== 'QUEUED') return;
-    if (forceAll || nowMs >= Number(item.scheduledFlushAt || 0)) {
-      if (typeof sendViaGmailTransport_ === 'function') {
-        sendViaGmailTransport_(item.to, item.subject, item.body, settings, item.replyTo);
-      }
-      item.status = 'SENT';
-      sentCount++;
-      if (typeof updateOutboxStatusByQueueId_ === 'function') {
-        updateOutboxStatusByQueueId_(item.id, 'SENT');
-      }
-    } else {
-      remaining.push(item);
-    }
-  });
-
-  if (sentCount > 0 || remaining.length !== queue.length) {
-    saveEmailQueue_(remaining);
-  }
-  return { sentCount: sentCount };
-}
-
 // Admin Endpoint: Returns portal settings, available Gmail aliases, pending email queue, and recent outbox.
 function getPortalSettingsData() {
   const admin = requireAdmin_();
-  const ctx = loadContext_(admin);
+  const ctx = loadContext_(admin, { skipEmailFlush: true });
   RBAC.requirePermission(admin, PERMISSIONS.SYSTEM_MAINTENANCE, ctx);
-  flushDueEmails_(false);
+  if (typeof flushDueEmails_ === 'function') flushDueEmails_(false);
 
-  const settings = getPortalSettings_();
+  const settings = Object.assign({}, getPortalSettings_());
   const bellCfg = typeof getBellCycleConfig_ === 'function' ? getBellCycleConfig_() : null;
   if (bellCfg) {
     settings.bellCycleMode = bellCfg.mode || settings.bellCycleMode || 'MON_FRI';
@@ -352,17 +225,25 @@ function getPortalSettingsData() {
     bellCycleConfig: bellCfg,
     availableAliases: getAvailableGmailAliases_(),
     deployingUserEmail: admin,
-    queue: getQueuedEmails_(),
+    queue: typeof getQueuedEmails_ === 'function' ? getQueuedEmails_() : [],
     recentOutbox: getRecentNotifications_(admin, true),
-    signInAccounts: typeof getSignInSecuritySummaryForAdmin_ === 'function' ? getSignInSecuritySummaryForAdmin_() : []
+    signInAccounts: typeof getSignInSecuritySummaryForAdmin_ === 'function' ? getSignInSecuritySummaryForAdmin_() : [],
+    googleSigningKeys: typeof getGoogleSigningKeysMeta_ === 'function' ? getGoogleSigningKeysMeta_() : null
   };
 }
 
 // Admin Endpoint: Updates portal settings (emailMode, emailDelayMinutes, senderDisplayName, etc.).
 function savePortalSettings(partialSettings) {
   const admin = requireAdmin_();
-  const ctx = loadContext_(admin);
+  const ctx = loadContext_(admin, { skipEmailFlush: true });
   RBAC.requirePermission(admin, PERMISSIONS.SYSTEM_MAINTENANCE, ctx);
+
+  if (partialSettings && partialSettings.replyToEmail !== undefined) {
+    const rt = cleanText_(partialSettings.replyToEmail, 120).toLowerCase();
+    if (rt && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rt)) {
+      throw new Error('Invalid Reply-To email address: "' + rt + '".');
+    }
+  }
 
   const current = getPortalSettings_();
   const updated = savePortalSettingsToProps_(Object.assign({}, current, partialSettings || {}));
@@ -396,16 +277,25 @@ function savePortalSettings(partialSettings) {
 // Admin Endpoint: Immediately sends all currently queued emails.
 function flushEmailQueueNow() {
   const admin = requireAdmin_();
-  const ctx = loadContext_(admin);
+  const ctx = loadContext_(admin, { skipEmailFlush: true });
   RBAC.requirePermission(admin, PERMISSIONS.SYSTEM_MAINTENANCE, ctx);
 
-  const res = flushDueEmails_(true);
+  const res = typeof flushDueEmails_ === 'function' ? flushDueEmails_(true) : { sentCount: 0, failedCount: 0 };
+  const sentCount = res.sentCount || 0;
+  const failedCount = res.failedCount || 0;
+  let msg = 'No queued emails are waiting to be sent.';
+  if (sentCount > 0 && failedCount > 0) {
+    msg = 'Sent ' + sentCount + ' queued email(s); ' + failedCount + ' email(s) failed to send.';
+  } else if (sentCount > 0) {
+    msg = 'Sent ' + sentCount + ' queued email(s) immediately.';
+  } else if (failedCount > 0) {
+    msg = 'Failed to send ' + failedCount + ' queued email(s). Check Outbox for details.';
+  }
   return {
-    ok: true,
-    sentCount: res.sentCount,
-    message: res.sentCount > 0
-      ? ('Sent ' + res.sentCount + ' queued email(s) immediately.')
-      : 'No queued emails are waiting to be sent.',
+    ok: !(failedCount > 0 && sentCount === 0),
+    sentCount: sentCount,
+    failedCount: failedCount,
+    message: msg,
     settingsData: getPortalSettingsData()
   };
 }
@@ -413,51 +303,29 @@ function flushEmailQueueNow() {
 // Admin Endpoint: Cancels a single queued email before it is sent.
 function cancelQueuedEmail(queueId) {
   const admin = requireAdmin_();
-  const ctx = loadContext_(admin);
+  const ctx = loadContext_(admin, { skipEmailFlush: true });
   RBAC.requirePermission(admin, PERMISSIONS.SYSTEM_MAINTENANCE, ctx);
 
   const targetId = String(queueId || '').trim();
-  const queue = loadEmailQueue_();
-  let found = false;
-  const remaining = [];
-
-  queue.forEach(item => {
-    if (item && item.status === 'QUEUED' && item.id === targetId) {
-      item.status = 'CANCELLED';
-      found = true;
-      if (typeof updateOutboxStatusByQueueId_ === 'function') updateOutboxStatusByQueueId_(item.id, 'CANCELLED');
-    } else if (item && item.status === 'QUEUED') {
-      remaining.push(item);
-    }
-  });
-
+  const found = typeof cancelQueuedEmailById_ === 'function' ? cancelQueuedEmailById_(targetId) : false;
   if (!found) return { ok: false, message: 'Queued email not found or already sent.', settingsData: getPortalSettingsData() };
-  saveEmailQueue_(remaining);
   return { ok: true, message: 'Cancelled queued email (' + targetId + ').', settingsData: getPortalSettingsData() };
 }
 
 // Admin Endpoint: Clears all unsent emails from the delayed queue.
 function clearEmailQueue() {
   const admin = requireAdmin_();
-  const ctx = loadContext_(admin);
+  const ctx = loadContext_(admin, { skipEmailFlush: true });
   RBAC.requirePermission(admin, PERMISSIONS.SYSTEM_MAINTENANCE, ctx);
 
-  const queue = loadEmailQueue_();
-  let clearedCount = 0;
-  queue.forEach(item => {
-    if (item && item.status === 'QUEUED') {
-      clearedCount++;
-      if (typeof updateOutboxStatusByQueueId_ === 'function') updateOutboxStatusByQueueId_(item.id, 'CANCELLED');
-    }
-  });
-  saveEmailQueue_([]);
+  const clearedCount = typeof clearAllQueuedEmails_ === 'function' ? clearAllQueuedEmails_() : 0;
   return { ok: true, clearedCount: clearedCount, message: 'Cleared ' + clearedCount + ' queued email(s).', settingsData: getPortalSettingsData() };
 }
 
 // Admin Endpoint: Dispatches a test notification using the current email delivery mode.
 function sendTestPortalEmail(recipientEmail) {
   const admin = requireAdmin_();
-  const ctx = loadContext_(admin);
+  const ctx = loadContext_(admin, { skipEmailFlush: true });
   RBAC.requirePermission(admin, PERMISSIONS.SYSTEM_MAINTENANCE, ctx);
 
   const settings = getPortalSettings_();
@@ -474,6 +342,15 @@ function sendTestPortalEmail(recipientEmail) {
   const outcome = dispatchPortalEmail_({
     to: to, subject: subject, body: body, type: 'TEST', offerId: '', replyTo: settings.replyToEmail || admin
   });
+
+  if (outcome.skippedNoEmail) {
+    return {
+      ok: false,
+      message: 'Skipped test email: "' + to + '" is a placeholder or invalid email address.',
+      outcome: outcome,
+      settingsData: getPortalSettingsData()
+    };
+  }
 
   let msg = 'Test email sent to ' + to + '.';
   if (outcome.dryRun) msg = 'Dry-Run Mode active: Test email to ' + to + ' was logged to the Outbox without sending via Gmail.';

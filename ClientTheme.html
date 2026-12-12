@@ -114,17 +114,30 @@
 
     if (Array.isArray(s.scheduleChips) && s.scheduleChips.length > 0) {
       ACTIVE_SCHEDULE_CHIPS = s.scheduleChips.map(c => {
-        const color = (c.color && COLOR_SWATCH_MAP[c.color]) ? c.color : 'slate';
-        return {
+        const idUp = String(c.id || c.code || '').toUpperCase().trim();
+        const beh = String(c.behavior || 'CLASS').toUpperCase().trim();
+        const defChip = window.DEFAULT_SCHEDULE_CHIPS.find(d => d.id === idUp);
+        const ov = custom['SCHED_' + idUp] || custom['SCHED_' + beh] || {};
+        const isDisabled = c.enabled === false || DISABLED_CHIPS_SET.has('SCHED_' + idUp) || DISABLED_CHIPS_SET.has('SCHED_' + beh);
+        const rawColor = (c.color && COLOR_SWATCH_MAP[c.color]) ? c.color : 'slate';
+        const color = (ov.color && COLOR_SWATCH_MAP[ov.color] && (!defChip || rawColor === defChip.color)) ? ov.color : rawColor;
+        const rawLabel = String(c.label || c.code || '').trim();
+        const rawTag = String(c.tag || c.code || '').trim();
+        const ovLabel = (ov.label !== undefined && String(ov.label).trim()) ? String(ov.label).trim() : '';
+        const tag = (ovLabel && (!defChip || rawTag === defChip.tag || rawLabel === defChip.label)) ? ovLabel : rawTag;
+        const label = (ovLabel && (!defChip || (rawLabel === defChip.label && ovLabel !== defChip.tag))) ? ovLabel : rawLabel;
+        return Object.assign({}, c, {
           id: String(c.id || c.code || ''),
           code: String(c.code || c.id || '').toUpperCase().trim(),
-          label: String(c.label || c.code || '').trim(),
-          tag: String(c.tag || c.code || '').trim(),
+          label: label,
+          tag: tag,
           color: color,
-          behavior: String(c.behavior || 'CLASS').toUpperCase().trim(),
-          enabled: c.enabled !== false,
-          builtin: Boolean(c.builtin)
-        };
+          behavior: beh,
+          enabled: !isDisabled,
+          builtin: Boolean(c.builtin),
+          _rawColor: rawColor,
+          _rawTag: rawTag
+        });
       });
     } else {
       const behavMap = { PREP: 'SCHED_PREP', LUNCH: 'SCHED_LUNCH', DUTY_OFFICE: 'SCHED_DUTY_OFFICE', DUTY_CAF: 'SCHED_DUTY_CAF', DUTY_HALL: 'SCHED_DUTY_HALL' };
@@ -133,7 +146,7 @@
         const ov = custom[cKey] || custom['SCHED_' + c.behavior] || {};
         const color = (ov.color && COLOR_SWATCH_MAP[ov.color]) ? ov.color : (presetMap[cKey] || presetMap['SCHED_' + c.behavior] || c.color);
         const label = (ov.label !== undefined && String(ov.label).trim()) ? String(ov.label).trim() : c.label;
-        const isDisabled = DISABLED_CHIPS_SET.has('SCHED_' + c.id);
+        const isDisabled = DISABLED_CHIPS_SET.has('SCHED_' + c.id) || DISABLED_CHIPS_SET.has('SCHED_' + c.behavior);
         return {
           id: c.id,
           code: c.code,
@@ -148,8 +161,22 @@
     }
 
     ['PREP', 'LUNCH', 'DUTY_OFFICE', 'DUTY_BLOCK'].forEach(beh => {
+      const cKey = schedKeyMap[beh];
+      if (DISABLED_CHIPS_SET.has(cKey)) return;
       const chip = ACTIVE_SCHEDULE_CHIPS.find(c => c.enabled !== false && c.behavior === beh);
       if (chip && SCHEDULE_CELL_META[beh]) {
+        const ov = custom[cKey] || {};
+        const defChip = window.DEFAULT_SCHEDULE_CHIPS.find(d => d.id === String(chip.id || '').toUpperCase());
+        const rawColor = chip._rawColor || chip.color;
+        const rawTag = chip._rawTag || chip.tag;
+        const chipCustomized = !defChip || rawColor !== defChip.color || (rawTag && rawTag !== defChip.tag);
+        const hasOvColor = !!(ov.color && COLOR_SWATCH_MAP[ov.color]);
+        const hasOvLabel = !!(ov.label !== undefined && String(ov.label).trim());
+        const hasCustomMeta = hasOvColor || hasOvLabel || (presetMap[cKey] && defChip && presetMap[cKey] !== defChip.color);
+        if (!chipCustomized && hasCustomMeta) {
+          if (hasOvLabel) SCHEDULE_CELL_META[beh] = Object.assign({}, SCHEDULE_CELL_META[beh], { label: String(ov.label).trim() });
+          return;
+        }
         const sw = COLOR_SWATCH_MAP[chip.color] || COLOR_SWATCH_MAP.slate;
         SCHEDULE_CELL_META[beh] = Object.assign({}, SCHEDULE_CELL_META[beh], {
           label: chip.tag || chip.label,

@@ -110,5 +110,11 @@ test('release bundle & auto-migrator: 2-file dist/ bundle boots cleanly and ensu
   const codeBundleSrc = fs.readFileSync(codeBundlePath, 'utf8');
   assert.ok(!/\bGmailApp\b/.test(codeBundleSrc), 'Code.bundle.gs must not reference GmailApp (prevents full-mailbox scope)');
   assert.ok(!/\bScriptApp\b/.test(codeBundleSrc), 'Code.bundle.gs must not reference ScriptApp (prevents background trigger scope)');
+
+  // 5. Verify .claspignore excludes dist/** (prevents clasp push duplicate symbols) and Settings UI wires Google JWKS sync
+  const claspIgnore = fs.readFileSync(path.join(ROOT, '.claspignore'), 'utf8');
+  assert.ok(/^dist\/\*\*$/m.test(claspIgnore), '.claspignore must exclude dist/** so clasp push does not upload bundle alongside modular .gs files');
+  assert.ok(indexHtml.includes('data-action="settings-sync-google-jwks"'), 'SettingsView must include Sync Google Keys action button');
+  assert.ok(indexHtml.includes('syncGoogleSigningKeysAction') && indexHtml.includes("run('syncGoogleSigningKeys'"), 'ClientSettings must wire browser JWKS sync to syncGoogleSigningKeys');
 });
 

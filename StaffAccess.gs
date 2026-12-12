@@ -79,9 +79,14 @@ function evaluateAdminStatusForEmail_(email, meta) {
 /**
  * Returns combined staff access, admin role sources, and coverage exemption status for all roster teachers.
  */
-function getStaffAccessData(optCtx) {
-  const admin = (optCtx && optCtx.user) ? optCtx.user : requireAdmin_();
-  const ctx = optCtx || loadContext_(admin);
+function getStaffAccessData() {
+  const admin = requireAdmin_();
+  const ctx = loadContext_(admin);
+  return getStaffAccessData_(ctx);
+}
+
+function getStaffAccessData_(ctx) {
+  const admin = (ctx && ctx.user) ? ctx.user : requireAdmin_();
   const perm = (typeof PERMISSIONS !== 'undefined' && PERMISSIONS.MANAGE_EXEMPTIONS)
     ? PERMISSIONS.MANAGE_EXEMPTIONS
     : PERMISSIONS.MANAGE_ADMINS;

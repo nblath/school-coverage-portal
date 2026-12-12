@@ -70,7 +70,7 @@
   function buildHealthDiagnosticsHtml(h) {
     if (!h) return '<div class="text-slate-400 text-center py-4">No diagnostics available.</div>';
     if ($('settingsInstalledVersionBadge')) {
-      $('settingsInstalledVersionBadge').textContent = 'v' + (h.version || '1.0.0');
+      $('settingsInstalledVersionBadge').textContent = 'v' + (h.version || '1.1.0');
     }
     const badge = ok => ok ? '<span class="chip bg-emerald-100 text-emerald-800 font-bold">OK</span>' : '<span class="chip bg-red-100 text-red-800 font-bold">MISSING / ERROR</span>';
     const backupMeta = h.rosterBackupMeta || null;
@@ -84,7 +84,7 @@
       ${backupBanner}
       <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
         <div class="flex justify-between items-center font-semibold text-slate-800"><span>Overall Workbook Health:</span> ${badge(h.ok)}</div>
-        <div class="text-slate-600">Portal Version: <b>v${esc(h.version || '1.0.0')}</b> (Schema: <b>v${esc(h.installedSchemaVersion || h.version || '1.0.0')}</b>)</div>
+        <div class="text-slate-600">Portal Version: <b>v${esc(h.version || '1.1.0')}</b> (Schema: <b>v${esc(h.installedSchemaVersion || h.version || '1.1.0')}</b>)</div>
         <div class="text-slate-600">Timezone: <b>${esc(h.timezone)}</b> · Server Date: <b>${esc(h.today)}</b></div>
         <div class="text-slate-600">Nightly Archive Trigger (~12 AM): ${h.triggerInstalled ? '<span class="text-emerald-700 font-semibold">Active</span>' : '<span class="text-red-700 font-semibold">Missing</span>'}</div>
         <div class="text-slate-600">Active Event_Log Rows: <b>${esc(h.eventLogRowCount != null ? h.eventLogRowCount : 0)}</b> · Historical_Archive Slots: <b>${esc(h.archivedSlotCount != null ? h.archivedSlotCount : 0)}</b> ${h.compactionRecommended ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px]">Compaction Recommended</span>' : '<span class="ml-1 text-emerald-700 font-semibold text-[11px]">✓ Optimal</span>'}</div>
@@ -195,7 +195,7 @@
   function resolveChipRules(c) {
     const b = String((c && c.behavior) || 'CLASS').toUpperCase();
     return {
-      selfClaim: (c && c.selfClaim) || (b === 'PREP' ? 'ALLOW' : (b === 'DUTY_OFFICE' || b === 'LUNCH' ? 'WARN' : 'BLOCK')),
+      selfClaim: (c && c.selfClaim) || ((b === 'PREP' || b === 'DUTY_OFFICE') ? 'ALLOW' : (b === 'LUNCH' ? 'WARN' : 'BLOCK')),
       autoSchedule: (c && c.autoSchedule) || (b === 'PREP' ? 'PREFER' : (b === 'DUTY_OFFICE' ? 'SECONDARY' : (b === 'LUNCH' ? 'AVOID' : 'EXCLUDE'))),
       isBreak: (c && c.isBreak !== undefined) ? Boolean(c.isBreak) : (b === 'PREP' || b === 'LUNCH')
     };
@@ -298,7 +298,7 @@
 
   function applySchedChipBehaviorPreset(beh) {
     const b = beh || 'PREP';
-    if ($('newSchedChipSelfClaim')) $('newSchedChipSelfClaim').value = b === 'PREP' ? 'ALLOW' : (b === 'DUTY_OFFICE' || b === 'LUNCH' ? 'WARN' : 'BLOCK');
+    if ($('newSchedChipSelfClaim')) $('newSchedChipSelfClaim').value = (b === 'PREP' || b === 'DUTY_OFFICE') ? 'ALLOW' : (b === 'LUNCH' ? 'WARN' : 'BLOCK');
     if ($('newSchedChipAutoSched')) $('newSchedChipAutoSched').value = b === 'PREP' ? 'PREFER' : (b === 'DUTY_OFFICE' ? 'SECONDARY' : (b === 'LUNCH' ? 'AVOID' : 'EXCLUDE'));
     if ($('newSchedChipIsBreak')) $('newSchedChipIsBreak').value = (b === 'PREP' || b === 'LUNCH') ? 'true' : 'false';
   }
@@ -452,7 +452,7 @@
       if (!ok) return;
       withBusy(async () => {
         const res = await run('adminRunArchiveNow');
-        if (typeof HISTORICAL_CACHE !== 'undefined') HISTORICAL_CACHE = {};
+        if (typeof HISTORICAL_CACHE !== 'undefined' && HISTORICAL_CACHE) Object.keys(HISTORICAL_CACHE).forEach(k => delete HISTORICAL_CACHE[k]);
         if (typeof selectedDate !== 'undefined' && STATE && selectedDate < STATE.today && typeof setGlobalDate === 'function') await setGlobalDate(selectedDate);
         else if (typeof refreshBoard === 'function') await refreshBoard(true);
         showBanner(res.message, 'success');
@@ -477,7 +477,7 @@
       const subEl = (e && e.target && e.target.closest && e.target.closest('[data-subtab]')) || btn;
       const sub = (subEl && subEl.dataset && subEl.dataset.subtab) || 'email';
       if (window.switchSettingsSubtab) window.switchSettingsSubtab(sub);
-      setTimeout(() => { const el = $(sub === 'outbox' ? 'settingsOutboxSection' : 'settingsSubpanel_email'); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 40);
+      setTimeout(() => { const el = $(sub === 'outbox' ? 'settingsOutboxSection' : ('settingsSubpanel_' + sub)) || $('settingsSubpanel_email'); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 40);
     }
   }, { busySafe: true });
   registerActions({ 'email-close': () => closeEmailModal() }, { busySafe: true, noBusyDim: true });

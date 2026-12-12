@@ -256,7 +256,9 @@ function ensureNightlyTrigger_() {
     if (props) {
       const already = props.getProperty('AUTO_ARCHIVE_ENABLED') === 'true';
       props.setProperty('AUTO_ARCHIVE_ENABLED', 'true');
-      props.setProperty('LAST_AUTO_ARCHIVE_DATE', todayStr_(getTimeZone_(SpreadsheetApp.getActiveSpreadsheet())));
+      if (!props.getProperty('LAST_AUTO_ARCHIVE_DATE')) {
+        props.setProperty('LAST_AUTO_ARCHIVE_DATE', todayStr_(getTimeZone_(SpreadsheetApp.getActiveSpreadsheet())));
+      }
       return !already;
     }
   } catch (_e) {

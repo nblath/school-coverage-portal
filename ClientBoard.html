@@ -56,7 +56,7 @@
         sel.value = viewAsEmail || '';
       }
     }
-    if (isTrueAdmin && !$('tabViewSettings') && typeof window.ensureAdminUiHydrated === 'function') {
+    if (isTrueAdmin && !$('tabViewSettings') && !window.__adminUiHydrateFailed && typeof window.ensureAdminUiHydrated === 'function') {
       window.ensureAdminUiHydrated();
       return;
     }
@@ -81,6 +81,7 @@
     const emails = state.recentNotifications || [];
     const emailBadge = $('emailCountBadge');
     if (emailBadge) { emailBadge.textContent = String(emails.length); emailBadge.classList.toggle('hidden', emails.length === 0); }
+    if (typeof window.syncHeaderEmailBadge === 'function') window.syncHeaderEmailBadge();
 
     if (!MASTER_SCHEDULE && state.roster && state.roster.length && typeof renderMasterSchedule === 'function') {
       const deptSet = {};
@@ -103,7 +104,12 @@
     if (currentAbsenceVal) $('absenceTeacher').value = currentAbsenceVal;
     if ($('rosterNames')) $('rosterNames').innerHTML = teachers.map(t => `<option value="${esc(t.name)}">${esc(t.department)} · ${esc(t.email)}</option>`).join('');
     const activeP = typeof window.getClientActivePeriods === 'function' ? window.getClientActivePeriods(selectedDate || state.today) : PERIOD_KEYS.slice(0, 10);
-    if ($('periodInput')) $('periodInput').innerHTML = activeP.map(p => `<option value="${p}">${esc(periodLabel(p))}</option>`).join('');
+    const pEl = $('periodInput');
+    if (pEl) {
+      const curP = pEl.value;
+      pEl.innerHTML = activeP.map(p => `<option value="${p}">${esc(periodLabel(p))}</option>`).join('');
+      if (curP && activeP.indexOf(curP) !== -1) pEl.value = curP;
+    }
     ['absenceDate', 'quickDate'].forEach(id => { if ($(id) && !$(id).value) $(id).value = selectedDate || state.today; });
     autoFillQuickAddLocation(false);
     updateWeekendBadges();
@@ -179,31 +185,34 @@
   async function setGlobalDate(dateStr) {
     if (!dateStr) return;
     return withBusy(async () => {
-      selectedDate = dateStr;
-      SELECTED_OFFERS.clear();
-      if ($('boardDate')) $('boardDate').value = selectedDate;
-      if ($('finderDate')) $('finderDate').value = selectedDate;
-      if ($('quickDate')) $('quickDate').value = selectedDate;
-      updateWeekendBadges();
-
-      const s = STATE;
-      if (s && selectedDate && selectedDate < s.today) {
-        try {
-          const hist = await run('getHistoricalCoverage', selectedDate);
-          HISTORICAL_CACHE[selectedDate] = (hist && hist.slots) ? hist.slots : (Array.isArray(hist) ? hist : []);
-        } catch (_err) {
-          HISTORICAL_CACHE[selectedDate] = HISTORICAL_CACHE[selectedDate] || [];
-        }
-        if ((s.slots || []).some(sl => sl.dateStr === selectedDate)) {
+      const prevDate = selectedDate || (STATE && STATE.today) || '';
+      const syncDateEls = d => {
+        selectedDate = d;
+        ['boardDate', 'finderDate', 'quickDate'].forEach(id => { if ($(id)) $(id).value = d || ''; });
+        updateWeekendBadges();
+      };
+      syncDateEls(dateStr);
+      try {
+        const s = STATE;
+        if (s && dateStr < s.today) {
+          const hist = await run('getHistoricalCoverage', dateStr);
+          HISTORICAL_CACHE[dateStr] = (hist && hist.slots) ? hist.slots : (Array.isArray(hist) ? hist : []);
+          if ((s.slots || []).some(sl => sl.dateStr === dateStr)) {
+            const fresh = await run('getDashboardData', viewAsEmail || '');
+            SELECTED_OFFERS.clear();
+            if (fresh) applyState(fresh);
+          } else SELECTED_OFFERS.clear();
+        } else {
           const fresh = await run('getDashboardData', viewAsEmail || '');
+          SELECTED_OFFERS.clear();
           if (fresh) applyState(fresh);
         }
-      } else {
-        const fresh = await run('getDashboardData', viewAsEmail || '');
-        if (fresh) applyState(fresh);
+        renderBoard();
+        if (activeTab === 'schedule' && schedView === 'finder') await runAvailabilityFinder();
+      } catch (err) {
+        syncDateEls(prevDate);
+        throw err;
       }
-      renderBoard();
-      if (activeTab === 'schedule' && schedView === 'finder') await runAvailabilityFinder();
     });
   }
 
@@ -426,21 +435,13 @@
   function updateBulkActionBar(slots, canManageSlots) {
     const bar = $('bulkActionBar');
     if (!bar) return;
-    if (!canManageSlots || !slots || !slots.length) {
-      bar.classList.add('hidden');
-      return;
-    }
+    if (!canManageSlots || !slots || !slots.length) { bar.classList.add('hidden'); return; }
     bar.classList.remove('hidden');
-
     const selectedSlots = slots.filter(sl => SELECTED_OFFERS.has(sl.offerId));
     const selectedOpen = selectedSlots.filter(sl => sl.isOpen).length;
     const selectedCovered = selectedSlots.filter(sl => !sl.isOpen).length;
-
     if ($('bulkSelectedCount')) $('bulkSelectedCount').textContent = `${selectedSlots.length} of ${slots.length} selected`;
-    if ($('boardSelectAll')) {
-      $('boardSelectAll').checked = slots.length > 0 && selectedSlots.length === slots.length;
-      $('boardSelectAll').indeterminate = selectedSlots.length > 0 && selectedSlots.length < slots.length;
-    }
+    if ($('boardSelectAll')) { $('boardSelectAll').checked = slots.length > 0 && selectedSlots.length === slots.length; $('boardSelectAll').indeterminate = selectedSlots.length > 0 && selectedSlots.length < slots.length; }
     if ($('bulkAutoScheduleBtn')) { $('bulkAutoScheduleBtn').disabled = selectedOpen === 0; $('bulkAutoScheduleBtn').classList.toggle('opacity-50', selectedOpen === 0); }
     if ($('bulkReleaseBtn')) { $('bulkReleaseBtn').disabled = selectedCovered === 0; $('bulkReleaseBtn').classList.toggle('opacity-50', selectedCovered === 0); }
     if ($('bulkCancelBtn')) { $('bulkCancelBtn').disabled = selectedSlots.length === 0; $('bulkCancelBtn').classList.toggle('opacity-50', selectedSlots.length === 0); }
@@ -459,35 +460,33 @@
     }, 120);
   }
 
-  function refreshBoard(silent) {
+  function refreshBoard(silent, nextViewAs) {
+    const hasNext = arguments.length > 1, prevViewAs = viewAsEmail;
+    if (!silent) window.__adminUiHydrateFailed = false;
+    if (hasNext) { viewAsEmail = nextViewAs || ''; if ($('adminViewAsSelect')) $('adminViewAsSelect').value = viewAsEmail; }
     return withBusy(async () => {
-      applyState(await run('getDashboardData', viewAsEmail || ''));
-    }).then(() => { scheduleBackgroundTabPrefetch(!silent); });
+      try { applyState(await run('getDashboardData', viewAsEmail || '')); scheduleBackgroundTabPrefetch(!silent); }
+      catch (err) { if (hasNext) { viewAsEmail = prevViewAs; if ($('adminViewAsSelect')) $('adminViewAsSelect').value = prevViewAs; } throw err; }
+    });
   }
 
   // ------------------------------------------------------------------ UI event registrations
   registerActions({
     'refresh': () => refreshBoard(false),
-    'exit-view-as': () => { viewAsEmail = ''; if ($('adminViewAsSelect')) $('adminViewAsSelect').value = ''; refreshBoard(true); },
+    'exit-view-as': () => refreshBoard(true, ''),
     'pick-date': btn => setGlobalDate(btn.dataset.date),
-    'shift-date': btn => {
-      const delta = parseInt(btn.dataset.delta || '0', 10);
-      setGlobalDate(shiftIsoDate(selectedDate || (STATE && STATE.today), delta));
-    }
+    'shift-date': btn => setGlobalDate(shiftIsoDate(selectedDate || (STATE && STATE.today), parseInt(btn.dataset.delta || '0', 10)))
   });
 
   registerChangeHandlers({
-    adminViewAsSelect: target => { viewAsEmail = target.value || ''; refreshBoard(true); },
+    adminViewAsSelect: target => refreshBoard(true, target.value || ''),
     boardSelectAll: target => handleBulkSelectFilter(target.checked ? 'all' : 'none'),
     '.board-row-check': target => {
       const id = target.dataset.offer;
-      if (id) {
-        if (target.checked) SELECTED_OFFERS.add(id);
-        else SELECTED_OFFERS.delete(id);
-        const viewDate = selectedDate || (STATE && STATE.today);
-        const slots = ((STATE && STATE.slots) || []).filter(sl => sl.dateStr === viewDate);
-        updateBulkActionBar(slots, RBAC.can(PERMISSIONS.ASSIGN_COVERAGE));
-      }
+      if (!id) return;
+      if (target.checked) SELECTED_OFFERS.add(id); else SELECTED_OFFERS.delete(id);
+      const viewDate = selectedDate || (STATE && STATE.today);
+      updateBulkActionBar(((STATE && STATE.slots) || []).filter(sl => sl.dateStr === viewDate), RBAC.can(PERMISSIONS.ASSIGN_COVERAGE));
     },
     boardDate: target => setGlobalDate(target.value)
   });

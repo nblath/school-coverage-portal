@@ -8,9 +8,14 @@
 // Admin List Management & Bootstrap Endpoints
 // ============================================================================
 
-function getAdminManagementData(optCtx) {
-  const admin = (optCtx && optCtx.user) ? optCtx.user : requireAdmin_();
-  const ctx = optCtx || loadContext_(admin);
+function getAdminManagementData() {
+  const admin = requireAdmin_();
+  const ctx = loadContext_(admin);
+  return getAdminManagementData_(ctx);
+}
+
+function getAdminManagementData_(ctx) {
+  const admin = (ctx && ctx.user) ? ctx.user : requireAdmin_();
   RBAC.requirePermission(admin, PERMISSIONS.MANAGE_ADMINS, ctx);
 
   const meta = collectAdminAccessMeta_(ctx, admin);
@@ -26,6 +31,7 @@ function getAdminManagementData(optCtx) {
       isOwner: adm.isOwner,
       isEditor: adm.isEditor,
       isCurrentUser: adm.isCurrentUser,
+      removable: adm.canRevokeAdmin,
       canRemove: adm.canRevokeAdmin,
       canRevokeAdmin: adm.canRevokeAdmin,
       revokeBlockedReason: adm.revokeBlockedReason
@@ -59,8 +65,8 @@ function addPortalAdmin(targetEmail) {
   return {
     ok: true,
     message: 'Granted administrator privileges to ' + (t ? t.name + ' (' + email + ')' : email) + '.',
-    adminData: getAdminManagementData(ctx),
-    staffData: getStaffAccessData(ctx)
+    adminData: getAdminManagementData_(ctx),
+    staffData: getStaffAccessData_(ctx)
   };
 }
 
@@ -91,8 +97,8 @@ function removePortalAdmin(targetEmail) {
   return {
     ok: true,
     message: 'Removed portal administrator role from ' + email + '.' + editorNote,
-    adminData: getAdminManagementData(ctx),
-    staffData: getStaffAccessData(ctx)
+    adminData: getAdminManagementData_(ctx),
+    staffData: getStaffAccessData_(ctx)
   };
 }
 
@@ -101,57 +107,130 @@ function removePortalAdmin(targetEmail) {
 // ============================================================================
 
 const SIGNIN_SEC_PROP_KEY_ = 'SIGNIN_SECURITY_STATE_V1';
-const SIGNIN_COOLDOWN_MS_ = 15 * 60 * 1000; // 15-minute email cooldown & code expiration
-const SIGNIN_MAX_CODE_TRIES_ = 5;           // Max failed attempts per 6-digit code
-const SIGNIN_MAX_LIFETIME_TRIES_ = 10;      // Max lifetime attempts before admin reset required
+const SIGNIN_SEC_PREFIX_ = 'SIGNIN_SEC:';
+const SIGNIN_COOLDOWN_MS_ = 15 * 60 * 1000;
+const SIGNIN_MAX_CODE_TRIES_ = 5;
+const SIGNIN_MAX_LIFETIME_TRIES_ = 10;
 
-function readSignInSecurityMap_() {
-  try {
-    const raw = PropertiesService.getScriptProperties().getProperty(SIGNIN_SEC_PROP_KEY_);
-    const parsed = raw ? JSON.parse(raw) : {};
-    return (parsed && typeof parsed === 'object') ? parsed : {};
-  } catch (_e) {
-    return {};
-  }
-}
-
-function writeSignInSecurityMap_(map) {
-  try {
-    PropertiesService.getScriptProperties().setProperty(SIGNIN_SEC_PROP_KEY_, JSON.stringify(map || {}));
-  } catch (_e) { /* ignore quota errors */ }
-}
-
-function getSignInAccountRec_(map, email) {
-  const key = String(email || '').trim().toLowerCase();
-  const cur = map[key] || {};
+function normalizeSignInRec_(cur) {
+  const c = (cur && typeof cur === 'object') ? cur : {};
   return {
-    lifetimeAttempts: Number(cur.lifetimeAttempts) || 0,
-    lockedOut: Boolean(cur.lockedOut),
-    lastEmailSentAt: Number(cur.lastEmailSentAt) || 0,
-    code: String(cur.code || ''),
-    codeExpiresAt: Number(cur.codeExpiresAt) || 0,
-    codeAttempts: Number(cur.codeAttempts) || 0,
-    codeSource: String(cur.codeSource || '')
+    lifetimeAttempts: Number(c.lifetimeAttempts) || 0,
+    lockedOut: Boolean(c.lockedOut),
+    lastEmailSentAt: Number(c.lastEmailSentAt) || 0,
+    code: String(c.code || ''),
+    codeExpiresAt: Number(c.codeExpiresAt) || 0,
+    codeAttempts: Number(c.codeAttempts) || 0,
+    codeSource: String(c.codeSource || '')
   };
 }
 
-function checkNotLockedOut_(rec, email) {
-  if (rec.lockedOut || rec.lifetimeAttempts >= SIGNIN_MAX_LIFETIME_TRIES_) {
+function readSignInAccountRec_(email) {
+  const keyEmail = String(email || '').trim().toLowerCase();
+  if (!keyEmail) return normalizeSignInRec_({});
+  try {
+    const sp = PropertiesService.getScriptProperties();
+    const raw = sp ? sp.getProperty(SIGNIN_SEC_PREFIX_ + keyEmail) : '';
+    if (raw) return normalizeSignInRec_(JSON.parse(raw));
+    const legacyRaw = sp ? sp.getProperty(SIGNIN_SEC_PROP_KEY_) : '';
+    if (legacyRaw) {
+      const legacy = JSON.parse(legacyRaw);
+      if (legacy && legacy[keyEmail]) return normalizeSignInRec_(legacy[keyEmail]);
+    }
+  } catch (_e) { /* ignore parse errors */ }
+  return normalizeSignInRec_({});
+}
+
+function writeSignInAccountRec_(email, rec) {
+  const keyEmail = String(email || '').trim().toLowerCase();
+  if (!keyEmail) return;
+  const sp = PropertiesService.getScriptProperties();
+  if (!sp) return;
+  const propKey = SIGNIN_SEC_PREFIX_ + keyEmail;
+  if (!rec) {
+    if (typeof deleteScriptPropSafe_ === 'function') deleteScriptPropSafe_(sp, propKey);
+    else if (typeof sp.deleteProperty === 'function') sp.deleteProperty(propKey);
+    try {
+      const legRaw = sp.getProperty(SIGNIN_SEC_PROP_KEY_);
+      if (legRaw) {
+        const leg = JSON.parse(legRaw);
+        if (leg && leg[keyEmail]) { delete leg[keyEmail]; sp.setProperty(SIGNIN_SEC_PROP_KEY_, JSON.stringify(leg)); }
+      }
+    } catch (_e) { /* ignore */ }
+    return;
+  }
+  sp.setProperty(propKey, JSON.stringify(rec));
+}
+
+function readAllSignInRecords_() {
+  const map = {};
+  try {
+    const sp = PropertiesService.getScriptProperties();
+    if (!sp) return map;
+    const legacyRaw = sp.getProperty(SIGNIN_SEC_PROP_KEY_);
+    if (legacyRaw) {
+      const leg = JSON.parse(legacyRaw);
+      if (leg && typeof leg === 'object') {
+        Object.keys(leg).forEach(k => { map[k.toLowerCase()] = normalizeSignInRec_(leg[k]); });
+      }
+    }
+    const keys = typeof sp.getKeys === 'function' ? sp.getKeys() : [];
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if (!k || k.indexOf(SIGNIN_SEC_PREFIX_) !== 0) continue;
+      const email = k.slice(SIGNIN_SEC_PREFIX_.length).trim().toLowerCase();
+      if (!email) continue;
+      try {
+        const raw = sp.getProperty(k);
+        if (raw) map[email] = normalizeSignInRec_(JSON.parse(raw));
+      } catch (_e) { /* ignore corrupt entry */ }
+    }
+  } catch (_e) { /* ignore */ }
+  return map;
+}
+
+function checkNotLockedOut_(rec, email, verifyOnly) {
+  const locked = verifyOnly ? Boolean(rec.lockedOut) : (Boolean(rec.lockedOut) || rec.lifetimeAttempts >= SIGNIN_MAX_LIFETIME_TRIES_);
+  if (locked) {
     rec.lockedOut = true;
     throw new Error('Sign-in locked for "' + email + '" after ' + SIGNIN_MAX_LIFETIME_TRIES_ + ' lifetime attempts. Ask a portal administrator to reset your sign-in lockout or generate an in-person code.');
   }
 }
 
 function generateSixDigitCode_() {
-  const hex = String(Utilities.getUuid()).replace(/[^0-9a-f]/gi, '').slice(0, 8);
-  return String(100000 + (parseInt(hex, 16) % 900000));
+  const limit = Math.floor(0x100000000 / 900000) * 900000;
+  for (let i = 0; i < 32; i++) {
+    const hex = String(Utilities.getUuid()).replace(/[^0-9a-f]/gi, '').slice(0, 8);
+    const n = parseInt(hex, 16);
+    if (n >= 0 && n < limit) {
+      return String(100000 + (n % 900000));
+    }
+  }
+  const bytes = (typeof Utilities !== 'undefined' && typeof Utilities.computeDigest === 'function' && Utilities.DigestAlgorithm)
+    ? Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(Utilities.getUuid()))
+    : null;
+  if (bytes && bytes.length >= 4) {
+    const val = (((bytes[0] & 0xff) << 24) | ((bytes[1] & 0xff) << 16) | ((bytes[2] & 0xff) << 8) | (bytes[3] & 0xff)) >>> 0;
+    return String(100000 + (val % 900000));
+  }
+  return '100000';
+}
+
+function clearSignInOtpCache_(email) {
+  try {
+    const cache = CacheService.getScriptCache();
+    if (!cache || typeof cache.remove !== 'function') return;
+    const tk = typeof getSessionTempKey_ === 'function' ? getSessionTempKey_() : '';
+    if (tk) cache.remove('SIGNIN_OTP:' + tk + ':' + email);
+    cache.remove('SIGNIN_OTP:' + email);
+  } catch (_e) { /* ignore */ }
 }
 
 function getSignInSecuritySummaryForAdmin_() {
-  const map = readSignInSecurityMap_();
+  const map = readAllSignInRecords_();
   const now = Date.now();
   return Object.keys(map).sort().map(email => {
-    const r = getSignInAccountRec_(map, email);
+    const r = map[email];
     const activeCode = Boolean(r.code && r.codeExpiresAt > now && r.codeAttempts < SIGNIN_MAX_CODE_TRIES_);
     const cooldownRemSec = r.lastEmailSentAt ? Math.max(0, Math.ceil(((r.lastEmailSentAt + SIGNIN_COOLDOWN_MS_) - now) / 1000)) : 0;
     return {
@@ -166,16 +245,6 @@ function getSignInSecuritySummaryForAdmin_() {
       cooldownRemainingSec: cooldownRemSec
     };
   });
-}
-
-function decodeBase64UrlJson_(b64Url) {
-  const clean = String(b64Url || '').replace(/-/g, '+').replace(/_/g, '/');
-  const pad = clean.length % 4 ? clean + '='.repeat(4 - (clean.length % 4)) : clean;
-  if (typeof Utilities !== 'undefined' && typeof Utilities.base64Decode === 'function' && typeof Utilities.newBlob === 'function') {
-    const bytes = Utilities.base64Decode(pad);
-    return JSON.parse(Utilities.newBlob(bytes).getDataAsString());
-  }
-  throw new Error('Base64 decoder unavailable.');
 }
 
 function validateExternalSignInTarget_(rawEmail, allowWhenDisabled) {
@@ -205,51 +274,20 @@ function verifyGoogleIdToken(idToken) {
   if (mode === 'DISABLED') {
     throw new Error('External / guest sign-in is disabled in Portal Settings.');
   }
-  const raw = String(idToken || '').trim();
-  const parts = raw.split('.');
-  if (parts.length !== 3 || parts[2].length < 32) {
-    throw new Error('Invalid Google ID token format.');
-  }
-  let header = null;
-  let payload = null;
-  try {
-    header = decodeBase64UrlJson_(parts[0]);
-    payload = decodeBase64UrlJson_(parts[1]);
-  } catch (_e) {
-    throw new Error('Could not decode Google ID token.');
-  }
-  if (!header || header.alg !== 'RS256' || !payload) {
-    throw new Error('Unsupported Google ID token algorithm.');
-  }
-  if (payload.iss !== 'https://accounts.google.com' && payload.iss !== 'accounts.google.com') {
-    throw new Error('Invalid ID token issuer.');
-  }
   const ps = typeof getPortalSettings_ === 'function' ? getPortalSettings_() : null;
   const expectedClientId = ps && ps.googleClientId ? String(ps.googleClientId).trim() : '';
-  if (expectedClientId && payload.aud !== expectedClientId) {
-    throw new Error('ID token Client ID (aud) does not match configured Google Client ID.');
-  }
-  const nowSec = Math.floor(Date.now() / 1000);
-  if (!payload.exp || Number(payload.exp) <= nowSec) {
-    throw new Error('Google ID token has expired. Please sign in again.');
-  }
-  if (payload.email_verified !== true && String(payload.email_verified) !== 'true') {
-    throw new Error('Google account email is not verified.');
-  }
   const expectedNonce = getOrCreateGoogleSignInNonce_(false);
-  if (payload.nonce && expectedNonce && String(payload.nonce) !== String(expectedNonce)) {
-    throw new Error('Sign-in session nonce mismatch. Please refresh and try again.');
-  }
+  const verified = verifyGoogleIdTokenCrypto_(idToken, expectedClientId, expectedNonce);
+  const payload = verified.payload;
+
   getOrCreateGoogleSignInNonce_(true);
   const check = validateExternalSignInTarget_(payload.email);
-  const gMap = readSignInSecurityMap_();
-  if (gMap[check.email]) {
-    const gRec = getSignInAccountRec_(gMap, check.email);
+  const gRec = readSignInAccountRec_(check.email);
+  if (gRec.lifetimeAttempts || gRec.lockedOut || gRec.lastEmailSentAt || gRec.code) {
     gRec.lifetimeAttempts = 0;
     gRec.lockedOut = false;
     if (gRec.lastEmailSentAt) gRec.lastEmailSentAt = Math.min(gRec.lastEmailSentAt, Date.now() - (SIGNIN_COOLDOWN_MS_ - 5 * 60 * 1000));
-    gMap[check.email] = gRec;
-    writeSignInSecurityMap_(gMap);
+    writeSignInAccountRec_(check.email, gRec);
   }
   saveLinkedUserEmailForTempKey_(check.email, 'GOOGLE');
   return {
@@ -265,9 +303,12 @@ function verifyGoogleIdToken(idToken) {
 
 function requestEmailSignIn(rawEmail) {
   const check = validateExternalSignInTarget_(rawEmail, false);
-  const map = readSignInSecurityMap_();
-  const rec = getSignInAccountRec_(map, check.email);
-  checkNotLockedOut_(rec, check.email);
+  const rec = readSignInAccountRec_(check.email);
+  if (!rec.lockedOut && rec.lifetimeAttempts >= SIGNIN_MAX_LIFETIME_TRIES_) {
+    rec.lockedOut = true;
+    writeSignInAccountRec_(check.email, rec);
+  }
+  checkNotLockedOut_(rec, check.email, false);
 
   const now = Date.now();
   if (rec.lastEmailSentAt && (now - rec.lastEmailSentAt) < SIGNIN_COOLDOWN_MS_) {
@@ -275,29 +316,7 @@ function requestEmailSignIn(rawEmail) {
     throw new Error('Please wait ' + waitMin + ' minute(s) before requesting another verification email for ' + check.email + ' (limit: 1 email per 15 minutes · lowered to 5m after sign-in), or enter your existing code / ask an admin for an in-person code.');
   }
 
-  rec.lifetimeAttempts += 1;
-  if (rec.lifetimeAttempts > SIGNIN_MAX_LIFETIME_TRIES_) {
-    rec.lockedOut = true;
-    map[check.email] = rec;
-    writeSignInSecurityMap_(map);
-    checkNotLockedOut_(rec, check.email);
-  }
-
   const code = generateSixDigitCode_();
-  rec.lastEmailSentAt = now;
-  rec.code = code;
-  rec.codeExpiresAt = now + SIGNIN_COOLDOWN_MS_;
-  rec.codeAttempts = 0;
-  rec.codeSource = 'EMAIL';
-  if (rec.lifetimeAttempts >= SIGNIN_MAX_LIFETIME_TRIES_) rec.lockedOut = false; // Allow verifying the 10th requested code
-  map[check.email] = rec;
-  writeSignInSecurityMap_(map);
-
-  const cache = CacheService.getScriptCache();
-  if (cache) {
-    cache.put('SIGNIN_OTP:' + getSessionTempKey_() + ':' + check.email, code, 900);
-    cache.put('SIGNIN_OTP:' + check.email, code, 900);
-  }
   try {
     MailApp.sendEmail(
       check.email,
@@ -306,6 +325,22 @@ function requestEmailSignIn(rawEmail) {
     );
   } catch (err) {
     throw new Error('Could not send verification email to ' + check.email + ': ' + (err && err.message ? err.message : String(err)));
+  }
+
+  rec.lifetimeAttempts += 1;
+  rec.lastEmailSentAt = now;
+  rec.code = code;
+  rec.codeExpiresAt = now + SIGNIN_COOLDOWN_MS_;
+  rec.codeAttempts = 0;
+  rec.codeSource = 'EMAIL';
+  if (rec.lifetimeAttempts >= SIGNIN_MAX_LIFETIME_TRIES_) rec.lockedOut = false;
+  writeSignInAccountRec_(check.email, rec);
+
+  const cache = CacheService.getScriptCache();
+  if (cache) {
+    const tk = getSessionTempKey_();
+    if (tk) cache.put('SIGNIN_OTP:' + tk + ':' + check.email, code, 900);
+    cache.put('SIGNIN_OTP:' + check.email, code, 900);
   }
   return {
     ok: true,
@@ -319,30 +354,26 @@ function requestEmailSignIn(rawEmail) {
 
 function verifyEmailSignIn(rawEmail, rawCode) {
   const emailNorm = String(rawEmail || '').trim().toLowerCase();
-  const map = readSignInSecurityMap_();
-  const rec = getSignInAccountRec_(map, emailNorm);
+  const rec = readSignInAccountRec_(emailNorm);
   const isAdminCode = rec.codeSource === 'ADMIN' && Boolean(rec.code);
   const check = validateExternalSignInTarget_(rawEmail, isAdminCode);
-  checkNotLockedOut_(rec, check.email);
+  checkNotLockedOut_(rec, check.email, true);
 
   const code = String(rawCode || '').replace(/\s+/g, '');
   if (!/^\d{6}$/.test(code)) {
     throw new Error('Please enter a valid 6-digit numeric verification code.');
   }
   const now = Date.now();
-  const cache = CacheService.getScriptCache();
-  const otpKeySession = 'SIGNIN_OTP:' + getSessionTempKey_() + ':' + check.email;
-  const otpKeyGlobal = 'SIGNIN_OTP:' + check.email;
-  const cachedCode = cache ? (cache.get(otpKeySession) || cache.get(otpKeyGlobal)) : null;
-
   const hasValidRecCode = Boolean(rec.code && rec.codeExpiresAt > now && rec.codeAttempts < SIGNIN_MAX_CODE_TRIES_);
-  const expected = hasValidRecCode ? rec.code : ( (!rec.code && cachedCode) ? String(cachedCode) : null );
+  const expected = hasValidRecCode ? rec.code : null;
 
   if (!expected) {
+    clearSignInOtpCache_(check.email);
     if (rec.code && rec.codeExpiresAt <= now) {
       rec.code = '';
-      map[check.email] = rec;
-      writeSignInSecurityMap_(map);
+      rec.codeExpiresAt = 0;
+      rec.codeAttempts = 0;
+      writeSignInAccountRec_(check.email, rec);
       throw new Error('This verification code has expired (15-minute limit). Request a new code or ask an admin.');
     }
     throw new Error('No active verification code found for ' + check.email + '. Request a code or ask an admin to generate one.');
@@ -355,13 +386,12 @@ function verifyEmailSignIn(rawEmail, rawCode) {
     if (rec.codeAttempts >= SIGNIN_MAX_CODE_TRIES_) {
       rec.code = '';
       rec.codeExpiresAt = 0;
-      if (cache && cache.remove) { cache.remove(otpKeySession); cache.remove(otpKeyGlobal); }
+      clearSignInOtpCache_(check.email);
     }
     if (rec.lifetimeAttempts >= SIGNIN_MAX_LIFETIME_TRIES_) {
       rec.lockedOut = true;
     }
-    map[check.email] = rec;
-    writeSignInSecurityMap_(map);
+    writeSignInAccountRec_(check.email, rec);
     if (rec.lockedOut) {
       throw new Error('Incorrect verification code. Account "' + check.email + '" is now locked after ' + SIGNIN_MAX_LIFETIME_TRIES_ + ' lifetime attempts — an administrator must reset your account.');
     }
@@ -380,9 +410,8 @@ function verifyEmailSignIn(rawEmail, rawCode) {
   rec.code = '';
   rec.codeExpiresAt = 0;
   rec.codeAttempts = 0;
-  map[check.email] = rec;
-  writeSignInSecurityMap_(map);
-  if (cache && cache.remove) { cache.remove(otpKeySession); cache.remove(otpKeyGlobal); }
+  writeSignInAccountRec_(check.email, rec);
+  clearSignInOtpCache_(check.email);
   saveLinkedUserEmailForTempKey_(check.email, verifiedSource);
   return {
     ok: true,
@@ -401,8 +430,7 @@ function adminGenerateSignInCode(targetEmail) {
   if (!email || email.indexOf('@') === -1 || email.indexOf('.') === -1 || email.length > 200) {
     throw new Error('Please enter a valid staff or guest email address.');
   }
-  const map = readSignInSecurityMap_();
-  const rec = getSignInAccountRec_(map, email);
+  const rec = readSignInAccountRec_(email);
   const code = generateSixDigitCode_();
   const now = Date.now();
   rec.lockedOut = false;
@@ -411,8 +439,8 @@ function adminGenerateSignInCode(targetEmail) {
   rec.codeExpiresAt = now + SIGNIN_COOLDOWN_MS_;
   rec.codeAttempts = 0;
   rec.codeSource = 'ADMIN';
-  map[email] = rec;
-  writeSignInSecurityMap_(map);
+  writeSignInAccountRec_(email, rec);
+  clearSignInOtpCache_(email);
   const cache = CacheService.getScriptCache();
   if (cache) cache.put('SIGNIN_OTP:' + email, code, 900);
   return {
@@ -433,9 +461,8 @@ function adminResetSignInLockout(targetEmail) {
   if (!email || email.indexOf('@') === -1) {
     throw new Error('Please enter a valid email address to reset.');
   }
-  const map = readSignInSecurityMap_();
-  delete map[email];
-  writeSignInSecurityMap_(map);
+  writeSignInAccountRec_(email, null);
+  clearSignInOtpCache_(email);
   return {
     ok: true,
     status: 'LOCKOUT_RESET',

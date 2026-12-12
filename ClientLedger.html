@@ -14,6 +14,7 @@
     DENY_RELEASE:    { cls: 'bg-red-100 text-red-800 border-red-200',             cat: 'COVERAGE' },
     CANCEL_RELEASE:   { cls: 'bg-slate-100 text-slate-700 border-slate-200',       cat: 'COVERAGE' },
     SILENCE_ADVISORY: { label: 'SILENCE ADVISORY', cls: 'bg-slate-200 text-slate-700 border-slate-300', cat: 'COVERAGE' },
+    SLOT_NOTE:        { label: 'SLOT NOTE',        cls: 'bg-sky-100 text-sky-800 border-sky-200',       cat: 'COVERAGE' },
     GRANT_ADMIN:      { cls: 'bg-indigo-100 text-indigo-800 border-indigo-200',    cat: 'ADMIN' },
     REVOKE_ADMIN:    { cls: 'bg-rose-100 text-rose-800 border-rose-200',          cat: 'ADMIN' },
     EXEMPT:          { cls: 'bg-purple-100 text-purple-800 border-purple-200',    cat: 'EXEMPT' },
@@ -83,8 +84,6 @@
   }
 
   // ------------------------------------------------------------------ UI event registrations
-  registerActions({
-    'refresh-ledger': () => withBusy(loadLedger),
-    'filter-ledger': (el) => setLedgerFilter(el.dataset.filter)
-  }, { busySafe: ['filter-ledger'] });
+  registerActions({ 'refresh-ledger': () => loadLedger(false) });
+  registerActions({ 'filter-ledger': el => setLedgerFilter(el.dataset.filter) }, { busySafe: true });
 </script>

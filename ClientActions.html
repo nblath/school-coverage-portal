@@ -33,9 +33,10 @@
     }
 
     withBusy(async () => {
-      const res = await run('claimCoverageSlot', offerId, '', { acknowledgeWarnings: true });
+      const res = await run('claimCoverageSlot', offerId, '', { acknowledgeWarnings: !!(slot.myEval && slot.myEval.hasWarnings) });
       if (res && res.status === 'NEEDS_CONFIRMATION') {
-        const selfEv = typeof formatSelfEval === 'function' ? formatSelfEval(res.evaluation || slot.myEval) : (res.evaluation || slot.myEval);
+        const resEv = res.evaluation || slot.myEval;
+        const selfEv = typeof formatSelfEval === 'function' ? formatSelfEval(resEv) : resEv;
         const ok = await askConfirm(
           'Confirm Coverage Claim',
           `<p class="mb-2">You are about to claim <b>${esc(slot.periodLabel)}</b> for <b>${esc(slot.absentTeacher)}</b> (${esc(slot.location)}) on ${esc(fmtDate(slot.dateStr))}.</p>
@@ -44,7 +45,8 @@
           'Confirm & Claim'
         );
         if (ok) {
-          handleResult(await run('claimCoverageSlot', offerId, '', { acknowledgeWarnings: true }));
+          const needsOv = !!(resEv && (resEv.hardBlock || resEv.isExempt || resEv.dutyBlock));
+          handleResult(await run('claimCoverageSlot', offerId, '', { acknowledgeWarnings: true, override: needsOv }));
         }
         return;
       }
@@ -468,14 +470,14 @@
 
   registerActions({
     'quick-silence-reason': btn => { const input = $('silenceReasonInput'); if (input) { input.value = btn.dataset.reason || ''; input.focus(); } },
-    'open-external-signin': () => openExternalSignInModal(),
-    'send-ext-signin-code': () => handleSendExtSignInCode(),
-    'verify-ext-signin-code': () => handleVerifyExtSignInCode(),
-    'signout-external-session': () => handleExternalSignOut()
+    'open-external-signin': () => openExternalSignInModal()
   }, { busySafe: true });
 
   // ------------------------------------------------------------------ UI event registrations
   registerActions({
+    'send-ext-signin-code': () => handleSendExtSignInCode(),
+    'verify-ext-signin-code': () => handleVerifyExtSignInCode(),
+    'signout-external-session': () => handleExternalSignOut(),
     'edit-slot-details': btn => handleEditSlotDetails(btn.dataset.offer),
     'silence-advisory': btn => handleSilenceAdvisory(btn.dataset.offer),
     'claim': btn => handleClaim(btn.dataset.offer),

@@ -129,7 +129,6 @@ function buildExemptionObject_(teacher, refDateStr) {
   if (!teacher) return null;
   const subAvail = parseSubAvailability_(teacher, refDateStr);
   if (subAvail) {
-    teacher.subSchedule = subAvail;
     if (subAvail.availableOnDate) return null;
     const ref = isValidDateStr_(refDateStr) ? String(refDateStr) : todayStr_();
     return {
@@ -154,7 +153,7 @@ function buildExemptionObject_(teacher, refDateStr) {
   const reason = parsed.reason;
   const daysOfWeek = parsed.daysOfWeek;
 
-  if (!rawStart && !reason) return null;
+  if (!rawStart && !rawUntil && !reason) return null;
 
   const ref = isValidDateStr_(refDateStr) ? String(refDateStr) : todayStr_();
   const start = isValidDateStr_(rawStart) ? rawStart : ref;
@@ -235,6 +234,9 @@ function setCoverageExemption(payload) {
   if (!t) {
     throw new Error('Teacher not found in Master_Schedule: ' + (payload.email || ''));
   }
+  if (t.role === 'SUB' || (t.subSchedule && t.subSchedule.isSub) || /^\[SUB_DAYS:/i.test(String(t.exemptReason || ''))) {
+    throw new Error('Substitute days-in-building are managed in the Master Schedule editor, not coverage exemptions.');
+  }
 
   const start = payload.start ? String(payload.start).trim() : ctx.today;
   if (!isValidDateStr_(start)) {
@@ -288,9 +290,9 @@ function setCoverageExemption(payload) {
 
   return {
     ok: true,
-    message: 'Saved coverage exemption for ' + t.name + ' (' + t.exemption.label + ').',
+    message: 'Saved coverage exemption for ' + t.name + ' (' + (t.exemption ? t.exemption.label : 'Saved') + ').',
     exemption: t.exemption,
-    staffData: getStaffAccessData(ctx)
+    staffData: typeof getStaffAccessData_ === 'function' ? getStaffAccessData_(ctx) : getStaffAccessData()
   };
 }
 
@@ -309,6 +311,9 @@ function clearCoverageExemption(email) {
   const t = ctx.roster.byEmail[target];
   if (!t) {
     throw new Error('Teacher not found in Master_Schedule: ' + (email || ''));
+  }
+  if (t.role === 'SUB' || (t.subSchedule && t.subSchedule.isSub) || /^\[SUB_DAYS:/i.test(String(t.exemptReason || ''))) {
+    throw new Error('Substitute days-in-building are managed in the Master Schedule editor, not coverage exemptions.');
   }
 
   t.exemptStart = '';
@@ -335,6 +340,6 @@ function clearCoverageExemption(email) {
   return {
     ok: true,
     message: 'Cleared coverage exemption for ' + t.name + '.',
-    staffData: getStaffAccessData(ctx)
+    staffData: typeof getStaffAccessData_ === 'function' ? getStaffAccessData_(ctx) : getStaffAccessData()
   };
 }

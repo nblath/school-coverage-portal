@@ -47,12 +47,21 @@
    * Looks up the teacher's department, current period schedule value, and
    * Previous / Next period transition context from `STATE.roster` + `daySlots`.
    */
-  function getTeacherTransitionContext_(email, name, periodKey, daySlots) {
+  function getTeacherTransitionContext_(email, name, periodKey, daySlots, viewDateArg) {
     const teacher = findRosterTeacher_(email, name);
     const pKey = String(periodKey || '');
-    const activeKeys = typeof window.getClientActivePeriods === 'function' ? window.getClientActivePeriods(selectedDate || (STATE && STATE.today)) : PERIOD_KEYS.slice(0, 10);
+    const viewDate = viewDateArg || selectedDate || (STATE && STATE.today) || '';
+    const activeKeys = typeof window.getClientActivePeriods === 'function' ? window.getClientActivePeriods(viewDate) : PERIOD_KEYS.slice(0, 10);
     const idx = activeKeys.indexOf(pKey);
     const slots = daySlots || [];
+    const resolveVal = key => {
+      if (!teacher) return '';
+      if (key === 'HR') return String(teacher.homeroom || (teacher.periods && teacher.periods.HR) || '').trim();
+      if (typeof window.resolveClientTeacherPeriod === 'function') {
+        return String(window.resolveClientTeacherPeriod(teacher, key, viewDate).value || '').trim();
+      }
+      return String((teacher.periods && teacher.periods[key]) || '').trim();
+    };
 
     function describeAdjacent(adjIdx, boundaryLabel) {
       if (adjIdx < 0 || adjIdx >= activeKeys.length) return boundaryLabel;
@@ -69,14 +78,11 @@
         }
       }
       if (!teacher) return `${shortLbl}: Schedule N/A`;
-      const raw = key === 'HR' ? teacher.homeroom : (teacher.periods && teacher.periods[key]);
-      const val = String(raw || '').trim();
+      const val = resolveVal(key);
       return `${shortLbl}: ${val || 'Free / Prep'}`;
     }
 
-    const currentSched = teacher
-      ? String((pKey === 'HR' ? teacher.homeroom : (teacher.periods && teacher.periods[pKey])) || 'Free / Prep').trim()
-      : '—';
+    const currentSched = teacher ? (resolveVal(pKey) || 'Free / Prep') : '—';
 
     return {
       department: (teacher && teacher.department) ? teacher.department : '',
@@ -171,7 +177,7 @@
 
       let coveringHtml = '<span class="text-slate-500 font-semibold">— Unassigned —</span>';
       if (!sl.isOpen) {
-        const ctx = getTeacherTransitionContext_(sl.coveringEmail, sl.coveringName, sl.period, slots);
+        const ctx = getTeacherTransitionContext_(sl.coveringEmail, sl.coveringName, sl.period, slots, viewDate);
         const deptTag = ctx.department ? ` · ${esc(ctx.department)}` : '';
         coveringHtml = `
           <div class="font-bold text-slate-900">${esc(sl.coveringName)}${deptTag}</div>
@@ -213,9 +219,10 @@
     }
     let covered = sourceSlots.filter(sl => !sl.isOpen);
 
-    // If teacher role, default to their own slips
-    if (!RBAC.isAdmin() && s.currentUser) {
-      covered = covered.filter(sl => sl.coveringEmail === s.currentUser);
+    // Non-admins see only their own slips; anonymous guests cannot print faculty slips.
+    if (!RBAC.isAdmin()) {
+      const me = String(s.currentUser || '').trim().toLowerCase();
+      covered = me ? covered.filter(sl => String(sl.coveringEmail || '').trim().toLowerCase() === me) : [];
     }
 
     if (!covered.length) {
@@ -238,7 +245,7 @@
     }
 
     slipsRoot.innerHTML = covered.map((sl, idx) => {
-      const ctx = getTeacherTransitionContext_(sl.coveringEmail, sl.coveringName, sl.period, sourceSlots);
+      const ctx = getTeacherTransitionContext_(sl.coveringEmail, sl.coveringName, sl.period, sourceSlots, viewDate);
       const bellTime = BELL_TIMES[String(sl.period)] || 'Standard Bell Schedule';
       const absentObj = findRosterTeacher_(sl.absentEmail, sl.absentTeacher);
       const absentDept = (absentObj && absentObj.department) ? absentObj.department : 'General';

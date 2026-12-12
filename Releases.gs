@@ -31,11 +31,20 @@ function requestSlotRelease(offerId, reason) {
     new Date(), slot.dateStr, slot.offerId, slot.absentTeacher, slot.period,
     cleanReason, ACTIONS.REQUEST_RELEASE, user, actor
   ]);
-
-  sendReleaseRequestAlertEmail_(slot, user, actor, cleanReason);
   refreshSlots_(ctx);
+
+  const verified = ctx.slots.find(s => s.offerId === slot.offerId);
+  const pending = verified && ctx.pendingReleases && ctx.pendingReleases[slot.offerId];
+  if (!verified) {
+    return respond_(ctx, false, 'EXPIRED', 'This coverage request was released or cancelled while your request was being submitted.');
+  }
+  if (verified.isOpen || verified.coveringEmail !== user || !pending) {
+    return respond_(ctx, false, 'CONFLICT', 'This coverage slot changed concurrently; release request could not be applied.');
+  }
+
+  sendReleaseRequestAlertEmail_(verified, user, actor, cleanReason);
   return respond_(ctx, true, 'RELEASE_REQUESTED',
-    'Release request submitted for ' + periodLabel_(slot.period) + ' (' + slot.absentTeacher + '). Waiting for administrator approval.');
+    'Release request submitted for ' + periodLabel_(verified.period) + ' (' + verified.absentTeacher + '). Waiting for administrator approval.');
 }
 
 /**
@@ -63,8 +72,12 @@ function cancelSlotReleaseRequest(offerId) {
   ]);
 
   refreshSlots_(ctx);
+  const verified = ctx.slots.find(s => s.offerId === slot.offerId);
+  if (!verified || verified.isOpen) {
+    return respond_(ctx, false, 'EXPIRED', 'This coverage slot was released or cancelled concurrently.');
+  }
   return respond_(ctx, true, 'RELEASE_REQUEST_CANCELLED',
-    'Cancelled release request for ' + periodLabel_(slot.period) + ' (' + slot.absentTeacher + '). You remain scheduled to cover.');
+    'Cancelled release request for ' + periodLabel_(verified.period) + ' (' + verified.absentTeacher + '). You remain scheduled to cover.');
 }
 
 /**
@@ -75,7 +88,7 @@ function approveSlotRelease(offerId) {
   const admin = requireAdmin_();
   const ctx = loadContext_(admin);
   RBAC.requirePermission(admin, PERMISSIONS.APPROVE_RELEASE, ctx);
-  return releaseCoverageSlot(offerId);
+  return releaseCoverageSlot_(ctx, admin, offerId);
 }
 
 /**
@@ -84,30 +97,33 @@ function approveSlotRelease(offerId) {
 function denySlotRelease(offerId, adminNote) {
   const admin = requireAdmin_();
   const ctx = loadContext_(admin);
-  RBAC.requirePermission(admin, PERMISSIONS.RELEASE_ANY, ctx);
+  RBAC.requirePermission(admin, PERMISSIONS.APPROVE_RELEASE, ctx);
 
   const slot = ctx.slots.find(s => s.offerId === String(offerId));
-  if (!slot || slot.isOpen) return respond_(ctx, false, 'INVALID', 'This slot is not an active claimed coverage.');
+  if (!slot) return respond_(ctx, false, 'EXPIRED', 'This coverage request is no longer active.');
+  if (slot.isOpen) return respond_(ctx, false, 'INVALID', 'This slot is not an active claimed coverage.');
+  if (!ctx.pendingReleases || !ctx.pendingReleases[slot.offerId]) {
+    return respond_(ctx, false, 'INVALID', 'No active release request was found for this slot.');
+  }
 
   const note = cleanText_(adminNote, 200) || 'Coverage request could not be released due to staffing needs.';
   appendEvent_(ctx, [
     new Date(), slot.dateStr, slot.offerId, slot.absentTeacher, slot.period,
     note, ACTIONS.DENY_RELEASE, admin, actorName_(ctx, admin)
   ]);
-
-  sendReleaseNoticeEmail_(slot.coveringEmail, slot.coveringName, slot, admin, 'kept active (release request denied: ' + note + ')');
   refreshSlots_(ctx);
+
+  const verified = ctx.slots.find(s => s.offerId === slot.offerId);
+  if (!verified || verified.isOpen) {
+    return respond_(ctx, false, 'EXPIRED', 'This coverage slot was released or cancelled concurrently before denial took effect.');
+  }
+
+  sendReleaseNoticeEmail_(verified.coveringEmail, verified.coveringName, verified, admin, 'kept active (release request denied: ' + note + ')');
   return respond_(ctx, true, 'RELEASE_DENIED',
-    'Release request denied for ' + slot.coveringName + ' (' + periodLabel_(slot.period) + '). Teacher remains assigned.');
+    'Release request denied for ' + verified.coveringName + ' (' + periodLabel_(verified.period) + '). Teacher remains assigned.');
 }
 
-/**
- * Admin Action (or legacy release): Releases a claimed slot and re-opens it with a fresh Offer_ID (RULE 3).
- * Note: Regular teachers must use `requestSlotRelease(offerId, reason)` for admin approval.
- */
-function releaseCoverageSlot(offerId) {
-  const user = requireUser_();
-  const ctx = loadContext_(user);
+function releaseCoverageSlot_(ctx, user, offerId) {
   const slot = ctx.slots.find(s => s.offerId === String(offerId));
   if (!slot) return respond_(ctx, false, 'EXPIRED', 'This coverage request is no longer active.');
   if (slot.isOpen) return respond_(ctx, false, 'INVALID', 'This slot is not claimed — nothing to release.');
@@ -120,28 +136,37 @@ function releaseCoverageSlot(offerId) {
     return respond_(ctx, false, 'FORBIDDEN', 'Only an administrator can release this slot.');
   }
 
-  const baseMs = Date.now();
   const actor = actorName_(ctx, user);
+  const fence = fencedReleaseOffer_(ctx, slot, user, actor);
+  if (!fence.won) {
+    return respond_(ctx, false, 'CONFLICT', 'This coverage slot was already released, swapped, or cancelled concurrently.');
+  }
 
-  // 1. RELEASE the old fencing token and 2. Re-open under fresh Offer_ID (RULE 3)
+  const baseMs = Date.now();
   const newOfferId = buildOfferId_(slot.dateStr, slot.period, slot.absentTeacher);
   const rows = [
-    [new Date(baseMs), slot.dateStr, slot.offerId, slot.absentTeacher, slot.period, slot.location, ACTIONS.RELEASE, user, actor],
-    [new Date(baseMs + 1), slot.dateStr, newOfferId, slot.absentTeacher, slot.period, slot.location, ACTIONS.OPEN, user, 'System Re-open']
+    [new Date(baseMs), slot.dateStr, newOfferId, slot.absentTeacher, slot.period, slot.location, ACTIONS.OPEN, user, 'System Re-open']
   ];
   if (slot.coverageNote) {
-    rows.push([new Date(baseMs + 2), slot.dateStr, newOfferId, slot.absentTeacher, slot.period, slot.coverageNote, ACTIONS.SLOT_NOTE, user, actor]);
+    rows.push([new Date(baseMs + 1), slot.dateStr, newOfferId, slot.absentTeacher, slot.period, slot.coverageNote, ACTIONS.SLOT_NOTE, user, actor]);
   }
   appendEventsBatch_(ctx, rows);
-
-  const superseded = typeof cancelQueuedEmailsForOffer_ === 'function'
-    ? cancelQueuedEmailsForOffer_(slot.offerId, 'Slot released and re-opened')
-    : 0;
-  if (superseded === 0 && slot.coveringEmail !== user) {
-    sendReleaseNoticeEmail_(slot.coveringEmail, slot.coveringName, slot, user, 'released and re-opened for others');
-  }
   refreshSlots_(ctx);
+
+  cancelOfferEmailsAndMaybeNotify_(
+    slot.offerId, 'Slot released and re-opened', slot.coveringEmail, slot.coveringName, slot, user, 'released and re-opened for others'
+  );
   return respond_(ctx, true, 'RELEASED', periodLabel_(slot.period) + ' (' + slot.absentTeacher + ') released and re-opened.');
+}
+
+/**
+ * Admin Action (or legacy release): Releases a claimed slot and re-opens it with a fresh Offer_ID (RULE 3).
+ * Note: Regular teachers must use `requestSlotRelease(offerId, reason)` for admin approval.
+ */
+function releaseCoverageSlot(offerId) {
+  const user = requireUser_();
+  const ctx = loadContext_(user);
+  return releaseCoverageSlot_(ctx, user, offerId);
 }
 
 /**
@@ -155,14 +180,15 @@ function cancelCoverageSlot(offerId) {
   const slot = ctx.slots.find(s => s.offerId === String(offerId));
   if (!slot) return respond_(ctx, false, 'EXPIRED', 'This coverage request is no longer active.');
 
-  appendEvent_(ctx, [new Date(), slot.dateStr, slot.offerId, slot.absentTeacher, slot.period, slot.location, ACTIONS.RELEASE, admin, actorName_(ctx, admin)]);
-  const superseded = typeof cancelQueuedEmailsForOffer_ === 'function'
-    ? cancelQueuedEmailsForOffer_(slot.offerId, 'Coverage need cancelled')
-    : 0;
-  if (!slot.isOpen && superseded === 0 && slot.coveringEmail !== admin) {
-    sendReleaseNoticeEmail_(slot.coveringEmail, slot.coveringName, slot, admin, 'cancelled — coverage is no longer needed');
+  const fence = fencedReleaseOffer_(ctx, slot, admin, actorName_(ctx, admin));
+  if (!fence.won) {
+    return respond_(ctx, false, 'CONFLICT', 'This coverage need was already removed or modified concurrently.');
   }
-  refreshSlots_(ctx);
+  const preRel = inspectOfferStateBeforeRelease_(fence.rawEvents, slot.offerId, fence.releaseIdx);
+  const cov = preRel.winningClaim || (!slot.isOpen && slot.coveringEmail ? { email: slot.coveringEmail, name: slot.coveringName || slot.coveringEmail } : null);
+  cancelOfferEmailsAndMaybeNotify_(
+    slot.offerId, 'Coverage need cancelled', cov ? cov.email : '', cov ? cov.name : '', slot, admin, 'cancelled — coverage is no longer needed'
+  );
   return respond_(ctx, true, 'CANCELLED', 'Removed ' + periodLabel_(slot.period) + ' coverage need for ' + slot.absentTeacher + '.');
 }
 
@@ -194,28 +220,41 @@ function bulkReleaseSlots(offerIds) {
 
   const baseMs = Date.now();
   const actor = actorName_(ctx, admin);
-  const eventsToAppend = [];
+  const fencedItems = targetSlots.map((slot, idx) => ({
+    slot: slot,
+    built: buildFencedReleaseRow_(slot, admin, actor, baseMs + idx)
+  }));
+  appendEventsBatch_(ctx, fencedItems.map(x => x.built.row));
+  refreshSlots_(ctx);
 
-  targetSlots.forEach((slot, idx) => {
-    eventsToAppend.push([new Date(baseMs + idx * 3), slot.dateStr, slot.offerId, slot.absentTeacher, slot.period, slot.location, ACTIONS.RELEASE, admin, actor]);
+  const rawEvents = ctx._rawEvents || [];
+  const wonSlots = fencedItems
+    .filter(x => findReleaseFenceResult_(rawEvents, x.slot.offerId, x.built.fenceTag).won)
+    .map(x => x.slot);
+  if (wonSlots.length === 0) {
+    return respond_(ctx, false, 'CONFLICT', 'Selected coverage slots were already released or modified concurrently.');
+  }
+
+  const openRows = [];
+  const p2Ms = Date.now();
+  wonSlots.forEach((slot, idx) => {
     const newOfferId = buildOfferId_(slot.dateStr, slot.period, slot.absentTeacher);
-    eventsToAppend.push([new Date(baseMs + idx * 3 + 1), slot.dateStr, newOfferId, slot.absentTeacher, slot.period, slot.location, ACTIONS.OPEN, admin, 'Bulk Re-open']);
+    openRows.push([new Date(p2Ms + idx * 2), slot.dateStr, newOfferId, slot.absentTeacher, slot.period, slot.location, ACTIONS.OPEN, admin, 'Bulk Re-open']);
     if (slot.coverageNote) {
-      eventsToAppend.push([new Date(baseMs + idx * 3 + 2), slot.dateStr, newOfferId, slot.absentTeacher, slot.period, slot.coverageNote, ACTIONS.SLOT_NOTE, admin, actor]);
-    }
-    const superseded = typeof cancelQueuedEmailsForOffer_ === 'function'
-      ? cancelQueuedEmailsForOffer_(slot.offerId, 'Bulk released')
-      : 0;
-    if (superseded === 0 && slot.coveringEmail && slot.coveringEmail !== admin) {
-      sendReleaseNoticeEmail_(slot.coveringEmail, slot.coveringName, slot, admin, 'released and re-opened for others');
+      openRows.push([new Date(p2Ms + idx * 2 + 1), slot.dateStr, newOfferId, slot.absentTeacher, slot.period, slot.coverageNote, ACTIONS.SLOT_NOTE, admin, actor]);
     }
   });
-
-  if (eventsToAppend.length) appendEventsBatch_(ctx, eventsToAppend);
+  appendEventsBatch_(ctx, openRows);
   refreshSlots_(ctx);
+
+  wonSlots.forEach(slot => {
+    cancelOfferEmailsAndMaybeNotify_(
+      slot.offerId, 'Bulk released', slot.coveringEmail, slot.coveringName, slot, admin, 'released and re-opened for others'
+    );
+  });
   return respond_(ctx, true, 'BULK_RELEASED',
-    'Released and re-opened ' + targetSlots.length + ' coverage slot(s).',
-    { releasedCount: targetSlots.length });
+    'Released and re-opened ' + wonSlots.length + ' coverage slot(s).',
+    { releasedCount: wonSlots.length });
 }
 
 /**
@@ -239,23 +278,34 @@ function bulkCancelNeeds(offerIds) {
     return respond_(ctx, false, 'INVALID', 'None of the selected slots were found.');
   }
 
-  const now = new Date();
+  const baseMs = Date.now();
   const actor = actorName_(ctx, admin);
-  const cancelEvents = [];
-
-  targetSlots.forEach(slot => {
-    cancelEvents.push([now, slot.dateStr, slot.offerId, slot.absentTeacher, slot.period, slot.location, ACTIONS.RELEASE, admin, actor]);
-    const superseded = typeof cancelQueuedEmailsForOffer_ === 'function'
-      ? cancelQueuedEmailsForOffer_(slot.offerId, 'Bulk cancelled')
-      : 0;
-    if (!slot.isOpen && superseded === 0 && slot.coveringEmail && slot.coveringEmail !== admin) {
-      sendReleaseNoticeEmail_(slot.coveringEmail, slot.coveringName, slot, admin, 'cancelled — coverage is no longer needed');
-    }
-  });
-
-  if (cancelEvents.length) appendEventsBatch_(ctx, cancelEvents);
+  const fencedItems = targetSlots.map((slot, idx) => ({
+    slot: slot,
+    built: buildFencedReleaseRow_(slot, admin, actor, baseMs + idx)
+  }));
+  appendEventsBatch_(ctx, fencedItems.map(x => x.built.row));
   refreshSlots_(ctx);
+
+  const rawEvents = ctx._rawEvents || [];
+  const wonItems = [];
+  fencedItems.forEach(x => {
+    const res = findReleaseFenceResult_(rawEvents, x.slot.offerId, x.built.fenceTag);
+    if (res.won) wonItems.push({ slot: x.slot, fenceRes: res });
+  });
+  if (wonItems.length === 0) {
+    return respond_(ctx, false, 'CONFLICT', 'Selected coverage needs were already removed concurrently.');
+  }
+
+  wonItems.forEach(item => {
+    const slot = item.slot;
+    const preRel = inspectOfferStateBeforeRelease_(rawEvents, slot.offerId, item.fenceRes.releaseIdx);
+    const cov = preRel.winningClaim || (!slot.isOpen && slot.coveringEmail ? { email: slot.coveringEmail, name: slot.coveringName || slot.coveringEmail } : null);
+    cancelOfferEmailsAndMaybeNotify_(
+      slot.offerId, 'Bulk cancelled', cov ? cov.email : '', cov ? cov.name : '', slot, admin, 'cancelled — coverage is no longer needed'
+    );
+  });
   return respond_(ctx, true, 'BULK_CANCELLED',
-    'Removed ' + targetSlots.length + ' coverage need(s).',
-    { cancelledCount: targetSlots.length });
+    'Removed ' + wonItems.length + ' coverage need(s).',
+    { cancelledCount: wonItems.length });
 }

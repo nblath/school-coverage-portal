@@ -40,7 +40,12 @@ const SEED_DATA_JS = `    const INITIAL_DEMO_ROSTER = [
     let demoArchive = [];
     let demoNotifications = [];
 
-    const getTodayStr = () => new Date().toISOString().split('T')[0];
+    const formatDemoIsoDate = d => [
+      d.getFullYear(),
+      String(d.getMonth() + 1).padStart(2, '0'),
+      String(d.getDate()).padStart(2, '0')
+    ].join('-');
+    const getTodayStr = () => formatDemoIsoDate(new Date());
 
     window.syncDemoUserSelect = function(roster) {
       const sel = document.getElementById('demoUserSelect');
@@ -85,14 +90,12 @@ const SEED_DATA_JS = `    const INITIAL_DEMO_ROSTER = [
       DEMO_ROSTER = JSON.parse(JSON.stringify(INITIAL_DEMO_ROSTER));
       demoAdmins = new Set(['admin@school.edu', 'owner@school.edu']);
       const today = getTodayStr();
-      const past = (daysAgo) => {
-        const d = new Date(); d.setDate(d.getDate() - daysAgo);
-        return d.toISOString().split('T')[0];
+      const shiftSeedDate = delta => {
+        const p = today.split('-').map(Number);
+        return formatDemoIsoDate(new Date(p[0], p[1] - 1, p[2] + delta));
       };
-      const future = (daysAhead) => {
-        const d = new Date(); d.setDate(d.getDate() + daysAhead);
-        return d.toISOString().split('T')[0];
-      };
+      const past = daysAgo => shiftSeedDate(-daysAgo);
+      const future = daysAhead => shiftSeedDate(daysAhead);
       const tomorrow = future(1);
 
       demoArchive = [

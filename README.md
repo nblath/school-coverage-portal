@@ -57,9 +57,9 @@ No command line, terminal, or Node.js required! Both the backend and the entire 
 #### Step 4: Deploy as a Google Workspace Web App
 1. Return to the Apps Script editor and click **Deploy → New deployment** (top-right).
 2. Click the gear icon ⚙️ next to **Select type** and choose **Web app**:
-   - **Description:** `School Coverage Portal v1.0.0`
+   - **Description:** `School Coverage Portal v1.1.0`
    - **Execute as:** **`Me`** *(crucial — allows teachers to use the Web App without needing direct edit access to the underlying Google Sheet)*
-   - **Who has access:** **`Anyone within [Your School Domain]`** *(or **`Anyone`** if using the built-in Email OTP / Google Sign-In verification for external substitutes)*
+   - **Who has access:** **`Anyone within [Your School Domain]`** *(or **`Anyone with Google account`** if using the built-in Email OTP / Google Sign-In verification for external substitutes so Apps Script provides an isolated per-session key)*
 3. Click **Deploy**, copy your **Web App URL**, and share or bookmark it for your faculty!
 
 ![Step 4 — Deploy as Google Workspace Web App](./docs/screenshots/04-deploy-web-app-modal.svg)
@@ -148,17 +148,17 @@ Upgrading your portal never overwrites or wipes your existing `Event_Log`, `Hist
 1. **`Event_Log` (Hidden Write-Only Ledger):** Single source of truth. Every slot open, claim, assignment, swap, release, exemption, and admin action is appended atomically via `appendRow()`.
 2. **`Materialized_View`:** Live daily board computed in formula memory (`FILTER` of active open offers + top-down `ARRAYFORMULA(VLOOKUP(...))` resolving the first chronological claim).
 3. **`Historical_Archive`:** Completed past days, compacted automatically by `midnightArchiveAndReset()`.
-4. **`Stats_View`:** Objective YTD coverage analytics calculated via `=QUERY({Historical_Archive!A2:G; Materialized_View!A2:G}, ...)`.
+4. **`Stats_View`:** Objective YTD coverage analytics calculated via `=IFERROR(QUERY({Historical_Archive!A2:G; Materialized_View!A2:G}, ...), ...)`.
 5. **`Master_Schedule`:** Staff roster, bell schedules (`HR`, `P1–P16`), weekly lab/A-B rules, substitute availability windows, and date-bounded coverage exemptions.
 
 ---
 
 ## Running Offline Verification & Tests
 
-This project includes a comprehensive Node.js test suite (56 unit, race-condition, RL optimality, and security tests) plus structural and Apps Script linters:
+This project includes a comprehensive offline verification suite (140+ unit, race-condition, RL optimality, security, regression, HTTP E2E, and headless browser E2E tests) plus structural and Apps Script linters:
 
 ```bash
-# Run all 56 unit, race-simulation, RL, and security tests
+# Run all unit, race-simulation, RL, security, regression, and E2E tests
 npm test
 
 # Run complete verification (bundle build + ESLint + GAS/HTML lint + <=500 line check + tests)

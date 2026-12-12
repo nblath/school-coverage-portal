@@ -35,8 +35,20 @@
     if (!BUSY_SAFE_ACTIONS.has(a)) {
       window.__activeActionBtn = btn;
     }
+    const clearBtn = () => { if (!busy && window.__activeActionBtn === btn) window.__activeActionBtn = null; };
     const handler = ACTION_HANDLERS[a];
-    if (handler) handler(btn, e);
+    if (handler) {
+      try {
+        const ret = handler(btn, e);
+        if (ret && typeof ret.then === 'function') ret.then(clearBtn, err => { clearBtn(); if (typeof showBanner === 'function') showBanner((err && err.message) || String(err), 'error'); });
+        else clearBtn();
+      } catch (err) {
+        clearBtn();
+        throw err;
+      }
+    } else {
+      clearBtn();
+    }
   });
 
   // Keyboard Navigation (Escape to close modals/menus via ESCAPE_HANDLERS, Arrow keys on tabs, Tab trap in modals)
@@ -190,6 +202,7 @@
 
   async function checkRemoteBoardRevision(forceNow) {
     if (busy || SILENT_REFRESH_IN_FLIGHT || isAnyModalOpen()) return;
+    if (!STATE || !STATE.currentUser) return;
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     const now = Date.now();
     if (!forceNow && (now - LAST_REV_CHECK_TS < 4000)) return;
@@ -240,6 +253,8 @@
       if (typeof applyThemeMode === 'function' && typeof getSavedThemeMode === 'function') applyThemeMode(getSavedThemeMode(), false);
       if (typeof renderScheduleLegendAndQuickFill === 'function') renderScheduleLegendAndQuickFill();
       if (typeof window.syncBellCycleUi === 'function') window.syncBellCycleUi();
+      if (typeof window.syncHeaderEmailBadge === 'function') window.syncHeaderEmailBadge();
+      window.__adminUiHydrateFailed = false;
       return true;
     } catch (_e) {
       return false;
@@ -247,18 +262,26 @@
   };
 
   let HYDRATING_ADMIN_UI = false;
+  window.__adminUiHydrateFailed = false;
   window.ensureAdminUiHydrated = async function() {
     if (HYDRATING_ADMIN_UI || $('tabViewSettings')) return;
     HYDRATING_ADMIN_UI = true;
     try {
       const res = await run('getAdminUiBundle');
-      if (res && res.adminHtml && window.hydrateAdminUi(res.adminHtml) && STATE) {
-        applyState(STATE);
+      if (res && res.adminHtml && window.hydrateAdminUi(res.adminHtml)) {
+        window.__adminUiHydrateFailed = false;
+        if (STATE) applyState(STATE);
         if (typeof scheduleBackgroundTabPrefetch === 'function') scheduleBackgroundTabPrefetch(true);
+        return;
       }
-    } catch (_e) { /* ignore */ } finally {
+      window.__adminUiHydrateFailed = true;
+    } catch (_e) {
+      window.__adminUiHydrateFailed = true;
+    } finally {
       HYDRATING_ADMIN_UI = false;
     }
+    if (STATE) applyState(STATE);
+    if (typeof showBanner === 'function') showBanner('Could not load admin tools; displaying coverage board.', 'warn');
   };
 
   // Init

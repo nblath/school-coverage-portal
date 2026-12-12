@@ -53,38 +53,13 @@ function autoScheduleCoveragePlan(dateStr, offerIds) {
   const slotPools = targetSlots.map(slot => {
     const cleanCandidates = simCtx.roster.list.filter(t => {
       const ev = evaluateTeacherForSlot_(simCtx, t.email, slot);
-      return !ev.hardBlock && !ev.dutyBlock && !ev.isExempt;
+      return !ev.hardBlock && !ev.dutyBlock && !ev.isExempt && getEvalAutoScheduleRule_(ev) !== 'EXCLUDE';
     });
     return { slot: slot, cleanCount: cleanCandidates.length };
   }).sort((a, b) => a.cleanCount - b.cleanCount || compareSlots_(a.slot, b.slot));
 
   const rawAssignments = [];
   const subMax = typeof getSubMaxClasses_ === 'function' ? getSubMaxClasses_() : 7;
-
-  const sortEvaluated = (a, b) => {
-    const aHard = a.evaluation.hardBlock ? 1 : 0;
-    const bHard = b.evaluation.hardBlock ? 1 : 0;
-    if (aHard !== bHard) return aHard - bHard;
-    const aEx = a.evaluation.isExempt ? 1 : 0;
-    const bEx = b.evaluation.isExempt ? 1 : 0;
-    if (aEx !== bEx) return aEx - bEx;
-    const aDuty = a.evaluation.dutyBlock ? 1 : 0;
-    const bDuty = b.evaluation.dutyBlock ? 1 : 0;
-    if (aDuty !== bDuty) return aDuty - bDuty;
-    const aLunch = a.evaluation.scheduleKind === 'LUNCH' ? 1 : 0;
-    const bLunch = b.evaluation.scheduleKind === 'LUNCH' ? 1 : 0;
-    if (aLunch !== bLunch) return aLunch - bLunch;
-    const aSub = (a.evaluation.isSub && a.evaluation.projectedCount <= subMax && !(a.rl.pacing && a.rl.pacing.streakWithSlot >= 6)) ? 1 : 0;
-    const bSub = (b.evaluation.isSub && b.evaluation.projectedCount <= subMax && !(b.rl.pacing && b.rl.pacing.streakWithSlot >= 6)) ? 1 : 0;
-    if (aSub !== bSub) return bSub - aSub;
-    if (a.evaluation.projectedCount !== b.evaluation.projectedCount) {
-      return a.evaluation.projectedCount - b.evaluation.projectedCount;
-    }
-    const aLong = (a.rl.pacing && a.rl.pacing.createsLongStreak) ? 1 : 0;
-    const bLong = (b.rl.pacing && b.rl.pacing.createsLongStreak) ? 1 : 0;
-    if (aLong !== bLong) return aLong - bLong;
-    return (b.rl.rlScore - a.rl.rlScore) || a.teacher.name.localeCompare(b.teacher.name);
-  };
 
   slotPools.forEach(item => {
     const slot = item.slot;
@@ -94,36 +69,23 @@ function autoScheduleCoveragePlan(dateStr, offerIds) {
       const ev = evaluateTeacherForSlot_(simCtx, t.email, simSlot);
       const rl = scoreCandidateBandit_(simCtx, t.email, ev, simSlot);
       return { teacher: t, evaluation: ev, rl: rl };
-    }).sort(sortEvaluated);
+    }).sort((a, b) => sortAutoCandidates_(a, b, subMax));
 
-    // Never auto-pick double-booked or exempt teachers
-    const candidates = allEvaluated.filter(c => !c.evaluation.hardBlock && !c.evaluation.isExempt);
+    // Never auto-pick double-booked, exempt, or EXCLUDE-rule teachers
+    const candidates = allEvaluated.filter(c =>
+      !c.evaluation.hardBlock && !c.evaluation.isExempt && getEvalAutoScheduleRule_(c.evaluation) !== 'EXCLUDE'
+    );
 
-    const toCandidateSummary = c => ({
-      email: c.teacher.email, name: c.teacher.name, department: c.teacher.department,
-      role: c.teacher.role || 'TEACHER', isSub: !!c.evaluation.isSub,
-      rlScore: c.rl.rlScore, matchBadge: c.rl.matchBadge, reasons: c.rl.reasons, pacing: c.rl.pacing,
-      scheduleValue: c.evaluation.scheduleValue || 'Free', scheduleKind: c.evaluation.scheduleKind,
-      hardBlock: c.evaluation.hardBlock, dutyBlock: c.evaluation.dutyBlock,
-      isExempt: c.evaluation.isExempt, exemption: c.evaluation.exemption || null, periods: c.teacher.periods
-    });
-
-    const allCandidates = allEvaluated.map(toCandidateSummary);
+    const allCandidates = allEvaluated.map(toAutoCandidateSummary_);
     const chosen = candidates[0] || null;
-    const alternatives = candidates.map(toCandidateSummary);
+    const alternatives = candidates.map(toAutoCandidateSummary_);
 
     if (chosen) {
       simSlot.isOpen = false;
       simSlot.coveringEmail = chosen.teacher.email;
       simSlot.coveringName = chosen.teacher.name;
 
-      const recObj = {
-        email: chosen.teacher.email, name: chosen.teacher.name, department: chosen.teacher.department,
-        role: chosen.teacher.role || 'TEACHER', isSub: !!chosen.evaluation.isSub,
-        scheduleValue: chosen.evaluation.scheduleValue || 'Free',
-        rlScore: chosen.rl.rlScore, matchBadge: chosen.rl.matchBadge, reasons: chosen.rl.reasons, pacing: chosen.rl.pacing
-      };
-
+      const recObj = buildAutoRecObj_(chosen.teacher, chosen.evaluation, chosen.rl);
       rawAssignments.push({
         offerId: slot.offerId,
         dateStr: slot.dateStr,
@@ -157,9 +119,9 @@ function autoScheduleCoveragePlan(dateStr, offerIds) {
         recommended: null,
         rlScore: 0,
         matchBadge: 'NO CANDIDATE',
-        reasons: ['No teachers available without a hard class/absence conflict or active exemption.'],
+        reasons: ['No teachers available without a hard class/absence conflict, exclusion rule, or active exemption.'],
         pacing: null,
-        warnings: ['All non-exempt staff are teaching or already covering during this period.'],
+        warnings: ['All non-exempt staff are teaching, excluded, or already covering during this period.'],
         dutyOverride: false,
         alternatives: [],
         allCandidates: allCandidates,
@@ -169,82 +131,7 @@ function autoScheduleCoveragePlan(dateStr, offerIds) {
   });
 
   // 2-Opt Pairwise Swap Pass across assigned slots on day
-  for (let i = 0; i < rawAssignments.length; i++) {
-    const aI = rawAssignments[i];
-    if (aI.status !== 'ASSIGNED' || !aI.assignedTeacher) continue;
-    for (let j = i + 1; j < rawAssignments.length; j++) {
-      const aJ = rawAssignments[j];
-      if (aJ.status !== 'ASSIGNED' || !aJ.assignedTeacher) continue;
-      if (aI.period === aJ.period) continue;
-      if (aI.assignedTeacher.email === aJ.assignedTeacher.email) continue;
-
-      const slot_i = simSlots.find(s => s.offerId === aI.offerId);
-      const slot_j = simSlots.find(s => s.offerId === aJ.offerId);
-      if (!slot_i || !slot_j) continue;
-
-      const tA = simCtx.roster.byEmail[aI.assignedTeacher.email];
-      const tB = simCtx.roster.byEmail[aJ.assignedTeacher.email];
-      if (!tA || !tB) continue;
-
-      const tACoversJ = simSlots.some(s => s.offerId !== slot_i.offerId && s.offerId !== slot_j.offerId && s.dateStr === slot_j.dateStr && !s.isOpen && s.period === slot_j.period && s.coveringEmail === tA.email);
-      const tBCoversI = simSlots.some(s => s.offerId !== slot_i.offerId && s.offerId !== slot_j.offerId && s.dateStr === slot_i.dateStr && !s.isOpen && s.period === slot_i.period && s.coveringEmail === tB.email);
-      if (tACoversJ || tBCoversI) continue;
-
-      // Temporarily swap in simSlots
-      slot_i.coveringEmail = tB.email;
-      slot_i.coveringName = tB.name;
-      slot_j.coveringEmail = tA.email;
-      slot_j.coveringName = tA.name;
-
-      const evA_swapped = evaluateTeacherForSlot_(simCtx, tA.email, slot_j);
-      const evB_swapped = evaluateTeacherForSlot_(simCtx, tB.email, slot_i);
-
-      if (evA_swapped.hardBlock || evA_swapped.isExempt || evA_swapped.dutyBlock ||
-          evB_swapped.hardBlock || evB_swapped.isExempt || evB_swapped.dutyBlock) {
-        slot_i.coveringEmail = tA.email;
-        slot_i.coveringName = tA.name;
-        slot_j.coveringEmail = tB.email;
-        slot_j.coveringName = tB.name;
-        continue;
-      }
-
-      const rlA_swapped = scoreCandidateBandit_(simCtx, tA.email, evA_swapped, slot_j);
-      const rlB_swapped = scoreCandidateBandit_(simCtx, tB.email, evB_swapped, slot_i);
-
-      const currScoreA = aI.rlScore;
-      const currScoreB = aJ.rlScore;
-      const currLongA = !!(aI.pacing && aI.pacing.createsLongStreak);
-      const currLongB = !!(aJ.pacing && aJ.pacing.createsLongStreak);
-      const newLongA = !!(rlA_swapped.pacing && rlA_swapped.pacing.createsLongStreak);
-      const newLongB = !!(rlB_swapped.pacing && rlB_swapped.pacing.createsLongStreak);
-      const introducesLongStreak = (!currLongA && newLongA) || (!currLongB && newLongB);
-
-      if ((rlA_swapped.rlScore + rlB_swapped.rlScore) > (currScoreA + currScoreB) + 2 && !introducesLongStreak) {
-        const applySwapped_ = (item, teacher, ev, rl) => {
-          const recObj = {
-            email: teacher.email, name: teacher.name, department: teacher.department,
-            scheduleValue: ev.scheduleValue || 'Free', rlScore: rl.rlScore,
-            matchBadge: rl.matchBadge, reasons: rl.reasons, pacing: rl.pacing
-          };
-          item.assignedTeacher = recObj;
-          item.recommended = recObj;
-          item.rlScore = rl.rlScore;
-          item.matchBadge = rl.matchBadge;
-          item.reasons = rl.reasons;
-          item.pacing = rl.pacing;
-          item.warnings = ev.flags.map(f => f.message);
-          item.dutyOverride = ev.dutyBlock;
-        };
-        applySwapped_(rawAssignments[i], tB, evB_swapped, rlB_swapped);
-        applySwapped_(rawAssignments[j], tA, evA_swapped, rlA_swapped);
-      } else {
-        slot_i.coveringEmail = tA.email;
-        slot_i.coveringName = tA.name;
-        slot_j.coveringEmail = tB.email;
-        slot_j.coveringName = tB.name;
-      }
-    }
-  }
+  runTwoOptSwapPass_(simCtx, simSlots, rawAssignments);
 
   // Sort assignments back into chronological bell-schedule order for clean UI display
   const assignments = rawAssignments.sort((a, b) => periodRank_(a.period) - periodRank_(b.period) || a.absentTeacher.localeCompare(b.absentTeacher));
@@ -312,11 +199,12 @@ function applyAutoSchedulePlan(assignments, options) {
     }
 
     const ev = evaluateTeacherForSlot_(simCtx, teacher.email, simSlot);
-    const allowHardOrExemptOverride = !!(item.override === true && (opts.acknowledgeWarnings || item.acknowledgeWarnings));
-    if ((ev.hardBlock || ev.isExempt) && !allowHardOrExemptOverride) {
+    const allowOverride = !!(item.override === true && (opts.acknowledgeWarnings || item.acknowledgeWarnings));
+    if ((ev.hardBlock || ev.isExempt || ev.dutyBlock) && !allowOverride) {
+      const dutyMsg = (ev.flags.find(f => f.code === STATUS.CONFLICT_DUTY) || {}).message || 'Scheduled for Cafeteria/Hall Duty';
       const reasonMsg = ev.isExempt
         ? ('Teacher is exempt from coverage: ' + (ev.exemption ? ev.exemption.label : 'Exempt'))
-        : ('Conflict / double-booked: ' + (ev.busyReasons || 'Busy'));
+        : (ev.hardBlock ? ('Conflict / double-booked: ' + (ev.busyReasons || 'Busy')) : dutyMsg);
       results.push({ offerId: offerId, ok: false, error: reasonMsg });
       return;
     }
@@ -326,7 +214,13 @@ function applyAutoSchedulePlan(assignments, options) {
     simSlot.coveringEmail = teacher.email;
     simSlot.coveringName = teacher.name;
 
-    const claimLoc = cleanText_(slot.location + ' [ASSIGN_BY:' + admin + '|' + actorName_(ctx, admin) + ']', 180);
+    const adminName = actorName_(ctx, admin);
+    const claimLoc = typeof formatAssignedLocation_ === 'function'
+      ? formatAssignedLocation_(slot.location, admin, adminName)
+      : (function () {
+        const tag = ' [ASSIGN_BY:' + cleanText_(admin, 60) + '|' + cleanText_(adminName, 60) + ']';
+        return cleanText_(slot.location, Math.max(10, 180 - tag.length)) + tag;
+      })();
     claimEvents.push([now, slot.dateStr, slot.offerId, slot.absentTeacher, slot.period, claimLoc, ACTIONS.CLAIM, teacher.email, teacher.name]);
     pendingClaims.push({ slot: slot, teacher: teacher });
   });
@@ -335,6 +229,7 @@ function applyAutoSchedulePlan(assignments, options) {
     const errSummary = results.map(r => r.error).filter(Boolean).join('; ') || 'No valid assignments could be applied.';
     return respond_(ctx, false, 'BLOCKED', 'Auto-Schedule blocked: ' + errSummary, {
       successCount: 0,
+      failedCount: results.length,
       totalRequested: assignments.length,
       results: results
     });
@@ -358,9 +253,16 @@ function applyAutoSchedulePlan(assignments, options) {
     }
   });
 
-  return respond_(ctx, successCount > 0, successCount > 0 ? 'PLAN_APPLIED' : 'CONFLICT',
-    'Auto-Schedule applied: ' + successCount + ' of ' + assignments.length + ' coverage slot(s) assigned and confirmed.',
-    { successCount: successCount, totalRequested: assignments.length, results: results });
+  const failedResults = results.filter(r => !r.ok);
+  const failedCount = failedResults.length;
+  const status = successCount > 0 ? (failedCount > 0 ? 'PLAN_PARTIAL' : 'PLAN_APPLIED') : 'CONFLICT';
+  let msg = 'Auto-Schedule applied: ' + successCount + ' of ' + assignments.length + ' coverage slot(s) assigned and confirmed.';
+  if (failedCount > 0) {
+    const errList = failedResults.map(r => r.error).filter(Boolean).slice(0, 3).join('; ');
+    msg += ' (' + failedCount + ' skipped: ' + (errList || 'Conflict') + ')';
+  }
+  return respond_(ctx, successCount > 0, status, msg,
+    { successCount: successCount, failedCount: failedCount, totalRequested: assignments.length, results: results });
 }
 
 /**
@@ -381,54 +283,57 @@ function evaluateSlotOptimality_(ctx, slot, excludeEmailsSet) {
   let bestAlt = null;
   const covEmail = String(slot.coveringEmail).toLowerCase();
   const rosterList = (simCtx.roster && simCtx.roster.list) ? simCtx.roster.list : [];
-  const allowLunchAlt = currEval.scheduleKind === 'LUNCH' || currEval.hardBlock || currEval.dutyBlock || currEval.isExempt;
+  const currRule = getEvalAutoScheduleRule_(currEval);
+  const allowLunchAlt = currEval.scheduleKind === 'LUNCH' || currRule === 'AVOID' || currEval.hardBlock || currEval.dutyBlock || currEval.isExempt;
 
   for (let i = 0; i < rosterList.length; i++) {
     const t = rosterList[i];
     const emLow = t.email.toLowerCase();
     if (emLow === covEmail || (excludeEmailsSet && excludeEmailsSet[emLow])) continue;
     const altEval = evaluateTeacherForSlot_(simCtx, t.email, openSimSlot);
-    if (altEval.hardBlock || altEval.dutyBlock || altEval.isExempt || (altEval.scheduleKind === 'LUNCH' && !allowLunchAlt)) continue;
+    const altRule = getEvalAutoScheduleRule_(altEval);
+    if (altEval.hardBlock || altEval.dutyBlock || altEval.isExempt || altRule === 'EXCLUDE') continue;
+    if ((altEval.scheduleKind === 'LUNCH' || altRule === 'AVOID') && !allowLunchAlt) continue;
     const isGoodSub = altEval.isSub && altEval.projectedCount <= subMax && !(altEval.pacing && altEval.pacing.streakWithSlot >= 6);
     const isGoodTeacher = !altEval.isSub && altEval.projectedCount === 1 && !(altEval.pacing && altEval.pacing.createsLongStreak);
     if (!isGoodSub && !isGoodTeacher) continue;
 
     const altRl = scoreCandidateBandit_(simCtx, t.email, altEval, openSimSlot);
-    const sameTier = !!altEval.isSub === (bestAlt ? !!bestAlt.eval.isSub : false);
-    const tieBetter = bestAlt && sameTier && altRl.rlScore === bestAlt.rl.rlScore &&
-      ((altEval.scheduleKind === 'PREP' && bestAlt.eval.scheduleKind !== 'PREP') ||
-       (altEval.scheduleKind === bestAlt.eval.scheduleKind && t.name.localeCompare(bestAlt.teacher.name) < 0));
-    if (!bestAlt || (altEval.isSub && !bestAlt.eval.isSub) || (sameTier && (altRl.rlScore > bestAlt.rl.rlScore || tieBetter))) {
-      bestAlt = { teacher: t, eval: altEval, rl: altRl };
+    const cand = { teacher: t, eval: altEval, rl: altRl };
+    if (isBetterOptimalityAlt_(cand, bestAlt)) {
+      bestAlt = cand;
     }
   }
 
   if (!bestAlt) return null;
 
   const issues = [];
+  const currLostPrep = !currIsSub && (currEval.scheduleKind === 'PREP' || currEval.scheduleKind === 'FREE') && !!(currEval.pacing && currEval.pacing.losesLastPrep);
+  const bestIsAvoid = bestAlt.eval.scheduleKind === 'LUNCH' || getEvalAutoScheduleRule_(bestAlt.eval) === 'AVOID';
   if (currEval.hardBlock) issues.push('Current teacher is double-booked (' + (currEval.scheduleValue || 'teaching/covering') + ')');
   if (currEval.isExempt) issues.push('Current teacher has an active coverage exemption');
   if (currIsSub && currEval.projectedCount > subMax) issues.push('Current substitute is covering ' + currEval.projectedCount + ' periods today (exceeds substitute max of ' + subMax + ')');
   if (!currIsSub && currEval.projectedCount >= 3) issues.push('Current teacher is covering ' + currEval.projectedCount + ' classes today');
   if (currEval.pacing && currEval.pacing.streakWithSlot >= 5) issues.push('Creates a ' + currEval.pacing.streakWithSlot + '-period back-to-back marathon (' + currEval.pacing.streakRangeLabel + ') without a break');
   if (currEval.dutyBlock) issues.push('Current teacher is pulled from Cafeteria/Hall Duty');
-  if (bestAlt.eval.scheduleKind !== 'LUNCH' && currEval.scheduleKind === 'LUNCH') issues.push("Covers during current teacher's scheduled Lunch");
+  if (!bestIsAvoid && currEval.scheduleKind === 'LUNCH') issues.push("Covers during current teacher's scheduled Lunch");
+  else if (!bestIsAvoid && currRule === 'AVOID') issues.push('Scheduled for ' + (currEval.scheduleValue || 'restricted period') + ' (Avoid auto-schedule)');
   if (!currIsSub && currEval.projectedCount === 2) issues.push('Current teacher is covering a 2nd class today');
   if (!currIsSub && currEval.pacing && currEval.pacing.streakWithSlot === 4) issues.push('Creates a 4-period back-to-back streak (' + currEval.pacing.streakRangeLabel + ') without a break');
-  if (!currIsSub && currEval.pacing && currEval.pacing.losesLastPrep) issues.push("Uses current teacher's only Prep period today");
-  const subAvailableForTeacher = !currIsSub && bestAlt.eval.isSub && bestAlt.eval.scheduleKind !== 'LUNCH';
+  if (currLostPrep) issues.push("Uses current teacher's only Prep period today");
+  const subAvailableForTeacher = !currIsSub && bestAlt.eval.isSub && !bestIsAvoid;
   if (subAvailableForTeacher) {
     const teacherBreakLabel = currEval.scheduleKind === 'LUNCH' ? 'Lunch' : (currEval.scheduleKind === 'PREP' ? 'Prep period' : 'schedule');
     issues.push('Building substitute ' + bestAlt.teacher.name + ' is unassigned this period — swap to preserve ' + (slot.coveringName || 'teacher') + "'s " + teacherBreakLabel);
   }
 
   const scoreDelta = bestAlt.rl.rlScore - currRl.rlScore;
-  const lunchFixable = currEval.scheduleKind === 'LUNCH' && bestAlt.eval.scheduleKind !== 'LUNCH';
+  const lunchFixable = (currEval.scheduleKind === 'LUNCH' || currRule === 'AVOID') && !bestIsAvoid;
 
   let severity = null;
   if (currEval.hardBlock || currEval.isExempt || (currIsSub ? currEval.projectedCount > subMax : currEval.projectedCount >= 3) || (currEval.pacing && currEval.pacing.streakWithSlot >= 5)) {
     severity = 'HIGH';
-  } else if (subAvailableForTeacher || ((currEval.dutyBlock || lunchFixable || (!currIsSub && currEval.projectedCount === 2) || (!currIsSub && currEval.pacing && (currEval.pacing.streakWithSlot === 4 || currEval.pacing.losesLastPrep))) && scoreDelta >= 8)) {
+  } else if (subAvailableForTeacher || ((currEval.dutyBlock || lunchFixable || (!currIsSub && currEval.projectedCount === 2) || (!currIsSub && currEval.pacing && currEval.pacing.streakWithSlot === 4) || currLostPrep) && scoreDelta >= 8)) {
     severity = 'MEDIUM';
   } else if (scoreDelta >= 18) {
     severity = 'LOW';

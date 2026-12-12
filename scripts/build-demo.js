@@ -22,11 +22,12 @@ const { ENGINE_EXTRAS_JS } = require('./demo/engine-extras');
 const { MOCK_GAS_RUNTIME_JS } = require('./demo/mock-gas-runtime');
 const { ENGINE_DASHBOARD_JS } = require('./demo/engine-dashboard');
 const { ENGINE_ADVISORY_JS } = require('./demo/engine-advisory');
+const { ENGINE_PARITY_JS } = require('./demo/engine-parity');
 
 const ENGINE_SCRIPT = [
   '  <!-- Client-Side Engine Simulation for Standalone Demo -->',
   '  <script>',
-  [SEED_DATA_JS, ENGINE_EXTRAS_JS, ENGINE_CORE_JS, MOCK_GAS_RUNTIME_JS, ENGINE_EVALUATE_JS, ENGINE_DASHBOARD_JS, ENGINE_ADVISORY_JS].join('\n\n'),
+  [SEED_DATA_JS, ENGINE_EXTRAS_JS, ENGINE_CORE_JS, MOCK_GAS_RUNTIME_JS, ENGINE_EVALUATE_JS, ENGINE_DASHBOARD_JS, ENGINE_ADVISORY_JS, ENGINE_PARITY_JS].join('\n\n'),
   '  </script>',
   ''
 ].join('\n');

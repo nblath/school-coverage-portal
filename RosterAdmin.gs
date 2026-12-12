@@ -9,41 +9,32 @@
 // Master Schedule UI Editor & Guided CSV/TSV Import & Merge Engine
 // ============================================================================
 
-function teacherToRow_(t, maxPeriodsOpt) {
-  const email = sanitizeFormula_(cleanText_(t.email, 120).toLowerCase());
-  const name = sanitizeFormula_(cleanText_(t.name, 100));
-  const dept = sanitizeFormula_(cleanText_(t.department || 'General', 80));
-  const hr = sanitizeFormula_(cleanText_(t.homeroom || (t.periods && t.periods.HR) || '', 60));
-  const rUp = String(t.role || 'TEACHER').trim().toUpperCase();
-  const role = (rUp === 'ADMIN' || rUp === 'SUB') ? rUp : 'TEACHER';
-  const exemptStart = sanitizeFormula_(cleanText_(t.exemptStart || '', 20));
-  const exemptUntil = sanitizeFormula_(cleanText_(t.exemptUntil || '', 20));
-  const exemptReason = sanitizeFormula_(cleanText_(t.exemptReason || '', 200));
-  const row = [email, name, dept, hr];
-  for (let i = 1; i <= 9; i++) {
-    const val = (t.periods && t.periods[String(i)]) || '';
-    row.push(sanitizeFormula_(cleanText_(val, 100)));
-  }
-  row.push(role, exemptStart, exemptUntil, exemptReason);
-  const maxP = Number(maxPeriodsOpt) || 9;
-  for (let i = 10; i <= maxP; i++) {
-    const val = (t.periods && t.periods[String(i)]) || '';
-    row.push(sanitizeFormula_(cleanText_(val, 100)));
-  }
-  return row;
-}
-
-function writeRosterRows_(ss, teacherList) {
+function writeRosterRows_(ss, teacherList, prevRosterOpt) {
   const sheet = ensureSheet_(ss, SHEETS.ROSTER, HEADERS.Master_Schedule);
+  const prevList = Array.isArray(prevRosterOpt) ? prevRosterOpt : readRoster_(sheet).list;
   sheet.getRange('O:P').setNumberFormat('@');
   const sorted = teacherList.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
-  let maxP = 9;
+  const ps = typeof getPortalSettings_ === 'function' ? getPortalSettings_() : null;
+  const cfgMaxP = ps ? (parseInt(ps.maxPeriods, 10) || 9) : 9;
+  let maxP = Math.max(9, Math.min(16, cfgMaxP));
   sorted.forEach(t => {
     for (let i = 10; i <= 16; i++) {
       if (t && t.periods && String(t.periods[String(i)] || '').trim()) maxP = Math.max(maxP, i);
     }
   });
   const totalCols = 17 + (maxP - 9);
+  if (sheet.getMaxColumns() < totalCols) {
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), totalCols - sheet.getMaxColumns());
+  }
+  const headers = HEADERS.Master_Schedule.slice();
+  for (let p = 10; p <= maxP; p++) headers.push('P' + p);
+  const headerRange = sheet.getRange(1, 1, 1, totalCols);
+  const curHeaders = headerRange.getValues()[0].map(v => String(v).trim());
+  if (curHeaders.join('|') !== headers.join('|')) {
+    headerRange.setValues([headers]);
+  }
+  headerRange.setFontWeight('bold').setBackground('#f1f5f9');
+
   const lr = sheet.getLastRow();
   if (lr > 1) {
     sheet.getRange(2, 1, lr - 1, Math.max(totalCols, sheet.getLastColumn() || 17)).clearContent();
@@ -52,14 +43,7 @@ function writeRosterRows_(ss, teacherList) {
     const rows = sorted.map(t => teacherToRow_(t, maxP));
     sheet.getRange(2, 1, rows.length, totalCols).setValues(rows);
   }
-  // Sync ADMIN role teachers with ADMIN_EMAILS property
-  const propSet = new Set(getAdminEmailsFromProps_());
-  sorted.forEach(t => {
-    const em = String(t.email || '').trim().toLowerCase();
-    if (!em) return;
-    if (String(t.role || '').toUpperCase() === 'ADMIN') propSet.add(em);
-  });
-  saveAdminEmailsToProps_(Array.from(propSet));
+  syncAdminEmailsOnRosterSave_(prevList, sorted);
   SpreadsheetApp.flush();
   if (typeof publishBoardRevision_ === 'function') publishBoardRevision_();
 }
@@ -76,36 +60,76 @@ function saveTeacherScheduleRow(teacherObj) {
     throw new Error('Invalid teacher schedule payload.');
   }
   const rawEmail = cleanText_(teacherObj.email, 120).toLowerCase();
+  const prevRaw = cleanText_(teacherObj.previousEmail, 120).toLowerCase();
   const rawName = cleanText_(teacherObj.name, 100);
   const rUp = String(teacherObj.role || '').trim().toUpperCase();
   const isSubReq = rUp === 'SUB';
   let email = rawEmail;
   if (isSubReq && (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
-    if (!rawName) throw new Error('Please provide the substitute\'s full name.');
-    const slug = rawName.toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '') || 'substitute';
-    email = 'sub.' + slug + '@no-email.local';
+    if (prevRaw && /@no-email\.local$/i.test(prevRaw)) {
+      email = prevRaw;
+    } else {
+      if (!rawName) throw new Error('Please provide the substitute\'s full name.');
+      const slug = rawName.toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '') || 'substitute';
+      email = 'sub.' + slug + '@no-email.local';
+    }
   } else if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new Error('Please provide a valid school email address.');
   }
   const name = rawName || email.split('@')[0];
   const dept = cleanText_(teacherObj.department, 80) || 'General';
-  const hr = cleanText_(teacherObj.homeroom != null ? teacherObj.homeroom : (teacherObj.periods && teacherObj.periods.HR), 60);
 
-  const list = ctx.roster.list.slice();
-  const idx = list.findIndex(t => t.email === email);
+  const prevList = ctx.roster.list;
+  const list = prevList.slice();
+  let idx = list.findIndex(t => t.email === email);
+  let upgradedFromNoEmail = false;
+
+  if (prevRaw && prevRaw !== email) {
+    if (!/@no-email\.local$/i.test(prevRaw)) {
+      throw new Error('Only placeholder @no-email.local substitute accounts may change email via previousEmail.');
+    }
+    const prevIdx = list.findIndex(t => t.email === prevRaw);
+    if (prevIdx === -1) {
+      throw new Error('Original substitute record not found: ' + prevRaw);
+    }
+    if (idx !== -1) {
+      throw new Error('A staff member with email "' + email + '" already exists in Master_Schedule.');
+    }
+    const hasActiveFutureSlot = (ctx.slots || []).some(s =>
+      s.dateStr >= ctx.today && (s.coveringEmail === prevRaw || s.absentEmail === prevRaw)
+    );
+    if (hasActiveFutureSlot && teacherObj.forceEmailUpgrade !== true) {
+      throw new Error(
+        'Safety Block: ' + list[prevIdx].name + ' (' + prevRaw + ') has active coverage or absence slots on or after ' +
+        ctx.today + '. Reassign or release those slots before upgrading their email address.'
+      );
+    }
+    idx = prevIdx;
+    upgradedFromNoEmail = true;
+  }
+
   const existing = idx !== -1 ? list[idx] : null;
-
   const canManageAdmins = RBAC.hasPermission(admin, PERMISSIONS.MANAGE_ADMINS, ctx);
   const requestedRole = teacherObj.role !== undefined
     ? ((rUp === 'ADMIN' || rUp === 'SUB') ? rUp : 'TEACHER')
     : (existing ? (existing.role || 'TEACHER') : 'TEACHER');
   const oldRole = existing ? (existing.role || 'TEACHER') : 'TEACHER';
   const role = ((requestedRole === 'ADMIN' || oldRole === 'ADMIN') && requestedRole !== oldRole && !canManageAdmins) ? oldRole : requestedRole;
+  const demoteCheck = validateRosterAdminDemotion_(ctx, admin, email, oldRole, role);
 
+  const incomingPeriods = (teacherObj.periods && typeof teacherObj.periods === 'object') ? teacherObj.periods : {};
+  const hasIncomingHr = teacherObj.homeroom !== undefined || Object.prototype.hasOwnProperty.call(incomingPeriods, 'HR');
+  const hr = hasIncomingHr
+    ? cleanText_(teacherObj.homeroom != null ? teacherObj.homeroom : incomingPeriods.HR, 60)
+    : (existing ? (existing.homeroom || '') : '');
   const periods = { HR: hr };
   for (let i = 1; i <= 16; i++) {
-    const val = cleanText_(teacherObj.periods && teacherObj.periods[String(i)], 100);
-    if (i <= 9 || val) periods[String(i)] = val;
+    const pk = String(i);
+    const hasKey = Object.prototype.hasOwnProperty.call(incomingPeriods, pk);
+    const val = hasKey
+      ? cleanText_(incomingPeriods[pk], 100)
+      : (existing && existing.periods && existing.periods[pk] ? String(existing.periods[pk]) : '');
+    if (i <= 9 || val) periods[pk] = val;
   }
 
   let exemptStart = teacherObj.exemptStart !== undefined
@@ -118,12 +142,18 @@ function saveTeacherScheduleRow(teacherObj) {
     ? cleanText_(teacherObj.exemptReason, 200)
     : (existing ? (existing.exemptReason || '') : '');
 
+  const wasSub = Boolean(existing && (oldRole === 'SUB' || /^\[SUB_DAYS:/i.test(existing.exemptReason || '')));
   if (role === 'SUB' && (teacherObj.subDays !== undefined || teacherObj.subStart !== undefined || teacherObj.subUntil !== undefined || teacherObj.subNote !== undefined)) {
     exemptStart = cleanText_(teacherObj.subStart !== undefined ? teacherObj.subStart : teacherObj.exemptStart, 20);
     exemptUntil = cleanText_(teacherObj.subUntil !== undefined ? teacherObj.subUntil : teacherObj.exemptUntil, 20);
     exemptReason = typeof encodeSubReasonWithDays_ === 'function'
       ? encodeSubReasonWithDays_(teacherObj.subNote || 'Visiting Substitute', teacherObj.subDays)
       : cleanText_(teacherObj.exemptReason, 200);
+  } else {
+    const cleaned = applySubPromotionCleanup_(wasSub, role, existing, teacherObj, exemptStart, exemptUntil, exemptReason);
+    exemptStart = cleaned.exemptStart;
+    exemptUntil = cleaned.exemptUntil;
+    exemptReason = cleaned.exemptReason;
   }
 
   const updated = {
@@ -141,8 +171,9 @@ function saveTeacherScheduleRow(teacherObj) {
   if (isNew) list.push(updated);
   else list[idx] = updated;
 
-  writeRosterRows_(ctx.ss, list);
+  writeRosterRows_(ctx.ss, list, prevList);
   clearAdminCache_(email);
+  if (upgradedFromNoEmail) clearAdminCache_(prevRaw);
 
   appendEvent_(ctx, [
     new Date(),
@@ -175,43 +206,9 @@ function saveTeacherScheduleRow(teacherObj) {
   return {
     ok: true,
     isNew: isNew,
-    message: (isNew ? 'Added ' : 'Updated ') + name + ' (' + email + ') in Master_Schedule.',
+    message: (isNew ? 'Added ' : 'Updated ') + name + ' (' + email + ') in Master_Schedule.' + (demoteCheck.warning || ''),
     scheduleData: getMasterScheduleData()
   };
-}
-
-const ROSTER_BACKUP_PROP_KEY_ = 'ROSTER_BACKUP_JSON';
-
-function saveRosterBackupSnapshot_(ctx, actor, reason) {
-  try {
-    if (!ctx || !ctx.roster || !Array.isArray(ctx.roster.list) || !ctx.roster.list.length) return;
-    const payload = {
-      timestamp: Utilities.formatDate(new Date(), ctx.tz || 'America/New_York', 'yyyy-MM-dd HH:mm:ss'),
-      actor: String(actor || ''),
-      reason: String(reason || 'Roster modification'),
-      teacherCount: ctx.roster.list.length,
-      teachers: ctx.roster.list.map(t => ({
-        email: t.email, name: t.name, department: t.department, homeroom: t.homeroom || '',
-        role: t.role || 'TEACHER', periods: t.periods || {},
-        exemptStart: t.exemptStart || '', exemptUntil: t.exemptUntil || '', exemptReason: t.exemptReason || ''
-      }))
-    };
-    PropertiesService.getScriptProperties().setProperty(ROSTER_BACKUP_PROP_KEY_, JSON.stringify(payload));
-  } catch (_e) {
-    // Non-fatal if ScriptProperties quota exceeded
-  }
-}
-
-function getRosterBackupMeta_() {
-  try {
-    const raw = PropertiesService.getScriptProperties().getProperty(ROSTER_BACKUP_PROP_KEY_);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || !Array.isArray(parsed.teachers) || !parsed.teachers.length) return null;
-    return { timestamp: parsed.timestamp || '', actor: parsed.actor || '', reason: parsed.reason || '', teacherCount: parsed.teachers.length };
-  } catch (_e) {
-    return null;
-  }
 }
 
 /**
@@ -222,15 +219,13 @@ function restoreRosterBackup() {
   const ctx = loadContext_(admin);
   RBAC.requirePermission(admin, PERMISSIONS.MANAGE_SCHEDULE, ctx);
 
-  const raw = PropertiesService.getScriptProperties().getProperty(ROSTER_BACKUP_PROP_KEY_);
-  if (!raw) throw new Error('No Master_Schedule backup snapshot is available to restore.');
-  let parsed = null;
-  try { parsed = JSON.parse(raw); } catch (_e) { throw new Error('Stored Master_Schedule backup snapshot is invalid.'); }
-  if (!parsed || !Array.isArray(parsed.teachers) || !parsed.teachers.length) {
-    throw new Error('Stored Master_Schedule backup snapshot is empty.');
-  }
+  const parsed = loadRosterBackupPayload_();
+  const prevList = ctx.roster.list.slice();
+  writeRosterRows_(ctx.ss, parsed.teachers, prevList);
+  prevList.concat(parsed.teachers).forEach(t => {
+    if (t && t.email) clearAdminCache_(t.email);
+  });
 
-  writeRosterRows_(ctx.ss, parsed.teachers);
   appendEvent_(ctx, [
     new Date(),
     ctx.today,
@@ -276,9 +271,10 @@ function deleteTeacherScheduleRow(email, options) {
     );
   }
 
-  saveRosterBackupSnapshot_(ctx, admin, 'Before deleting ' + existing.name);
+  const backupRes = saveRosterBackupSnapshot_(ctx, admin, 'Before deleting ' + existing.name);
   const remaining = ctx.roster.list.filter(t => t.email !== target);
-  writeRosterRows_(ctx.ss, remaining);
+  writeRosterRows_(ctx.ss, remaining, ctx.roster.list);
+  clearAdminCache_(target);
 
   appendEvent_(ctx, [
     new Date(),
@@ -292,9 +288,13 @@ function deleteTeacherScheduleRow(email, options) {
     actorName_(ctx, admin)
   ]);
 
+  const backupNote = backupRes && backupRes.ok
+    ? '(backup snapshot saved).'
+    : '(warning: backup snapshot could not be saved: ' + ((backupRes && backupRes.error) || 'storage limit') + ').';
   return {
     ok: true,
-    message: 'Removed ' + existing.name + ' (' + target + ') from Master_Schedule (backup snapshot saved).',
+    backupSaved: Boolean(backupRes && backupRes.ok),
+    message: 'Removed ' + existing.name + ' (' + target + ') from Master_Schedule ' + backupNote,
     scheduleData: getMasterScheduleData()
   };
 }
@@ -312,72 +312,7 @@ function previewScheduleImport(rawInput) {
     ? parseScheduleImportText_(rawInput)
     : { teachers: Array.isArray(rawInput) ? rawInput : [], errors: [], formatInfo: null };
 
-  const toAdd = [];
-  const toUpdate = [];
-  const unchanged = [];
-  const incomingEmails = new Set();
-
-  const pushChange = (arr, field, oldVal, newVal) => {
-    arr.push({ field: field, oldVal: oldVal, newVal: newVal, before: oldVal, after: newVal });
-  };
-
-  parsed.teachers.forEach(inc => {
-    incomingEmails.add(inc.email);
-    const cur = ctx.roster.byEmail[inc.email];
-    if (!cur) {
-      toAdd.push(inc);
-      return;
-    }
-    const changes = [];
-    if (cur.name !== inc.name) pushChange(changes, 'Name', cur.name, inc.name);
-    if (cur.department !== inc.department) pushChange(changes, 'Department', cur.department, inc.department);
-    if ((cur.homeroom || '') !== (inc.homeroom || '')) pushChange(changes, 'Homeroom', cur.homeroom || '—', inc.homeroom || '—');
-    for (let p = 1; p <= 9; p++) {
-      const pk = String(p);
-      const oldP = (cur.periods && cur.periods[pk]) || '';
-      const newP = (inc.periods && inc.periods[pk]) || '';
-      if (oldP !== newP) pushChange(changes, 'P' + pk, oldP || 'Free', newP || 'Free');
-    }
-    if ((cur.role || 'TEACHER') !== (inc.role || 'TEACHER')) {
-      pushChange(changes, 'Role', cur.role || 'TEACHER', inc.role || 'TEACHER');
-    }
-
-    if (changes.length > 0) {
-      toUpdate.push({ email: inc.email, name: inc.name, department: inc.department, changes: changes, diffs: changes, teacher: inc, incoming: inc });
-    } else {
-      unchanged.push({ email: inc.email, name: inc.name, department: inc.department });
-    }
-  });
-
-  const removedIfReplace = ctx.roster.list
-    .filter(t => !incomingEmails.has(t.email))
-    .map(t => ({ email: t.email, name: t.name, department: t.department }));
-
-  return {
-    ok: parsed.errors.length === 0 || parsed.teachers.length > 0,
-    formatInfo: parsed.formatInfo || null,
-    totalIncoming: parsed.teachers.length,
-    addedCount: toAdd.length,
-    updatedCount: toUpdate.length,
-    unchangedCount: unchanged.length,
-    removedIfReplaceCount: removedIfReplace.length,
-    removedIfReplace: removedIfReplace,
-    existingTotal: ctx.roster.list.length,
-    added: toAdd,
-    updated: toUpdate,
-    unchanged: unchanged,
-    errors: parsed.errors,
-    summary: {
-      totalParsed: parsed.teachers.length,
-      toAdd: toAdd.length,
-      toUpdate: toUpdate.length,
-      unchanged: unchanged.length,
-      removedIfReplace: removedIfReplace.length,
-      errorCount: parsed.errors.length
-    },
-    diffs: { add: toAdd, update: toUpdate, unchanged: unchanged, errors: parsed.errors },
-    parsedTeachers: parsed.teachers
-  };
+  return buildScheduleImportDiff_(parsed, ctx.roster);
 }
 
 /**
@@ -396,22 +331,9 @@ function applyScheduleImport(rawInputOrTeachers, mode, options) {
   const mergeMode = String(mode || 'MERGE_UPDATE').toUpperCase();
   const preview = previewScheduleImport(rawInputOrTeachers);
   if (!preview.parsedTeachers || preview.parsedTeachers.length === 0) {
-    throw new Error('No valid teacher rows to import.');
+    const errText = (preview.errors && preview.errors.length) ? preview.errors.join(' ') : 'No valid teacher rows to import.';
+    throw new Error(errText);
   }
-
-  const mergeWithExisting = (inc, existing) => {
-    const copy = Object.assign({}, inc);
-    delete copy._hasExemptionCols;
-    const oldRole = existing ? (existing.role || 'TEACHER') : 'TEACHER';
-    if (copy.role !== oldRole && !canManageAdmins) copy.role = oldRole;
-    if (existing && !inc._hasExemptionCols) {
-      copy.exemptStart = existing.exemptStart || '';
-      copy.exemptUntil = existing.exemptUntil || '';
-      copy.exemptReason = existing.exemptReason || '';
-    }
-    if (copy.role !== oldRole) clearAdminCache_(copy.email);
-    return copy;
-  };
 
   let finalList = [];
   let addedCount = 0;
@@ -432,7 +354,7 @@ function applyScheduleImport(rawInputOrTeachers, mode, options) {
         'Use MERGE_UPDATE instead, or explicitly confirm full replacement.'
       );
     }
-    finalList = preview.parsedTeachers.map(inc => mergeWithExisting(inc, ctx.roster.byEmail[inc.email]));
+    finalList = preview.parsedTeachers.map(inc => mergeImportedTeacherRow_(inc, ctx.roster.byEmail[inc.email], canManageAdmins));
     addedCount = preview.diffs.add.length;
     updatedCount = preview.diffs.update.length;
   } else {
@@ -441,19 +363,20 @@ function applyScheduleImport(rawInputOrTeachers, mode, options) {
     preview.parsedTeachers.forEach(inc => {
       const existing = map[inc.email];
       if (!existing) {
-        map[inc.email] = mergeWithExisting(inc, null);
+        map[inc.email] = mergeImportedTeacherRow_(inc, null, canManageAdmins);
         addedCount++;
       } else if (mergeMode === 'MERGE_UPDATE') {
         const hasDiff = preview.diffs.update.some(u => u.email === inc.email);
-        map[inc.email] = mergeWithExisting(inc, existing);
+        map[inc.email] = mergeImportedTeacherRow_(inc, existing, canManageAdmins);
         if (hasDiff) updatedCount++;
       }
     });
     finalList = Object.values(map);
   }
 
-  saveRosterBackupSnapshot_(ctx, admin, 'Before ' + mergeMode + ' import');
-  writeRosterRows_(ctx.ss, finalList);
+  const demoteWarn = validateBatchAdminDemotions_(ctx, admin, ctx.roster.list, finalList);
+  const backupRes = saveRosterBackupSnapshot_(ctx, admin, 'Before ' + mergeMode + ' import');
+  writeRosterRows_(ctx.ss, finalList, ctx.roster.list);
 
   appendEvent_(ctx, [
     new Date(),
@@ -467,13 +390,22 @@ function applyScheduleImport(rawInputOrTeachers, mode, options) {
     actorName_(ctx, admin)
   ]);
 
+  const errors = preview.errors || [];
+  const errNote = errors.length ? ('; ' + errors.length + ' invalid/duplicate row(s) skipped') : '';
+  const backupNote = backupRes && backupRes.ok
+    ? '; backup snapshot saved'
+    : ('; warning: backup snapshot failed — ' + ((backupRes && backupRes.error) || 'storage limit'));
   return {
     ok: true,
     mode: mergeMode,
     addedCount: addedCount,
     updatedCount: updatedCount,
     totalRoster: finalList.length,
-    message: 'Schedule merge complete (' + mergeMode + '): ' + addedCount + ' added, ' + updatedCount + ' updated (' + finalList.length + ' total teachers; backup snapshot saved).',
+    errors: errors,
+    errorCount: errors.length,
+    backupSaved: Boolean(backupRes && backupRes.ok),
+    message: 'Schedule merge complete (' + mergeMode + '): ' + addedCount + ' added, ' + updatedCount + ' updated (' +
+      finalList.length + ' total teachers' + backupNote + errNote + ').' + (demoteWarn ? ' ' + demoteWarn : ''),
     scheduleData: getMasterScheduleData()
   };
 }

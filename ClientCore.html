@@ -25,7 +25,7 @@
   let modalResolver = null;
   let lastFocusedEl = null;
   const SELECTED_OFFERS = new Set();
-  const HISTORICAL_CACHE = {};
+  let HISTORICAL_CACHE = {};
 
   // Utilities
   const $ = id => document.getElementById(id);
@@ -116,7 +116,7 @@
     'getAssignmentCandidates', 'autoScheduleCoveragePlan', 'getTeacherScheduleForAbsence',
     'getAdminAnalytics', 'getHistoricalCoverage', 'getActivityLedger', 'getCoverageExportData',
     'getSystemHealthStatus', 'getAdminManagementData', 'getStaffAccessData', 'getPortalSettingsData',
-    'getScheduleImportTemplateCsv', 'previewScheduleImport', 'getBellCycleStatus'
+    'getScheduleImportTemplateCsv', 'previewScheduleImport', 'getBellCycleStatus', 'getAdminUiBundle'
   ]);
   function run(fn, ...args) {
     return new Promise((resolve, reject) => {
@@ -204,7 +204,9 @@
 
   // Modals & Focus Management
   function openModal({ title, body, buttons }) {
-    lastFocusedEl = document.activeElement;
+    const prev = modalResolver;
+    if (prev) { modalResolver = null; prev.resolve(false); }
+    else lastFocusedEl = document.activeElement;
     $('modalTitle').textContent = title || '';
     $('modalBody').innerHTML = body || '';
     $('modalFooter').innerHTML = (buttons || []).map((b, i) =>
@@ -281,12 +283,13 @@
       btn.setAttribute('tabindex', isCurrent ? '0' : '-1');
     });
 
-    if ($('tabViewBoard')) $('tabViewBoard').classList.toggle('hidden', tabId !== 'board');
-    if ($('tabViewSchedule')) $('tabViewSchedule').classList.toggle('hidden', tabId !== 'schedule');
-    if ($('tabViewAnalytics')) $('tabViewAnalytics').classList.toggle('hidden', tabId !== 'analytics');
-    if ($('tabViewLedger')) $('tabViewLedger').classList.toggle('hidden', tabId !== 'ledger');
-    if ($('tabViewPermissions')) $('tabViewPermissions').classList.toggle('hidden', tabId !== 'permissions');
-    if ($('tabViewSettings')) $('tabViewSettings').classList.toggle('hidden', tabId !== 'settings');
+    [['board', 'tabViewBoard'], ['schedule', 'tabViewSchedule'], ['analytics', 'tabViewAnalytics'], ['ledger', 'tabViewLedger'], ['permissions', 'tabViewPermissions'], ['settings', 'tabViewSettings']].forEach(([id, elId]) => {
+      const el = $(elId);
+      if (!el) return;
+      const cur = tabId === id;
+      el.classList.toggle('hidden', !cur);
+      if (cur) el.removeAttribute('aria-hidden'); else el.setAttribute('aria-hidden', 'true');
+    });
 
     if (tabId === 'schedule') { if (MASTER_SCHEDULE) renderMasterSchedule(); else if (typeof loadMasterSchedule === 'function') loadMasterSchedule(false); }
     if (tabId === 'analytics') { if (ANALYTICS && typeof renderAnalytics === 'function') renderAnalytics(); else if (typeof window.loadAnalytics === 'function') window.loadAnalytics(false); }

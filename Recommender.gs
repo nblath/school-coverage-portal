@@ -67,11 +67,16 @@ function getCachedArchiveSummary_(ctx) {
 
   const byEmail = {};
   const seenOffers = {};
+  const recentOffers = [];
   const archive = readSlotRows_(archiveSheet, ctx.tz, ctx.roster);
+  const recentFloor = (typeof addDaysIso_ === 'function' && isValidDateStr_(ctx.today)) ? addDaysIso_(ctx.today, -30) : '';
   for (let i = 0; i < archive.length; i++) {
     const s = archive[i];
     if (!s.offerId || seenOffers[s.offerId]) continue;
     seenOffers[s.offerId] = true;
+    if (archive.length <= 500 || !recentFloor || s.dateStr >= recentFloor) {
+      recentOffers.push(s.offerId);
+    }
     if (s.isOpen || !s.coveringEmail) continue;
     let entry = byEmail[s.coveringEmail];
     if (!entry) {
@@ -87,10 +92,11 @@ function getCachedArchiveSummary_(ctx) {
       entry.ytdCompleted++;
     }
     entry.periodCounts[s.period] = (entry.periodCounts[s.period] || 0) + 1;
-    if (s.location) entry.roomCounts[s.location] = (entry.roomCounts[s.location] || 0) + 1;
+    const cleanArchLoc = String(s.location || '').replace(/\s*\[(?:ASSIGN_BY|FENCE):[^\]]*\]?.*$/g, '').trim();
+    if (cleanArchLoc) entry.roomCounts[cleanArchLoc] = (entry.roomCounts[cleanArchLoc] || 0) + 1;
   }
 
-  const result = { byEmail: byEmail, archivedCount: archive.length };
+  const result = { byEmail: byEmail, archivedCount: archive.length, recentOffers: recentOffers };
   _RL_ARCHIVE_MEM_ = { key: cacheKey, data: result };
   try {
     if (cache) {
@@ -130,6 +136,8 @@ function buildRecommenderProfile_(ctx) {
 
   // 1. Fold Historical_Archive via CacheService summary (O(1) on cache hit)
   const archSummary = getCachedArchiveSummary_(ctx);
+  const archivedOffers = {};
+  (archSummary.recentOffers || []).forEach(id => { archivedOffers[id] = true; });
   Object.keys(archSummary.byEmail || {}).forEach(email => {
     const p = profile.teachers[email];
     if (!p) return;
@@ -144,29 +152,69 @@ function buildRecommenderProfile_(ctx) {
     });
   });
 
-  // 2. Fold active slots & Event_Log
+  // 2. Fold active verified coverages (ctx.slots) and REQUEST_RELEASE events
   let events = ctx._rawEvents;
   if (!events) {
     const logSheet = ctx.logSheet || (ctx.ss ? ctx.ss.getSheetByName(SHEETS.EVENT_LOG) : null);
     events = (logSheet && logSheet.getLastRow() > 1) ? logSheet.getRange(2, 1, logSheet.getLastRow() - 1, 9).getValues() : [];
   }
-  events.forEach(row => {
-      const email = String(row[7] || '').trim().toLowerCase();
-      const action = String(row[6] || '').trim().toUpperCase();
-      const period = normPeriod_(row[4]);
-      const loc = String(row[5] || '').trim();
-      const p = profile.teachers[email];
-      if (!p) return;
+  const stripMetaTags = s => String(s || '').replace(/\s*\[(?:ASSIGN_BY|FENCE):[^\]]*\]?.*$/g, '').trim();
+  const hasCtxSlots = Array.isArray(ctx.slots);
+  const releasedSet = {};
+  const openLocByOffer = {};
+  const firstClaimByOffer = {};
 
-      if (action === 'CLAIM') {
-        p.totalClaims++;
-        p.observations++;
-        p.periodCounts[period] = (p.periodCounts[period] || 0) + 1;
-        if (loc) p.roomCounts[loc] = (p.roomCounts[loc] || 0) + 1;
-      } else if (action === 'REQUEST_RELEASE') {
-        p.totalReleaseRequests++;
-      }
+  events.forEach(row => {
+    const offerId = String(row[2] || '').trim();
+    const action = String(row[6] || '').trim().toUpperCase();
+    const email = String(row[7] || '').trim().toLowerCase();
+    if (action === 'REQUEST_RELEASE') {
+      const pRel = profile.teachers[email];
+      if (pRel) pRel.totalReleaseRequests++;
+      return;
+    }
+    if (hasCtxSlots || !offerId) return;
+    if (action === 'OPEN') {
+      openLocByOffer[offerId] = stripMetaTags(row[5]);
+    } else if (action === 'RELEASE') {
+      releasedSet[offerId] = true;
+    } else if (action === 'CLAIM' && !firstClaimByOffer[offerId]) {
+      firstClaimByOffer[offerId] = {
+        email: email,
+        period: normPeriod_(row[4]),
+        loc: stripMetaTags(row[5])
+      };
+    }
+  });
+
+  if (hasCtxSlots) {
+    const seenOffers = {};
+    ctx.slots.forEach(s => {
+      if (!s || s.isOpen || !s.coveringEmail) return;
+      if (s.offerId && (archivedOffers[s.offerId] || seenOffers[s.offerId])) return;
+      if (s.offerId) seenOffers[s.offerId] = true;
+      const p = profile.teachers[String(s.coveringEmail).trim().toLowerCase()];
+      if (!p) return;
+      p.totalClaims++;
+      p.observations++;
+      const per = normPeriod_(s.period);
+      if (per) p.periodCounts[per] = (p.periodCounts[per] || 0) + 1;
+      const cleanLoc = stripMetaTags(s.location);
+      if (cleanLoc) p.roomCounts[cleanLoc] = (p.roomCounts[cleanLoc] || 0) + 1;
     });
+  } else {
+    Object.keys(firstClaimByOffer).forEach(offerId => {
+      if (archivedOffers[offerId] || releasedSet[offerId]) return;
+      const cl = firstClaimByOffer[offerId];
+      const p = profile.teachers[cl.email];
+      if (!p) return;
+      p.totalClaims++;
+      p.observations++;
+      if (cl.period) p.periodCounts[cl.period] = (p.periodCounts[cl.period] || 0) + 1;
+      const cleanLoc = openLocByOffer[offerId] || cl.loc;
+      if (cleanLoc) p.roomCounts[cleanLoc] = (p.roomCounts[cleanLoc] || 0) + 1;
+    });
+  }
 
   let sumCoverages = 0;
   const teacherList = Object.values(profile.teachers);

@@ -169,18 +169,24 @@ function getHistoricalCoverage(dateStr) {
   const day = isValidDateStr_(dateStr) ? String(dateStr) : ctx.today;
   const archiveSheet = ctx.ss.getSheetByName(SHEETS.ARCHIVE);
   const archiveSlots = readSlotRows_(archiveSheet, ctx.tz, ctx.roster, { dateStr: day });
-  const matching = archiveSlots.map(s => ({
-    dateStr: s.dateStr,
-    offerId: s.offerId,
-    absentTeacher: s.absentTeacher,
-    period: s.period,
-    periodLabel: periodLabel_(s.period),
-    location: s.location,
-    coveringEmail: s.coveringEmail,
-    coveringName: s.coveringName,
-    isOpen: s.isOpen,
-    isArchived: true
-  }));
+  const seen = {};
+  const matching = [];
+  archiveSlots.forEach(s => {
+    if (!s.offerId || seen[s.offerId]) return;
+    seen[s.offerId] = true;
+    matching.push({
+      dateStr: s.dateStr,
+      offerId: s.offerId,
+      absentTeacher: s.absentTeacher,
+      period: s.period,
+      periodLabel: periodLabel_(s.period),
+      location: s.location,
+      coveringEmail: s.coveringEmail,
+      coveringName: s.coveringName,
+      isOpen: s.isOpen,
+      isArchived: true
+    });
+  });
 
   return {
     dateStr: day,
@@ -259,8 +265,8 @@ function getSystemHealthStatus() {
 
   return {
     ok: Object.values(sheetsInfo).every(s => s.exists),
-    version: typeof PORTAL_VERSION !== 'undefined' ? PORTAL_VERSION : '1.0.0',
-    installedSchemaVersion: (typeof getInstalledSchemaVersion_ === 'function' && getInstalledSchemaVersion_()) || (typeof PORTAL_VERSION !== 'undefined' ? PORTAL_VERSION : '1.0.0'),
+    version: typeof PORTAL_VERSION !== 'undefined' ? PORTAL_VERSION : '1.1.0',
+    installedSchemaVersion: (typeof getInstalledSchemaVersion_ === 'function' && getInstalledSchemaVersion_()) || (typeof PORTAL_VERSION !== 'undefined' ? PORTAL_VERSION : '1.1.0'),
     updateRepo: typeof DEFAULT_UPDATE_REPO !== 'undefined' ? DEFAULT_UPDATE_REPO : 'nblath/school-coverage-portal',
     timezone: ctx.tz,
     today: ctx.today,

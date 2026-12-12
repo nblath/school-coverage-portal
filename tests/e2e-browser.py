@@ -1,0 +1,431 @@
+#!/usr/bin/env python3
+"""
+Headless Chrome Playwright E2E Test Suite (`tests/e2e-browser.py`)
+
+Runs Journey A against a live `demo-server.js` instance on an ephemeral
+127.0.0.1 TCP port and Journey B against standalone `demo.html` (`file://`),
+asserting zero uncaught `pageerror`s and verifying BUG-05, 06, 10, 11, 14, 15,
+20, 21, 26, 44, 58, 72, 79 in real Chromium.
+"""
+from datetime import date, timedelta
+import os
+import re
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+from playwright.sync_api import sync_playwright
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CHROME_PATH = "/usr/bin/google-chrome"
+
+
+def get_free_port():
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def wait_for_http_200(url, proc, timeout_sec=15.0):
+    deadline = time.time() + timeout_sec
+    while time.time() < deadline:
+        if proc.poll() is not None:
+            raise RuntimeError(f"demo-server.js exited early ({proc.returncode})")
+        try:
+            with urllib.request.urlopen(url, timeout=1.5) as resp:
+                if resp.status == 200:
+                    return
+        except Exception:
+            pass
+        time.sleep(0.1)
+    raise TimeoutError(f"Timed out waiting for {url}")
+
+
+def stop_process(proc):
+    if proc is None or proc.poll() is not None:
+        return
+    proc.terminate()
+    try:
+        proc.wait(timeout=4)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=4)
+
+
+def next_weekday_iso(base_iso, min_days=2):
+    d = date.fromisoformat(base_iso) + timedelta(days=min_days)
+    while d.weekday() >= 5:
+        d += timedelta(days=1)
+    return d.isoformat()
+
+
+def wait_banner_contains(page, text_substr, timeout=10000):
+    page.wait_for_function(
+        """(needle) => {
+            const b = document.getElementById('statusBanner');
+            const t = document.getElementById('statusText');
+            return b && !b.classList.contains('hidden') && t && t.textContent.includes(needle);
+        }""",
+        arg=text_substr,
+        timeout=timeout,
+    )
+
+
+def assert_tab_aria_state(page, active_tab):
+    mapping = {
+        "board": "tabViewBoard",
+        "schedule": "tabViewSchedule",
+        "analytics": "tabViewAnalytics",
+        "ledger": "tabViewLedger",
+        "permissions": "tabViewPermissions",
+        "settings": "tabViewSettings",
+    }
+    state = page.evaluate(
+        """(m) => {
+            const out = {};
+            for (const [k, id] of Object.entries(m)) {
+                const el = document.getElementById(id);
+                out[k] = {
+                    exists: Boolean(el),
+                    hiddenClass: el ? el.classList.contains('hidden') : null,
+                    ariaHidden: el ? el.getAttribute('aria-hidden') : null,
+                };
+            }
+            return out;
+        }""",
+        mapping,
+    )
+    for k, info in state.items():
+        assert info["exists"], f"Missing tabpanel for {k}"
+        if k == active_tab:
+            assert not info["hiddenClass"], f"[BUG-79] active tab {k} has hidden class"
+            assert info["ariaHidden"] is None, f"[BUG-79] active tab {k} has aria-hidden={info['ariaHidden']}"
+        else:
+            assert info["hiddenClass"], f"[BUG-79] inactive tab {k} missing hidden class"
+            assert info["ariaHidden"] == "true", f"[BUG-79] inactive tab {k} missing aria-hidden='true'"
+
+
+def run_journey_a(browser, base_url):
+    context = browser.new_context(viewport={"width": 1440, "height": 960})
+    page = context.new_page()
+    pageerrors = []
+    page.on("pageerror", lambda err: pageerrors.append(str(err)))
+
+    try:
+        page.goto(base_url, wait_until="domcontentloaded", timeout=20000)
+        page.wait_for_function(
+            "() => typeof STATE === 'object' && STATE !== null && Array.isArray(STATE.roster) && STATE.roster.length === 25",
+            timeout=15000,
+        )
+        page.locator("#adminBadge").wait_for(state="visible", timeout=10000)
+
+        # 1. BUG-11: #periodInput stays '5' across silentRefreshBoard()
+        page.select_option("#periodInput", "5")
+        assert page.locator("#periodInput").input_value() == "5"
+        page.evaluate("() => window.silentRefreshBoard()")
+        assert page.locator("#periodInput").input_value() == "5", "[BUG-11] #periodInput reset after silentRefreshBoard"
+
+        # 2. BUG-21: Post multi-period Teacher Absence on future weekday; banner not overwritten by reset
+        today_iso = page.evaluate("() => STATE.today")
+        target_day = next_weekday_iso(today_iso, 3)
+        page.fill("#absenceDate", target_day)
+        page.dispatch_event("#absenceDate", "change")
+        page.select_option("#absenceTeacher", "bsmith@school.edu")
+        page.locator(".absence-check").first.wait_for(state="visible", timeout=5000)
+        assert page.locator(".absence-check:checked").count() >= 3, "Expected multi-period selection for Brian Smith"
+        private_note = "E2E private note for Smith coverage"
+        page.fill("#absenceCoverageNote", private_note)
+        page.click("#postAbsenceBtn")
+        wait_banner_contains(page, "Posted")
+        banner_txt = page.locator("#statusText").inner_text()
+        assert "Brian Smith" in banner_txt, f"Unexpected absence banner: {banner_txt}"
+        assert banner_txt != "Absence reporting form reset.", "[BUG-21] confirmation banner overwritten by reset message"
+
+        # Switch board view to target_day
+        date_chip = page.locator(f'button[data-action="pick-date"][data-date="{target_day}"]')
+        date_chip.wait_for(state="visible", timeout=5000)
+        date_chip.click()
+        page.wait_for_function("(d) => selectedDate === d", arg=target_day, timeout=5000)
+        page.locator("#boardBody tr", has_text="Brian Smith").first.wait_for(state="visible", timeout=5000)
+
+        # 3. BUG-58: Open Auto-Schedule modal & Assign modal; assign-close closes cleanly
+        page.click("#autoScheduleAllBtn")
+        page.locator("#autoScheduleModal:not(.hidden)").wait_for(state="visible", timeout=5000)
+        page.locator("#autoScheduleBody .auto-plan-select").first.wait_for(state="visible", timeout=10000)
+        page.click('#autoScheduleModal [data-action="auto-schedule-close"]')
+        page.locator("#autoScheduleModal.hidden").wait_for(state="attached", timeout=5000)
+
+        page.locator('button[data-action="assign"]').first.click()
+        page.locator("#assignModal:not(.hidden)").wait_for(state="visible", timeout=5000)
+        close_btn = page.locator('#assignModal [data-action="assign-close"]').first
+        assert close_btn.get_attribute("data-busy") is None, "[BUG-58] assign-close must not have data-busy"
+        close_btn.click()
+        page.locator("#assignModal.hidden").wait_for(state="attached", timeout=5000)
+
+        # 4. Switch persona -> Teacher (fnguyen), claim Period 4 (LUNCH warning -> BUG-20 confirm modal),
+        #    verify private coverageNote, submit requestSlotRelease
+        page.select_option("#demoUserSelect", "fnguyen@school.edu")
+        page.wait_for_function(
+            "() => STATE && STATE.currentUser === 'fnguyen@school.edu' && !STATE.isAdmin",
+            timeout=10000,
+        )
+        assert page.locator(".coverage-private-note").count() == 0, "Private note must be hidden before claiming"
+
+        p4_row = page.locator("#boardBody tr", has_text="Period 4").filter(has_text="Brian Smith").first
+        p4_row.locator('button[data-action="claim"]').click()
+        # BUG-20: Lunch warning triggers confirmation modal
+        page.locator("#modal:not(.hidden)").wait_for(state="visible", timeout=5000)
+        assert "Confirm Coverage Claim" in page.locator("#modalTitle").inner_text()
+        page.locator("#modalFooter button").nth(1).click()
+        page.locator("#modal.hidden").wait_for(state="attached", timeout=5000)
+        wait_banner_contains(page, "Period 4")
+
+        p4_row_claimed = page.locator("#boardBody tr", has_text="Period 4").filter(has_text="Brian Smith").first
+        note_el = p4_row_claimed.locator(".coverage-private-note")
+        note_el.wait_for(state="visible", timeout=5000)
+        assert private_note in note_el.inner_text(), "Covering teacher must see private coverageNote"
+
+        p4_row_claimed.locator('button[data-action="request-release"]').click()
+        page.locator("#modalPromptInput").wait_for(state="visible", timeout=5000)
+        page.fill("#modalPromptInput", "IEP meeting conflict during Period 4")
+        page.locator("#modalFooter button").nth(1).click()
+        page.locator("#modal.hidden").wait_for(state="attached", timeout=5000)
+        p4_row_claimed.get_by_text("Pending Admin").wait_for(state="visible", timeout=5000)
+
+        # 5. BUG-79: Switch back to Admin & click through all 6 tabs verifying aria-hidden
+        page.select_option("#demoUserSelect", "admin@school.edu")
+        page.wait_for_function("() => STATE && STATE.isAdmin === true", timeout=10000)
+        page.locator("#tabBtnSettings:not(.hidden)").wait_for(state="visible", timeout=5000)
+
+        for tab_name, btn_id in [
+            ("schedule", "#tabBtnSchedule"),
+            ("analytics", "#tabBtnAnalytics"),
+            ("ledger", "#tabBtnLedger"),
+            ("permissions", "#tabBtnPermissions"),
+            ("settings", "#tabBtnSettings"),
+            ("board", "#tabBtnBoard"),
+        ]:
+            page.click(btn_id)
+            assert_tab_aria_state(page, tab_name)
+
+        # 6. BUG-06 & BUG-44: Promote mcarter@school.edu SUB -> TEACHER, add external sub, check Permissions
+        page.click("#tabBtnSchedule")
+        page.locator('#schedMatrixBody button[data-action="open-edit-teacher"][data-email="mcarter@school.edu"]').click()
+        page.locator("#teacherModal:not(.hidden)").wait_for(state="visible", timeout=5000)
+        page.select_option("#editTeacherRole", "TEACHER")
+        page.click('button[data-action="save-teacher-row"]')
+        page.locator("#teacherModal.hidden").wait_for(state="attached", timeout=10000)
+        wait_banner_contains(page, "Miles Carter")
+
+        # Add external @gmail.com sub for BUG-05 browser verification
+        page.click('button[data-action="open-add-sub"]')
+        page.locator("#teacherModal:not(.hidden)").wait_for(state="visible", timeout=5000)
+        page.fill("#editTeacherEmail", "ext.sub.browser@gmail.com")
+        page.fill("#editTeacherName", "Browser External Sub")
+        page.click('button[data-action="save-teacher-row"]')
+        page.locator("#teacherModal.hidden").wait_for(state="attached", timeout=10000)
+
+        page.click("#tabBtnPermissions")
+        sub_btn = page.locator('#permissionsRoot button[data-action="open-edit-teacher"][data-email="dbennett@school.edu"]').first
+        sub_btn.wait_for(state="visible", timeout=10000)
+        assert "Edit Sub Days" in sub_btn.inner_text(), "[BUG-44] SUB row must offer Edit Sub Days"
+        assert page.locator('#permissionsRoot button[data-action="perm-clear-exempt"][data-email="dbennett@school.edu"]').count() == 0
+        exempt_vals = page.evaluate(
+            "() => Array.from(document.getElementById('exemptTeacherSelect').options).map(o => o.value)"
+        )
+        assert "dbennett@school.edu" not in exempt_vals, "[BUG-44] SUB must be excluded from #exemptTeacherSelect"
+        assert page.locator('#permissionsRoot button[data-action="open-edit-teacher"][data-email="mcarter@school.edu"]').count() == 0, (
+            "[BUG-06] promoted mcarter should no longer be rendered as SUB"
+        )
+
+        # 7. BUG-72: Invalid CSV preview shows error alert & hides/disables #applyImportScheduleBtn
+        page.click("#tabBtnSchedule")
+        page.click('button[data-action="open-import-schedule"]')
+        page.locator("#importScheduleModal:not(.hidden)").wait_for(state="visible", timeout=5000)
+        page.fill("#importCsvTextarea", "Teacher_Email,Teacher_Name\nnot-an-email,Bad Row\n")
+        page.click('button[data-action="preview-import-schedule"]')
+        page.locator("#importStep2:not(.hidden)").wait_for(state="visible", timeout=5000)
+        diff_txt = page.locator("#importDiffContainer").inner_text()
+        assert "Error" in diff_txt or "Invalid" in diff_txt, f"[BUG-72] expected import error alert, got: {diff_txt}"
+        apply_btn = page.locator("#applyImportScheduleBtn")
+        assert "hidden" in (apply_btn.get_attribute("class") or ""), "[BUG-72] apply button must stay hidden"
+        assert apply_btn.is_disabled(), "[BUG-72] apply button must stay disabled"
+        page.click('#importScheduleModal [data-action="import-schedule-close"]')
+        page.locator("#importScheduleModal.hidden").wait_for(state="attached", timeout=5000)
+
+        # 8. DELAYED_QUEUE save / enqueue / flush + BUG-10 health-archive
+        page.click("#tabBtnSettings")
+        page.wait_for_function(
+            "() => document.getElementById('settingsDeployingEmail')?.textContent.includes('@')",
+            timeout=10000,
+        )
+        page.click("#emailModeCard_DELAYED_QUEUE")
+        page.click('#settingsSubpanel_email [data-action="settings-save"]')
+        wait_banner_contains(page, "DELAYED_QUEUE")
+
+        page.fill("#settingsTestEmailInput", "adoe@school.edu")
+        page.click('[data-action="settings-send-test"]')
+        page.locator("#settingsOutboxQueueBadge").get_by_text("1 Queued").wait_for(state="visible", timeout=5000)
+
+        page.click("#settingsFlushQueueBtn")
+        page.locator("#settingsOutboxQueueBadge").get_by_text("0 Queued").wait_for(state="visible", timeout=10000)
+        assert "SENT" in page.locator("#settingsOutboxContainer").inner_text()
+
+        page.click("#settingsSubtabBtn_health")
+        page.locator('#settingsSubpanel_health button[data-action="health-archive"]').click()
+        page.locator("#modal:not(.hidden)").wait_for(state="visible", timeout=5000)
+        page.locator("#modalFooter button").nth(1).click()
+        page.locator("#modal.hidden").wait_for(state="attached", timeout=10000)
+        wait_banner_contains(page, "Nightly archive completed")
+
+        # 9. BUG-05 & BUG-26: allowedDomains + Guest printSubSlips block + Admin-generated 6-digit OTP login
+        page.click("#settingsSubtabBtn_access")
+        page.fill("#settingsAllowedDomains", "school.edu")
+        page.select_option("#settingsExternalSignInMode", "ROSTER_ONLY")
+        page.click('#settingsSubpanel_access [data-action="settings-save"]')
+        wait_banner_contains(page, "Portal settings saved")
+
+        page.fill("#adminSignInTargetEmail", "ext.sub.browser@gmail.com")
+        page.click('#settingsSubpanel_access [data-action="admin-generate-signin-code"]')
+        page.locator("#adminGeneratedCodeBanner:not(.hidden)").wait_for(state="visible", timeout=5000)
+        code_banner = page.locator("#adminGeneratedCodeBanner").inner_text()
+        m = re.search(r"\b(\d{6})\b", code_banner)
+        assert m, f"Could not extract 6-digit OTP code from banner: {code_banner}"
+        otp_code = m.group(1)
+
+        page.select_option("#demoUserSelect", "")
+        page.wait_for_function("() => STATE && STATE.currentUser === '' && STATE.guestBoardBlocked === true", timeout=10000)
+        page.locator("#headerSignInBtn:not(.hidden)").wait_for(state="visible", timeout=5000)
+
+        # BUG-26: Guest printSubSlips shows warning and leaks zero faculty slips
+        page.click("#printMenuBtn")
+        page.click('[data-action="print-slips"]')
+        wait_banner_contains(page, "No covered assignments found to print")
+        assert page.locator("#slipsContainer").inner_html().strip() == "", "[BUG-26] guest printSubSlips leaked slip markup"
+
+        # BUG-05: OTP login via in-person modal for external @gmail.com roster sub
+        page.click("#headerSignInBtn")
+        page.locator("#extSignInEmailInput").wait_for(state="visible", timeout=5000)
+        page.fill("#extSignInEmailInput", "ext.sub.browser@gmail.com")
+        page.fill("#extSignInCodeInput", otp_code)
+        page.click("#extVerifyCodeBtn")
+        page.locator("#modal.hidden").wait_for(state="attached", timeout=10000)
+        page.wait_for_function(
+            "() => STATE && STATE.currentUser === 'ext.sub.browser@gmail.com' && STATE.guestBoardBlocked === false",
+            timeout=10000,
+        )
+        assert "ext.sub.browser@gmail.com" in page.locator("#userDisplay").inner_text()
+
+        assert not pageerrors, f"Journey A had uncaught pageerrors: {pageerrors}"
+    finally:
+        context.close()
+
+
+def run_journey_b(browser, demo_file_url):
+    context = browser.new_context(viewport={"width": 1440, "height": 960})
+    page = context.new_page()
+    pageerrors = []
+    page.on("pageerror", lambda err: pageerrors.append(str(err)))
+
+    try:
+        page.goto(demo_file_url, wait_until="domcontentloaded", timeout=20000)
+        page.wait_for_function(
+            "() => typeof STATE === 'object' && STATE !== null && Array.isArray(STATE.roster) && STATE.roster.length === 25",
+            timeout=15000,
+        )
+        page.locator("#adminBadge").wait_for(state="visible", timeout=10000)
+
+        # BUG-14: Perform mutation (createCoverageSlot via Quick-Add), verify STATE.bellCycleConfig stays defined
+        page.fill("#absentInput", "Alice Doe")
+        page.select_option("#periodInput", "8")
+        page.fill("#locationInput", "Biology - Rm 101")
+        page.click('button[data-action="quick-add"]')
+        # Handle Weekend Date Warning modal if today is Saturday/Sunday
+        page.wait_for_function(
+            """() => {
+                const m = document.getElementById('modal');
+                const b = document.getElementById('statusBanner');
+                const t = document.getElementById('statusText');
+                return (m && !m.classList.contains('hidden')) ||
+                       (b && !b.classList.contains('hidden') && t && t.textContent.includes('Added'));
+            }""",
+            timeout=8000,
+        )
+        if not page.evaluate("() => document.getElementById('modal').classList.contains('hidden')"):
+            page.locator("#modalFooter button").nth(1).click()
+            page.locator("#modal.hidden").wait_for(state="attached", timeout=5000)
+        wait_banner_contains(page, "Added Period 8")
+        bell_ok = page.evaluate("() => Boolean(STATE && STATE.bellCycleConfig && STATE.bellCycleConfig.mode)")
+        assert bell_ok, "[BUG-14] STATE.bellCycleConfig became undefined after mutation in demo.html"
+
+        # BUG-15: Enable allowGuestBoardView, switch to Guest, verify GUEST lacks VIEW_MASTER_SCHEDULE / VIEW_AVAILABILITY_FINDER
+        page.click("#tabBtnSettings")
+        page.click("#settingsSubtabBtn_access")
+        page.check("#settingsAllowGuestBoard")
+        page.click('#settingsSubpanel_access [data-action="settings-save"]')
+        wait_banner_contains(page, "Portal settings saved")
+
+        page.select_option("#demoUserSelect", "")
+        page.wait_for_function("() => typeof RBAC !== 'undefined' && RBAC.role === 'GUEST'", timeout=10000)
+        perms = page.evaluate(
+            """() => ({
+                role: RBAC.role,
+                viewBoard: RBAC.can(PERMISSIONS.VIEW_BOARD),
+                viewSched: RBAC.can(PERMISSIONS.VIEW_MASTER_SCHEDULE),
+                viewFinder: RBAC.can(PERMISSIONS.VIEW_AVAILABILITY_FINDER),
+                schedHidden: document.getElementById('tabBtnSchedule').classList.contains('hidden'),
+            })"""
+        )
+        assert perms["role"] == "GUEST"
+        assert perms["viewBoard"] is True
+        assert perms["viewSched"] is False, "[BUG-15] GUEST must lack VIEW_MASTER_SCHEDULE"
+        assert perms["viewFinder"] is False, "[BUG-15] GUEST must lack VIEW_AVAILABILITY_FINDER"
+        assert perms["schedHidden"] is True, "[BUG-15] Schedule tab button must be hidden for GUEST"
+
+        sched_err = page.evaluate(
+            """() => new Promise((resolve) => {
+                google.script.run.withSuccessHandler(() => resolve(null))
+                  .withFailureHandler((e) => resolve(e && e.message ? e.message : String(e)))
+                  .getMasterScheduleData();
+            })"""
+        )
+        assert sched_err and "Access denied" in sched_err, f"[BUG-15] expected Access denied, got: {sched_err}"
+
+        assert not pageerrors, f"Journey B had uncaught pageerrors: {pageerrors}"
+    finally:
+        context.close()
+
+
+def main():
+    port = get_free_port()
+    base_url = f"http://127.0.0.1:{port}/"
+    env = dict(os.environ, PORT=str(port), HOST="127.0.0.1")
+    proc = subprocess.Popen(
+        ["node", "demo-server.js"],
+        cwd=ROOT,
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+    )
+    try:
+        wait_for_http_200(base_url, proc)
+        demo_file_url = "file://" + os.path.join(ROOT, "demo.html")
+        with sync_playwright() as p:
+            browser = p.chromium.launch(
+                executable_path=CHROME_PATH,
+                headless=True,
+                args=["--no-sandbox", "--disable-dev-shm-usage"],
+            )
+            try:
+                run_journey_a(browser, base_url)
+                run_journey_b(browser, demo_file_url)
+            finally:
+                browser.close()
+        print(f"e2e-browser: PASSED (Journey A @ {base_url} + Journey B @ demo.html, 0 pageerrors)")
+    finally:
+        stop_process(proc)
+
+
+if __name__ == "__main__":
+    main()

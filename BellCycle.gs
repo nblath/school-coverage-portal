@@ -70,9 +70,14 @@ function sanitizeBellCycleConfig_(cfg) {
 
 function getActivePeriodKeys_(optCfg) {
   const cfg = optCfg || getBellCycleConfig_();
+  const hasOpt = !!(optCfg && typeof optCfg === 'object');
   const ps = typeof getPortalSettings_ === 'function' ? getPortalSettings_() : null;
-  const maxP = Math.max(1, Math.min(16, parseInt((ps && ps.maxPeriods) || cfg.maxPeriods || '9', 10) || 9));
-  const incHr = ps ? ps.includeHomeroom !== false : cfg.includeHomeroom !== false;
+  const rawMax = (hasOpt && optCfg.maxPeriods !== undefined && optCfg.maxPeriods !== '')
+    ? optCfg.maxPeriods : ((ps && ps.maxPeriods) || cfg.maxPeriods || '9');
+  const maxP = Math.max(1, Math.min(16, parseInt(rawMax, 10) || 9));
+  const incHr = (hasOpt && optCfg.includeHomeroom !== undefined)
+    ? (optCfg.includeHomeroom !== false && String(optCfg.includeHomeroom) !== 'false')
+    : (ps ? ps.includeHomeroom !== false : cfg.includeHomeroom !== false);
   const out = incHr ? ['HR'] : [];
   for (let i = 1; i <= maxP; i++) out.push(String(i));
   return out;
@@ -85,6 +90,7 @@ const _memoCellRules_ = {};
 function clearBellCycleMemo_() {
   _memoBellRaw_ = undefined;
   _memoBellCfg_ = null;
+  Object.keys(_memoCellRules_).forEach(k => delete _memoCellRules_[k]);
 }
 
 function getBellCycleConfig_() {
@@ -187,12 +193,20 @@ function resolveBellCycleForDate_(dateStr, optCfg) {
     badgeLabel = prefix + ' · ' + shortDay;
   }
 
+  const hasOpt = !!(optCfg && typeof optCfg === 'object');
   const portalSettings = typeof getPortalSettings_ === 'function' ? getPortalSettings_() : null;
-  const totalPeriods = Math.max(1, Math.min(16, parseInt((portalSettings && portalSettings.maxPeriods) || cfg.maxPeriods || '9', 10) || 9));
-  const includeHomeroom = portalSettings ? portalSettings.includeHomeroom !== false : cfg.includeHomeroom !== false;
-  const maxPStr = (portalSettings && portalSettings.halfDayMaxPeriod) || cfg.halfDayMaxPeriod || '4';
+  const rawMax = (hasOpt && optCfg.maxPeriods !== undefined && optCfg.maxPeriods !== '')
+    ? optCfg.maxPeriods : ((portalSettings && portalSettings.maxPeriods) || cfg.maxPeriods || '9');
+  const totalPeriods = Math.max(1, Math.min(16, parseInt(rawMax, 10) || 9));
+  const includeHomeroom = (hasOpt && optCfg.includeHomeroom !== undefined)
+    ? (optCfg.includeHomeroom !== false && String(optCfg.includeHomeroom) !== 'false')
+    : (portalSettings ? portalSettings.includeHomeroom !== false : cfg.includeHomeroom !== false);
+  const maxPStr = (hasOpt && optCfg.halfDayMaxPeriod !== undefined && optCfg.halfDayMaxPeriod !== '')
+    ? optCfg.halfDayMaxPeriod : ((portalSettings && portalSettings.halfDayMaxPeriod) || cfg.halfDayMaxPeriod || '4');
   const maxP = Math.max(1, Math.min(Number(maxPStr) || 4, Math.max(1, totalPeriods - 1)));
-  const dismissalMode = (portalSettings && portalSettings.halfDayDismissalMode) || cfg.halfDayDismissalMode || 'DISMISS_PM';
+  const dismissalMode = (hasOpt && optCfg.halfDayDismissalMode !== undefined && optCfg.halfDayDismissalMode !== '')
+    ? (String(optCfg.halfDayDismissalMode).toUpperCase() === 'SHORTENED_ALL' ? 'SHORTENED_ALL' : 'DISMISS_PM')
+    : ((portalSettings && portalSettings.halfDayDismissalMode) || cfg.halfDayDismissalMode || 'DISMISS_PM');
   const isHalfDay = Array.isArray(cfg.halfDayDates) && cfg.halfDayDates.indexOf(d) !== -1;
   const amStart = includeHomeroom ? 'HR' : 'P1';
   const halfDayLabel = isHalfDay ? (dismissalMode === 'SHORTENED_ALL' ? 'Half-Day (Shortened P1–P' + totalPeriods + ')' : 'Half-Day (' + amStart + '–P' + maxP + ')') : '';
@@ -204,9 +218,10 @@ function resolveBellCycleForDate_(dateStr, optCfg) {
     dateStr: d, mode: cfg.mode, weekdayCode: weekdayCode, shortDay: shortDay,
     cycleCode: cycleCode, cycleLabel: cycleLabel, badgeLabel: badgeLabel, isOverride: !!override,
     isHalfDay: isHalfDay, maxPeriods: String(totalPeriods), includeHomeroom: includeHomeroom,
-    activePeriods: getActivePeriodKeys_(cfg), halfDayMaxPeriod: String(maxP),
+    activePeriods: getActivePeriodKeys_(optCfg), halfDayMaxPeriod: String(maxP),
     halfDayDismissalMode: dismissalMode, halfDayLabel: halfDayLabel,
-    amRangeLabel: amStart + '–P' + maxP, pmRangeLabel: 'P' + (maxP + 1) + '–P' + totalPeriods
+    amRangeLabel: amStart + '–P' + maxP,
+    pmRangeLabel: maxP >= totalPeriods ? 'None' : ('P' + (maxP + 1) + '–P' + totalPeriods)
   };
 }
 
@@ -237,10 +252,13 @@ function evaluateTeacherHalfDayAbsence_(teacher, email, slot, sameDayOthers) {
   if (teacher && teacher.periods && (allPostedAm || allPostedPm)) {
     let hasUnpostedSameHalfClass = false;
     let hasUnpostedOppositeClass = false;
-    for (let k = 1; k <= (parseInt(info.maxPeriods, 10) || 9); k++) {
-      const pk = String(k);
+    const maxP = parseInt(info.maxPeriods, 10) || 9;
+    const scanKeys = info.includeHomeroom ? ['HR'] : [];
+    for (let k = 1; k <= maxP; k++) scanKeys.push(String(k));
+    for (let idx = 0; idx < scanKeys.length; idx++) {
+      const pk = scanKeys[idx];
       if (isPeriodDismissedOnDate_(pk, slot.dateStr)) continue;
-      const isAmK = k <= cutoff;
+      const isAmK = isAmPeriod(pk);
       const inSameHalf = (allPostedAm && isAmK) || (allPostedPm && !isAmK);
       const val = resolveTeacherPeriodOnDate_(teacher, pk, slot.dateStr);
       if (classifyScheduleValue_(val) === 'CLASS' && !myAbsentSlots.some(s => normPeriod_(s.period) === pk)) {

@@ -6,7 +6,7 @@ This project is an open-source, turn-key **School Class Coverage & Substitute Ma
 ### Strict Product & Operational Constraints
 1. **Zero Infrastructure / Zero Hosting Cost:** Must run 100% free inside a school district's existing Google Workspace for Education tenant. No external databases (no Supabase, Firebase, or GCP Firestore requiring billing/service accounts).
 2. **Zero Data Custody / Zero Vendor Liability:** Distributed via the **"Make a Copy"** Google Sheet template pattern on GitHub. When a school admin copies the template, they own the code and data inside their own domain. This avoids FERPA/COPPA vendor liability and bypasses Google's CASA Tier 2 security audit required for public Marketplace apps.
-3. **Internal Workspace Email Only:** All notifications must use native `GmailApp.sendEmail()` so emails originate from internal `@school.edu` accounts and never trip external DMARC/SPF filters.
+3. **Internal Workspace Email Only:** All notifications must use native `MailApp.sendEmail()` so emails originate from internal `@school.edu` accounts and never trip external DMARC/SPF filters (while keeping the minimal send-only `script.send_mail` scope).
 4. **No-Games Administrative Analytics:** Track objective coverage metrics only (total periods covered YTD, department load, period frequency, last coverage date). **Never** deduct points or penalize teachers for being absent, and **do not** include gamified rewards, badges, or leaderboards.
 
 ---
@@ -81,20 +81,23 @@ The bound Google Spreadsheet requires **5 tabs**:
 ### Tab 4: `Stats_View` (Objective YTD Admin Analytics)
 - **Formula in `A1`** (aggregates verified coverages across both historical archive and today's active view):
 ```excel
-=QUERY(
-  {Historical_Archive!A2:G; Materialized_View!A2:G},
-  "SELECT Col7, Col6, COUNT(Col2)
-   WHERE Col6 IS NOT NULL AND Col6 <> '' AND Col6 <> 'OPEN'
-   GROUP BY Col7, Col6
-   ORDER BY COUNT(Col2) DESC
-   LABEL Col7 'Teacher Name', Col6 'Email', COUNT(Col2) 'Total Verified Coverages'",
-  0
+=IFERROR(
+  QUERY(
+    {Historical_Archive!A2:G; Materialized_View!A2:G},
+    "SELECT Col7, Col6, COUNT(Col2)
+     WHERE Col6 IS NOT NULL AND Col6 <> '' AND Col6 <> 'OPEN'
+     GROUP BY Col7, Col6
+     ORDER BY COUNT(Col2) DESC
+     LABEL Col7 'Teacher Name', Col6 'Email', COUNT(Col2) 'Total Verified Coverages'",
+    0
+  ),
+  {"Teacher Name", "Email", "Total Verified Coverages"}
 )
 ```
 
 ### Tab 5: `Master_Schedule` (Roster, Bell Schedule & Exemption Reference)
 - **Base Headers (`A1:M1`):** `Teacher_Email` | `Teacher_Name` | `Department` | `Homeroom` | `P1` | `P2` | `P3` | `P4` | `P5` | `P6` | `P7` | `P8` | `P9`
-- **Extended Admin & Exemption Columns (`N1:Q1`):** `Role` (`ADMIN` or `TEACHER`) | `Exempt_Start` (`yyyy-MM-dd`) | `Exempt_Until` (`yyyy-MM-dd` or blank for indefinite) | `Exempt_Reason`
+- **Extended Admin & Exemption Columns (`N1:Q1`):** `Role` (`ADMIN`, `TEACHER`, or `SUB`) | `Exempt_Start` (`yyyy-MM-dd`) | `Exempt_Until` (`yyyy-MM-dd` or blank for indefinite) | `Exempt_Reason`
 - **Cell Values for Periods (`E2:M`):** Course/Room (e.g., `Course 1 - Rm 101`), `PREP`, `LUNCH`, `DUTY_CAF`, `DUTY_HALL`, or `DUTY_OFFICE`.
 
 ---
@@ -115,50 +118,54 @@ When assigning or claiming coverage, evaluate the covering teacher's daily state
 
 ## 6. Modular File Architecture (`<= 500` Lines per File)
 
-### Backend Google Apps Script Modules (`*.gs` — 20 files)
-All `.gs` files share a single global scope in Apps Script, so **top-level code must never reference another file's `const` or `class` at load time** (tested in `tests/suites/99-structure.test.js` by loading `.gs` files in reverse alphabetical order). Every internal helper MUST end with a trailing underscore `_` so it is not exposed via `google.script.run`.
+### Backend Google Apps Script Modules (`*.gs` — 25 files)
+All `.gs` files share a single global scope in Apps Script, so **top-level code must never reference another file's `const` or `class` at load time** (tested in `tests/suites/structure.test.js` by loading `.gs` files in reverse alphabetical order). Every internal helper MUST end with a trailing underscore `_` so it is not exposed via `google.script.run`.
 
 | File | Responsibility |
 |---|---|
-| `Config.gs` | Sheet/column constants, status priorities, period labels, `sanitizeFormula_`, `cleanText_`, `isWeekendDateStr_` |
-| `Rbac.gs` | `ROLES`, `PERMISSIONS`, `RbacRole`, `RBAC` guard class, `requireUser_`, `requireAdmin_`, `isAdmin_` |
+| `Config.gs` | `PORTAL_VERSION`, sheet/column constants, status priorities, period labels, `sanitizeFormula_`, `cleanText_`, `isWeekendDateStr_` |
+| `Rbac.gs` | `ROLES`, `PERMISSIONS`, `RbacRole`, `RBAC` guard class, per-session linked keys, `requireUser_`, `requireAdmin_`, `isAdmin_` |
 | `EventLog.gs` | `loadContext_`, `appendEvent_`, `readSlotRows_`, `getPendingReleaseMap_`, `midnightArchiveAndReset` |
 | `BellCycle.gs` | Configurable bell schedule (`maxPeriods` 1–16, `includeHomeroom`, `MON_FRI`/`A_B`/`A_B_C`/`DAY_1_6` rotation, half-day cutoffs, weekly lab pull-outs) |
 | `Schedule.gs` | `readRoster_`, `evaluateTeacherForSlot_` (incl. `prevPeriodRoom`/`nextPeriodRoom`), `analyzeDailyPacing_` |
 | `Exemptions.gs` | `buildExemptionObject_`, `isTeacherExemptOnDate_`, `setCoverageExemption`, `clearCoverageExemption` |
 | `Recommender.gs` | Non-punitive Contextual Bandit RL engine (`scoreCandidateBandit_`, `buildRecommenderProfile_`) |
 | `AutoScheduler.gs` | Global multi-slot solver (`autoScheduleCoveragePlan`) & server-validated `applyAutoSchedulePlan` |
+| `AutoSchedulerHelpers.gs` | Extracted auto-scheduler scoring, conflict-checking, and candidate-grouping helpers |
 | `Coverage.gs` | `createCoverageSlot`, `createTeacherAbsenceDay`, `claimCoverageSlot`, `assignCoverageSlot`, `swapCoverageSlot`, `getAssignmentCandidates` |
 | `Releases.gs` | `requestSlotRelease`, `cancelSlotReleaseRequest`, `approveSlotRelease`, `denySlotRelease`, `releaseCoverageSlot`, `bulkReleaseSlots`, `bulkCancelNeeds` |
+| `ReleaseFencing.gs` | Atomic release fencing, slot re-opening, and bulk event-log helpers |
 | `Settings.gs` | Portal settings (`DRY_RUN` default, `DELAYED_QUEUE` anti-spam debounce queue, `IMMEDIATE`, chip & color customizations), `getPortalSettingsData`, `savePortalSettings`, `flushEmailQueueNow`, `cancelQueuedEmail` |
-| `Notifications.gs` | `GmailApp.sendEmail` dispatcher, delayed queue integration, sender/replyTo/alias controls |
+| `EmailQueue.gs` | Per-item UTF-8-capped `EMQ_<id>` debounced email queue with legacy `PORTAL_EMAIL_QUEUE_JSON` migration |
+| `Notifications.gs` | `MailApp.sendEmail` dispatcher, delayed queue integration, sender/replyTo controls |
 | `ScheduleImport.gs` | Flexible schedule parser (`parseScheduleImportWithFormat_`: CSV/TSV/`;`/`|`, header aliases, split `First_Name`+`Last_Name`, `"Last, First"`, duty/prep synonym normalization) & `getScheduleImportTemplateCsv` |
 | `RosterAdmin.gs` | `writeRosterRows_`, `saveTeacherScheduleRow`, `deleteTeacherScheduleRow`, `previewScheduleImport`, `applyScheduleImport`, `restoreRosterBackup` |
-| `AdminAccess.gs` | `getAdminManagementData`, `addPortalAdmin`, `removePortalAdmin`, external/guest sign-in OTP & OAuth verification (`requestEmailSignIn`, `verifyEmailSignIn`, `adminGenerateSignInCode`, `adminResetSignInLockout`) |
+| `RosterHelpers.gs` | Roster row serialization, UTF-8 chunked `PropertiesService` backups (with legacy fallback), and admin demotion guards |
+| `JwtVerify.gs` | Pure-V8 RS256 Google ID token signature verifier (`verifyGoogleIdTokenCrypto_`) & admin JWKS sync (`syncGoogleSigningKeys`) |
+| `AdminAccess.gs` | `getAdminManagementData`, `addPortalAdmin`, `removePortalAdmin`, external/guest sign-in OTP & OAuth verification (`verifyGoogleIdToken`, `requestEmailSignIn`, `verifyEmailSignIn`, `adminGenerateSignInCode`, `adminResetSignInLockout`) |
 | `StaffAccess.gs` | Unified staff permissions & exemptions directory (`getStaffAccessData`) |
 | `Dashboard.gs` | `buildDashboard_`, `respond_`, `getDashboardData` |
 | `Analytics.gs` | Objective YTD analytics (`getAdminAnalytics`), export data, system health |
 | `SampleData.gs` | 25-staff full-name anonymous demo roster (`insertSampleRoster`) |
-| `Code.gs` | `doGet`, `include_` allowlist, `getAdminUiBundle`, `onOpen`, `setupWorkbook`, `ensureNightlyTrigger_` |
+| `Code.gs` | `doGet`, `include_` allowlist, `getAdminUiBundle`, `onOpen`, `setupWorkbook`, `ensureNightlyTrigger_`, `ensureSchemaVersion_` |
 
 ### Frontend HtmlService Modules (`*.html`)
 - **Entry & Styles:** `Index.html`, `Css.html`, `ThemeCss.html`, `Header.html`, `Nav.html`, `RbacClient.html`
 - **Tab Views:** `BoardView.html`, `ScheduleView.html`, `AnalyticsView.html`, `LedgerView.html`, `PermissionsView.html`, `SettingsView.html`
 - **Modals:** `ModalGeneric.html`, `AssignModal.html`, `AutoScheduleModal.html`, `TeacherEditModal.html`, `ImportScheduleModal.html`, `HealthModal.html`, `EmailModal.html`
-- **Client Scripts (`Client*.html` — 18 files):** `ClientCore.html` (shared state, `esc()`, action registry `registerActions`/`registerChangeHandlers`/`registerInputHandlers`), `ClientTheme.html`, `ClientBoard.html`, `ClientBoardWidgets.html`, `ClientActions.html`, `ClientAssign.html`, `ClientAutoSchedule.html`, `ClientAbsence.html`, `ClientSchedule.html`, `ClientRosterEditor.html`, `ClientAnalytics.html`, `ClientLedger.html`, `ClientAdmin.html`, `ClientPermissions.html`, `ClientSettings.html`, `ClientPrint.html`, `ClientTooltips.html`, `ClientInit.html` (loaded last).
+- **Client Scripts (`Client*.html` — 18 files):** `ClientCore.html` (shared state, `esc()`, action registry `registerActions`/`registerChangeHandlers`/`registerInputHandlers`), `ClientTheme.html`, `ClientBoard.html`, `ClientBoardWidgets.html`, `ClientActions.html`, `ClientAssign.html`, `ClientAutoSchedule.html`, `ClientAbsence.html`, `ClientSchedule.html`, `ClientRosterEditor.html`, `ClientAnalytics.html`, `ClientLedger.html`, `ClientAdmin.html`, `ClientPermissions.html`, `ClientSettings.html`, `ClientPrint.html`, `ClientInit.html` (loaded last).
 
 ---
 
 ## 7. Security, OAuth Scopes & Email Delivery Architecture
 
-1. **OAuth Scopes (`appsscript.json`):**
+1. **Minimal 3-Scope Manifest (`appsscript.json`):**
    - `https://www.googleapis.com/auth/spreadsheets.currentonly` — Scoped strictly to the bound Google Sheet (never accesses any other Drive files).
-   - `https://mail.google.com/` — Required by Apps Script's built-in `GmailApp.sendEmail()` service.
-   - `https://www.googleapis.com/auth/script.scriptapp` — Required to install the nightly `midnightArchiveAndReset` trigger.
+   - `https://www.googleapis.com/auth/script.send_mail` — Send-only outbound notifications via `MailApp.sendEmail()` (never reads or modifies Gmail inbox; avoids `GmailApp`, `ScriptApp`, and `UrlFetchApp`).
    - `https://www.googleapis.com/auth/userinfo.email` — Identifies the signed-in `@school.edu` Workspace user via `Session.getActiveUser().getEmail()`.
 2. **Who Emails Are Sent As (`executeAs: USER_DEPLOYING`):**
-   - Because the web app executes as `USER_DEPLOYING` with `access: DOMAIN`, `GmailApp.sendEmail` sends from the Google Workspace account of the administrator who deployed the Web App (recommended: deploy from a shared `coverage@school.edu` coordinator account).
-   - Configurable in the **⚙️ Settings** tab: `senderDisplayName` (`name`), `replyToEmail` (`replyTo`), and `fromAlias` (`from` via `GmailApp.getAliases()`).
+   - Because the web app executes as `USER_DEPLOYING`, `MailApp.sendEmail` sends from the Google Workspace account of the administrator who deployed the Web App (recommended: deploy from a shared `coverage@school.edu` coordinator account).
+   - Configurable in the **⚙️ Settings** tab: `senderDisplayName` (`name`) and `replyToEmail` (`replyTo`). Send-as aliases (`fromAlias`) are disabled under the minimal send-only `script.send_mail` scope.
    - **Default Mode (`DRY_RUN`):** By default, emails are in **Dry-Run (Off)** mode so testing and initial setup never spam faculty. Admins can switch to **Delayed Anti-Spam Queue (`DELAYED_QUEUE`)** (holds emails for $N$ minutes and automatically supersedes/cancels pending emails if a slot is swapped or released seconds later) or **Immediate (`IMMEDIATE`)**.
 3. **Spoofing & Injection Defenses:**
    - Every public `.gs` function authenticates via `requireUser_()` and enforces RBAC via `requireAdmin_()` or `RBAC.requirePermission(user, perm, ctx)`.

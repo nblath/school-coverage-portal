@@ -45,6 +45,9 @@ function splitDelimitedRows_(text, delim) {
       cur += ch;
     }
   }
+  if (inQuotes) {
+    throw new Error('Malformed CSV/TSV: unclosed quote (") detected.');
+  }
   row.push(cur.trim());
   if (row.some(c => c.length > 0)) rows.push(row);
   if (rows.length > 1501) throw new Error('Import exceeds 1,500 row limit.');
@@ -101,7 +104,8 @@ function normalizeImportedName_(rawName, firstName, lastName, emailFallback) {
  */
 function mapScheduleHeaderColumns_(headerCells) {
   if (!headerCells || !headerCells.length) return null;
-  if (headerCells.some(c => /@/.test(String(c || '')))) return null;
+  const emailCellRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (headerCells.some(c => emailCellRe.test(String(c || '').trim()))) return null;
   const norm = headerCells.map(h =>
     String(h || '').replace(/^\uFEFF/, '').trim().toLowerCase().replace(/[\s\-./]+/g, '_')
   );
@@ -124,10 +128,11 @@ function mapScheduleHeaderColumns_(headerCells) {
 
   const findIdx = list => norm.findIndex(h => list.indexOf(h) !== -1);
   const periods = {};
-  for (let p = 1; p <= 9; p++) {
+  for (let p = 1; p <= 16; p++) {
     const k = String(p);
-    const pAliases = ['p' + k, 'period_' + k, 'per_' + k, 'pd_' + k, 'block_' + k, k];
-    const idx = findIdx(pAliases);
+    const explicitAliases = ['p' + k, 'period_' + k, 'per_' + k, 'pd_' + k, 'block_' + k];
+    let idx = findIdx(explicitAliases);
+    if (idx === -1) idx = findIdx([k]);
     if (idx !== -1) periods[k] = idx;
   }
 
@@ -160,12 +165,30 @@ function parseScheduleImportText_(rawText) {
   const delim = detectImportDelimiter_(firstLine);
   const delimLabel = delim === '\t' ? 'TSV (Tab-Separated)' : (delim === ';' ? 'Semicolon CSV' : (delim === '|' ? 'Pipe-Delimited' : 'CSV (Comma-Separated)'));
 
-  const rows = splitDelimitedRows_(text, delim);
+  let rows;
+  try {
+    rows = splitDelimitedRows_(text, delim);
+  } catch (err) {
+    return {
+      teachers: [],
+      errors: [err && err.message ? err.message : String(err)],
+      formatInfo: { delimiter: delim, delimiterLabel: delimLabel, hasHeader: false, hasHeaderRow: false }
+    };
+  }
   if (rows.length === 0) return { teachers: [], errors: ['No rows found in input.'], formatInfo: null };
 
   const headerMap = mapScheduleHeaderColumns_(rows[0]);
   const startIdx = headerMap ? 1 : 0;
   if (rows.length - startIdx > 1500) throw new Error('Import exceeds 1,500 row limit.');
+
+  let mappedIndices = null;
+  if (headerMap) {
+    mappedIndices = new Set();
+    ['email', 'name', 'firstName', 'lastName', 'department', 'homeroom', 'role', 'exemptStart', 'exemptUntil', 'exemptReason'].forEach(k => {
+      if (headerMap[k] !== undefined && headerMap[k] !== -1) mappedIndices.add(headerMap[k]);
+    });
+    Object.keys(headerMap.periods || {}).forEach(pk => mappedIndices.add(headerMap.periods[pk]));
+  }
 
   const teachers = [];
   const errors = [];
@@ -176,33 +199,44 @@ function parseScheduleImportText_(rawText) {
     const cols = rows[r];
     if (!cols || cols.every(c => !c)) continue;
 
+    let eIdx = 0;
     let email = '';
     let name = '';
     let department = '';
     let homeroom = '';
     const periods = { HR: '' };
     let rawRole = '';
+    let hasRoleCol = false;
     let exemptStart = '';
     let exemptUntil = '';
     let exemptReason = '';
     let hasExemptionCols = false;
+    let mappedPeriodKeys = [];
 
     if (headerMap) {
-      const eIdx = headerMap.email !== -1 ? headerMap.email : 0;
+      eIdx = headerMap.email !== -1 ? headerMap.email : 0;
       email = cleanText_(cols[eIdx], 120).toLowerCase();
-      const rawName = headerMap.name !== -1 ? cols[headerMap.name] : (eIdx !== 1 ? cols[1] : '');
+      const canFallbackCol1 = eIdx !== 1 && mappedIndices && !mappedIndices.has(1);
+      const rawName = headerMap.name !== -1 ? cols[headerMap.name] : (canFallbackCol1 ? cols[1] : '');
       const fName = headerMap.firstName !== -1 ? cols[headerMap.firstName] : '';
       const lName = headerMap.lastName !== -1 ? cols[headerMap.lastName] : '';
       name = normalizeImportedName_(rawName, fName, lName, email);
       department = cleanText_(headerMap.department !== -1 ? cols[headerMap.department] : 'General', 80) || 'General';
       homeroom = normalizeImportedPeriodCell_(headerMap.homeroom !== -1 ? cols[headerMap.homeroom] : '', true);
       periods.HR = homeroom;
-      for (let p = 1; p <= 9; p++) {
+      if (headerMap.homeroom !== -1) mappedPeriodKeys.push('HR');
+      for (let p = 1; p <= 16; p++) {
         const pk = String(p);
         const pIdx = headerMap.periods[pk] !== undefined ? headerMap.periods[pk] : -1;
-        periods[pk] = pIdx !== -1 ? normalizeImportedPeriodCell_(cols[pIdx], false) : '';
+        if (pIdx !== -1) {
+          periods[pk] = normalizeImportedPeriodCell_(cols[pIdx], false);
+          mappedPeriodKeys.push(pk);
+        } else if (p <= 9) {
+          periods[pk] = '';
+        }
       }
-      rawRole = headerMap.role !== -1 ? cleanText_(cols[headerMap.role], 20).toUpperCase() : 'TEACHER';
+      hasRoleCol = headerMap.role !== -1;
+      rawRole = hasRoleCol ? cleanText_(cols[headerMap.role], 20).toUpperCase() : 'TEACHER';
       if (headerMap.exemptStart !== -1 || headerMap.exemptUntil !== -1 || headerMap.exemptReason !== -1) {
         exemptStart = headerMap.exemptStart !== -1 ? cleanText_(cols[headerMap.exemptStart], 20) : '';
         exemptUntil = headerMap.exemptUntil !== -1 ? cleanText_(cols[headerMap.exemptUntil], 20) : '';
@@ -211,7 +245,6 @@ function parseScheduleImportText_(rawText) {
       }
     } else {
       // Headerless positional fallback: also tolerates Name in col 0 and Email in col 1
-      let eIdx = 0;
       let nIdx = 1;
       if (!emailRegex.test(String(cols[0] || '').trim()) && emailRegex.test(String(cols[1] || '').trim())) {
         eIdx = 1;
@@ -222,10 +255,22 @@ function parseScheduleImportText_(rawText) {
       department = cleanText_(cols[2], 80) || 'General';
       homeroom = normalizeImportedPeriodCell_(cols[3], true);
       periods.HR = homeroom;
+      mappedPeriodKeys = ['HR'];
       for (let p = 1; p <= 9; p++) {
-        periods[String(p)] = normalizeImportedPeriodCell_(cols[3 + p], false);
+        const pk = String(p);
+        periods[pk] = normalizeImportedPeriodCell_(cols[3 + p], false);
+        mappedPeriodKeys.push(pk);
       }
-      rawRole = cleanText_(cols[13], 20).toUpperCase();
+      for (let p = 10; p <= 16; p++) {
+        const colPos = 17 + (p - 10);
+        if (cols.length > colPos) {
+          const pk = String(p);
+          periods[pk] = normalizeImportedPeriodCell_(cols[colPos], false);
+          mappedPeriodKeys.push(pk);
+        }
+      }
+      hasRoleCol = cols.length > 13 && String(cols[13] || '').trim() !== '';
+      rawRole = hasRoleCol ? cleanText_(cols[13], 20).toUpperCase() : '';
       if (cols.length > 14) {
         exemptStart = cleanText_(cols[14], 20);
         exemptUntil = cleanText_(cols[15], 20);
@@ -235,7 +280,8 @@ function parseScheduleImportText_(rawText) {
     }
 
     if (!email || !emailRegex.test(email)) {
-      errors.push('Row ' + (r + 1) + ': Invalid or missing email "' + (cols[0] || '') + '".');
+      const badEmail = (eIdx >= 0 && eIdx < cols.length && cols[eIdx] !== undefined) ? cols[eIdx] : (cols[0] || '');
+      errors.push('Row ' + (r + 1) + ': Invalid or missing email "' + badEmail + '".');
       continue;
     }
     if (seen[email]) {
@@ -244,14 +290,19 @@ function parseScheduleImportText_(rawText) {
     }
     seen[email] = true;
 
-    const isAdminRole = ['ADMIN', 'TRUE', 'YES', '1', 'COORDINATOR'].indexOf(rawRole) !== -1;
+    let parsedRole = 'TEACHER';
+    if (rawRole === 'SUB' || rawRole === 'SUBSTITUTE') parsedRole = 'SUB';
+    else if (['ADMIN', 'TRUE', 'YES', '1', 'COORDINATOR'].indexOf(rawRole) !== -1) parsedRole = 'ADMIN';
+
     const item = {
       email: email,
       name: name,
       department: department,
       homeroom: homeroom,
-      role: isAdminRole ? 'ADMIN' : 'TEACHER',
-      periods: periods
+      role: parsedRole,
+      periods: periods,
+      _hasRoleCol: hasRoleCol,
+      _mappedPeriodKeys: mappedPeriodKeys
     };
     if (hasExemptionCols) {
       item.exemptStart = exemptStart;

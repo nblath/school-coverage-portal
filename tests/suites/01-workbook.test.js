@@ -13,7 +13,7 @@ test('setupWorkbook is idempotent and builds the 5 tabs', () => {
   assert.ok(env.ss.getSheetByName('Event_Log').hidden);
   assert.strictEqual(env.props.AUTO_ARCHIVE_ENABLED, 'true', 'zero-scope daily auto-archive enabled');
   assert.ok(env.ss.getSheetByName('Materialized_View').formulas['2,1'].startsWith('=ARRAYFORMULA(IFERROR(FILTER('));
-  assert.ok(env.ss.getSheetByName('Stats_View').formulas['1,1'].startsWith('=QUERY('));
+  assert.ok(env.ss.getSheetByName('Stats_View').formulas['1,1'].startsWith('=IFERROR(QUERY('));
   assert.deepStrictEqual(env.ss.getSheetByName('Event_Log').data[0], ['Timestamp', 'Date_Str', 'Offer_ID', 'Absent_Teacher', 'Period', 'Location', 'Action', 'Actor_Email', 'Actor_Name']);
 });
 

@@ -183,15 +183,16 @@ function evaluateTeacherForSlot_(ctx, email, slot) {
   let note = 'Available';
   if (!teacher) note = 'Not in Master_Schedule — schedule unknown';
   else if (isExempt) note = activeExemption.label + (canSeeExReason && activeExemption.reason ? ' (' + activeExemption.reason + ')' : '');
+  else if (dutyBlock) note = (flags.find(f => f.code === STATUS.CONFLICT_DUTY) || {}).label || 'Duty conflict';
   else if (scheduleKind === 'PREP') note = 'Available (Prep)';
   else if (scheduleKind === 'DUTY_OFFICE') note = 'Available (Office duty)';
   else if (scheduleKind === 'FREE') note = 'Available (Free)';
 
   const pacing = analyzeDailyPacing_(ctx, teacher, email, slot, sameDayOthers);
-  const normP = normPeriod_(slot.period);
-  const pIdx = PERIODS.indexOf(normP);
-  const prevKey = pIdx > 0 ? PERIODS[pIdx - 1] : null;
-  const nextKey = (pIdx !== -1 && pIdx < PERIODS.length - 1) ? PERIODS[pIdx + 1] : null;
+  const activeP = typeof getActivePeriodKeys_ === 'function' ? getActivePeriodKeys_() : PERIODS;
+  const pIdx = activeP.indexOf(normPeriod_(slot.period));
+  const prevKey = pIdx > 0 ? activeP[pIdx - 1] : null;
+  const nextKey = (pIdx !== -1 && pIdx < activeP.length - 1) ? activeP[pIdx + 1] : null;
 
   return {
     code: code,
@@ -459,7 +460,7 @@ function getStaffAvailabilityByPeriod(period, dateStr) {
       if (ev.flags.some(f => /^Absent|^Already Covering/i.test(f.label || ''))) absentOrCovering.push(item);
       else if (ev.scheduleKind === 'CLASS') busyTeaching.push(item);
       else absentOrCovering.push(item);
-    } else if (ev.scheduleKind === 'DUTY_BLOCK') {
+    } else if (ev.dutyBlock || ev.scheduleKind === 'DUTY_BLOCK') {
       availableDuty.push(item);
     } else if (ev.scheduleKind === 'LUNCH') {
       availableLunch.push(item);

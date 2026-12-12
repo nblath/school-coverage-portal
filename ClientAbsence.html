@@ -201,13 +201,13 @@
     });
   }
 
-  function cancelAbsenceForm() {
+  function cancelAbsenceForm(silent) {
     $('absenceTeacher').value = '';
     if ($('absenceCoverageNote')) $('absenceCoverageNote').value = '';
     $('absencePeriods').innerHTML = absencePlaceholderText();
     $('postAbsenceBtn').disabled = true;
     ABSENCE = null;
-    showBanner('Absence reporting form reset.', 'info');
+    if (!silent) showBanner('Absence reporting form reset.', 'info');
   }
 
   function handleAbsenceSelect(mode) {
@@ -300,7 +300,7 @@
         res = await run('createTeacherAbsenceDay', email, dateStr, checks, locNotes, { checkWeekend: true, acknowledgeWeekend: true, coverageNote: covNote });
       }
       handleResult(res);
-      if (res && res.ok) cancelAbsenceForm();
+      if (res && res.ok) cancelAbsenceForm(true);
     });
   }
 
@@ -392,7 +392,9 @@
   // ------------------------------------------------------------------ UI event registrations
   registerActions({
     'quick-add': () => handleQuickAdd(),
-    'post-absence': () => postTeacherAbsence(),
+    'post-absence': () => postTeacherAbsence()
+  });
+  registerActions({
     'absence-select': btn => handleAbsenceSelect(btn.dataset.mode),
     'cancel-absence': () => cancelAbsenceForm(),
     'toggle-lab-builder': () => {
@@ -435,10 +437,7 @@
       syncPeriodPreviews();
       populateLabBuilderFromPeriod(p);
       showBanner(`Cleared rule on Period ${p} (set to PREP)`, 'info');
-    },
-    'open-edit-teacher': () => setTimeout(syncPeriodPreviews, 50),
-    'open-add-teacher': () => setTimeout(syncPeriodPreviews, 50),
-    'open-add-sub': () => setTimeout(syncPeriodPreviews, 50)
+    }
   }, { busySafe: true });
 
   registerFocusInHandler(e => {

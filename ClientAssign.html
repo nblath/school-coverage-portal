@@ -391,7 +391,8 @@
       ackBox.focus();
       return;
     }
-    await executeAssignment(c.email, c.name, true, needsOverride);
+    const hasWarn = !!(needsOverride || ev.hasWarnings || (ev.flags && ev.flags.length));
+    await executeAssignment(c.email, c.name, hasWarn, needsOverride);
   }
 
   async function executeAssignment(teacherEmail, teacherName, acknowledge, forceOverride) {
@@ -474,7 +475,7 @@
     'assign-confirm-save': () => confirmAssignStep2(),
     'quick-assign-finder': btn => handleQuickAssignFromFinder(btn.dataset.email, btn.dataset.name, btn.dataset.period, btn.dataset.date)
   });
-  registerActions({ 'assign-close': () => closeAssignModal() }, { busySafe: true });
+  registerActions({ 'assign-close': () => closeAssignModal() }, { busySafe: true, noBusyDim: true });
 
   registerInputHandlers({
     assignSearch: () => renderAssignCandidates(assignCandidatesCache)

@@ -19,22 +19,20 @@ const GAS_GLOBALS = {
   HtmlService: 'readonly',
   Session: 'readonly',
   Utilities: 'readonly',
-  GmailApp: 'readonly',
   MailApp: 'readonly',
-  ScriptApp: 'readonly',
   Logger: 'readonly',
   CacheService: 'readonly',
   PropertiesService: 'readonly',
-  LockService: 'readonly',
   console: 'readonly'
 };
 
-function buildBundle() {
-  const files = listGsFiles(ROOT);
+function buildBundle(rootDir) {
+  const base = rootDir || ROOT;
+  const files = listGsFiles(base);
   const segments = [];
   let line = 1;
   const parts = files.map(file => {
-    const src = fs.readFileSync(path.join(ROOT, file), 'utf8').replace(/\s*$/, '\n');
+    const src = fs.readFileSync(path.join(base, file), 'utf8').replace(/\s*$/, '\n');
     const lineCount = src.split('\n').length - 1;
     segments.push({ file, startLine: line, lineCount });
     line += lineCount;
@@ -48,39 +46,70 @@ function mapLine(segments, bundleLine) {
   return seg ? { file: seg.file, line: bundleLine - seg.startLine + 1 } : { file: '<bundle>', line: bundleLine };
 }
 
-async function main() {
-  const { code, segments } = buildBundle();
-  const eslint = new ESLint({
-    cwd: ROOT,
+function createGsLinter(rootDir) {
+  const base = rootDir || ROOT;
+  const major = parseInt(ESLint.version || '8', 10) || 8;
+  const baseCfg = {
+    globals: GAS_GLOBALS,
+    rules: {
+      'no-undef': 'error',
+      // vars:'local' — top-level functions are public google.script.run / trigger entry points.
+      'no-unused-vars': ['error', { vars: 'local', args: 'none' }],
+      'no-redeclare': 'error'
+    }
+  };
+  if (major >= 9) {
+    return new ESLint({
+      cwd: base,
+      overrideConfigFile: true,
+      overrideConfig: {
+        languageOptions: { ecmaVersion: 2022, sourceType: 'script', globals: GAS_GLOBALS },
+        rules: baseCfg.rules
+      }
+    });
+  }
+  return new ESLint({
+    cwd: base,
     useEslintrc: true,
     overrideConfig: {
       // Server-side V8 runtime: no DOM, no Node globals — only Apps Script services.
       env: { browser: false, node: false, es2021: true },
       parserOptions: { ecmaVersion: 2022, sourceType: 'script' },
-      globals: GAS_GLOBALS,
-      rules: {
-        'no-undef': 'error',
-        // vars:'local' — top-level functions are public google.script.run / trigger entry points.
-        'no-unused-vars': ['error', { vars: 'local', args: 'none' }],
-        'no-redeclare': 'error'
-      }
+      globals: baseCfg.globals,
+      rules: baseCfg.rules
     }
   });
-  const [result] = await eslint.lintText(code, { filePath: path.join(ROOT, '__gas_bundle__.js'), warnIgnored: false });
+}
+
+async function lintGsBundle(code, segments, rootDir) {
+  const base = rootDir || ROOT;
+  const eslint = createGsLinter(base);
+  const [result] = await eslint.lintText(code, { filePath: path.join(base, '__gas_bundle__.js'), warnIgnored: false });
   const messages = (result && result.messages) || [];
   let errors = 0;
   let warnings = 0;
-  messages.forEach(m => {
+  const formatted = messages.map(m => {
     const loc = mapLine(segments, m.line || 1);
     const sev = m.severity === 2 ? 'error' : 'warning';
     if (m.severity === 2) errors++; else warnings++;
-    console.log(`  ${loc.file}:${loc.line}:${m.column || 0}  ${sev}  ${m.message}  ${m.ruleId || ''}`);
+    return { ...m, mappedFile: loc.file, mappedLine: loc.line, text: `${loc.file}:${loc.line}:${m.column || 0}  ${sev}  ${m.message}  ${m.ruleId || ''}` };
   });
-  console.log(`lint-gs: ${segments.length} .gs files, ${errors} error(s), ${warnings} warning(s)`);
-  process.exit(errors ? 1 : 0);
+  return { errors, warnings, messages: formatted };
 }
 
-main().catch(err => {
-  console.error(err);
-  process.exit(1);
-});
+async function main() {
+  const { code, segments } = buildBundle(ROOT);
+  const res = await lintGsBundle(code, segments, ROOT);
+  res.messages.forEach(m => console.log('  ' + m.text));
+  console.log(`lint-gs: ${segments.length} .gs files, ${res.errors} error(s), ${res.warnings} warning(s)`);
+  process.exit(res.errors ? 1 : 0);
+}
+
+if (require.main === module) {
+  main().catch(err => {
+    console.error(err);
+    process.exit(1);
+  });
+}
+
+module.exports = { GAS_GLOBALS, buildBundle, mapLine, lintGsBundle };

@@ -150,85 +150,191 @@ class FakeSpreadsheet {
 // ---------------------------------------------------------------------------- Globals
 const TEST_ANCHOR_MS = new Date('2026-10-14T14:00:00Z').getTime(); // Deterministic Wednesday school day
 
+const MAX_PROP_BYTES = 9216;
+const MAX_PROP_TOTAL_BYTES = 512000;
+const MAX_CACHE_BYTES = 102400;
+
+function makePropStore(store) {
+  return {
+    getProperty: k => (String(k) in store ? store[String(k)] : null),
+    setProperty: (k, v) => {
+      const key = String(k);
+      const val = String(v);
+      const valBytes = Buffer.byteLength(val, 'utf8');
+      if (valBytes > MAX_PROP_BYTES) {
+        throw new Error(`Argument too large: property "${key}" exceeds ${MAX_PROP_BYTES} byte limit (${valBytes} bytes).`);
+      }
+      let total = Buffer.byteLength(key, 'utf8') + valBytes;
+      Object.keys(store).forEach(ek => {
+        if (ek !== key) total += Buffer.byteLength(ek, 'utf8') + Buffer.byteLength(String(store[ek]), 'utf8');
+      });
+      if (total > MAX_PROP_TOTAL_BYTES) {
+        throw new Error(`Properties storage quota exceeded (${total} > ${MAX_PROP_TOTAL_BYTES} bytes).`);
+      }
+      store[key] = val;
+    },
+    deleteProperty: k => { delete store[String(k)]; },
+    deleteAllProperties: () => { Object.keys(store).forEach(k => delete store[k]); },
+    getKeys: () => Object.keys(store),
+    getProperties: () => Object.assign({}, store)
+  };
+}
+
+function wrapHtmlOutput(html) {
+  return {
+    _html: String(html || ''),
+    getContent() { return this._html; },
+    setTitle() { return this; },
+    setXFrameOptionsMode() { return this; },
+    addMetaTag() { return this; },
+    setFaviconUrl() { return this; }
+  };
+}
+
 function makeEnv(opts) {
   const options = opts || {};
   const ss = new FakeSpreadsheet();
-  const env = { ss, user: 'admin@school.edu', emails: [], triggers: [], cache: {}, props: {}, docProps: {}, flushes: 0, now: null };
+  const env = { ss, user: 'admin@school.edu', tempKey: '', emails: [], triggers: [], cache: {}, props: {}, docProps: {}, flushes: 0, now: null };
   const RealDate = Date;
-  let tickOffset = 0;
-  function TestDate(...args) {
-    if (!new.target) return new RealDate(TEST_ANCHOR_MS).toString();
-    if (args.length === 0) return new RealDate(TEST_ANCHOR_MS + (tickOffset++));
-    return new RealDate(...args);
-  }
-  TestDate.now = () => TEST_ANCHOR_MS + (tickOffset++);
-  TestDate.UTC = RealDate.UTC.bind(RealDate);
-  TestDate.parse = RealDate.parse.bind(RealDate);
-  TestDate.prototype = RealDate.prototype;
-  const context = {
-    console: { log() {}, warn() {}, error: console.error },
-    Date: TestDate,
-    SpreadsheetApp: {
-      getActiveSpreadsheet: () => ss,
-      flush: () => { env.flushes++; ss.recompute(); },
-      getUi: () => { throw new Error('No UI in tests'); },
-      newConditionalFormatRule: () => {
-        const b = { whenTextEqualTo: () => b, setBackground: () => b, setFontColor: () => b, setRanges: () => b, build: () => ({}) };
-        return b;
-      }
-    },
-    Session: { getActiveUser: () => ({ getEmail: () => env.user }), getTemporaryActiveUserKey: () => env.tempKey || '', getScriptTimeZone: () => TZ },
-    Utilities: {
-      getUuid: () => crypto.randomUUID(),
-      base64Decode: b64 => Buffer.from(String(b64 || ''), 'base64'),
-      newBlob: bytes => ({ getDataAsString: () => Buffer.from(bytes).toString('utf8') }),
-      formatDate: (d, tz, fmt) => {
-        const date = d === undefined ? new TestDate() : d;
-        const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true })
-          .formatToParts(date).map(p => [p.type, p.value]));
-        if (fmt === 'yyyy-MM-dd') return `${parts.year}-${parts.month}-${parts.day}`;
-        return `${parts.hour}:${parts.minute}:${parts.second} ${parts.dayPeriod}`;
-      }
-    },
-    CacheService: {
-      getScriptCache: () => ({
-        get: k => (k in env.cache ? env.cache[k] : null),
-        put: (k, v) => { env.cache[k] = v; },
-        remove: k => { delete env.cache[k]; }
-      })
-    },
-    PropertiesService: {
-      getScriptProperties: () => ({
-        getProperty: k => (k in env.props ? env.props[k] : null),
-        setProperty: (k, v) => { env.props[k] = v; }
-      }),
-      getDocumentProperties: () => ({
-        getProperty: k => (k in env.docProps ? env.docProps[k] : null),
-        setProperty: (k, v) => { env.docProps[k] = v; }
-      })
-    },
-    MailApp: { sendEmail: (to, subject, body) => env.emails.push({ to, subject, body }) },
-    GmailApp: { sendEmail: (to, subject, body) => env.emails.push({ to, subject, body }) },
-    ScriptApp: {
-      getProjectTriggers: () => env.triggers.map(h => ({ getHandlerFunction: () => h })),
-      newTrigger: h => { const b = { timeBased: () => b, everyDays: () => b, atHour: () => b, nearMinute: () => b, create: () => env.triggers.push(h) }; return b; }
-    },
-    HtmlService: {
-      createHtmlOutputFromFile: name => ({ getContent: () => fs.readFileSync(path.join(ROOT, name + '.html'), 'utf8') })
-    }
-  };
-  vm.createContext(context);
-  // Apps Script concatenates every .gs file into one global scope; load them all (alphabetical by default).
   const gsFiles = options.gsFiles || listGsFiles(ROOT);
-  gsFiles.forEach(file => {
-    const src = fs.readFileSync(path.join(ROOT, file), 'utf8');
-    vm.runInContext(src, context, { filename: file });
-  });
-  vm.runInContext('this.__exports = { SHEETS, STATUS, buildAnalytics_, evaluateTeacherForSlot_, RBAC, PERMISSIONS, ROLES };', context);
-  env.ctx = context;
+
+  function buildVmContext() {
+    let tickOffset = 0;
+    function TestDate(...args) {
+      const baseMs = env.now != null ? env.now : TEST_ANCHOR_MS;
+      if (!new.target) return new RealDate(baseMs).toString();
+      if (args.length === 0) return new RealDate(baseMs + (tickOffset++));
+      return new RealDate(...args);
+    }
+    TestDate.now = () => (env.now != null ? env.now : TEST_ANCHOR_MS) + (tickOffset++);
+    TestDate.UTC = RealDate.UTC.bind(RealDate);
+    TestDate.parse = RealDate.parse.bind(RealDate);
+    TestDate.prototype = RealDate.prototype;
+
+    const context = {
+      console: { log() {}, warn() {}, error: console.error },
+      Date: TestDate,
+      SpreadsheetApp: {
+        getActiveSpreadsheet: () => ss,
+        flush: () => { env.flushes++; ss.recompute(); },
+        getUi: () => { throw new Error('No UI in tests'); },
+        newConditionalFormatRule: () => {
+          const b = { whenTextEqualTo: () => b, setBackground: () => b, setFontColor: () => b, setRanges: () => b, build: () => ({}) };
+          return b;
+        }
+      },
+      Session: { getActiveUser: () => ({ getEmail: () => env.user }), getTemporaryActiveUserKey: () => env.tempKey || '', getScriptTimeZone: () => TZ },
+      Utilities: {
+        getUuid: () => crypto.randomUUID(),
+        DigestAlgorithm: { SHA_256: 'SHA_256', SHA_1: 'SHA_1', MD5: 'MD5' },
+        computeDigest: (alg, value) => {
+          if (alg !== 'SHA_256' && alg !== 'SHA_1' && alg !== 'MD5') {
+            throw new Error('Unsupported DigestAlgorithm in harness: ' + alg);
+          }
+          const nodeAlg = alg === 'SHA_256' ? 'sha256' : (alg === 'SHA_1' ? 'sha1' : 'md5');
+          const buf = Buffer.isBuffer(value)
+            ? value
+            : (Array.isArray(value) ? Buffer.from(value.map(b => b & 0xff)) : Buffer.from(String(value == null ? '' : value), 'utf8'));
+          return Array.from(new Int8Array(crypto.createHash(nodeAlg).update(buf).digest()));
+        },
+        base64Decode: b64 => Array.from(new Int8Array(Buffer.from(String(b64 || ''), 'base64'))),
+        base64DecodeWebSafe: b64 => {
+          const clean = String(b64 || '').replace(/-/g, '+').replace(/_/g, '/');
+          const pad = clean.length % 4 ? clean + '='.repeat(4 - (clean.length % 4)) : clean;
+          return Array.from(new Int8Array(Buffer.from(pad, 'base64')));
+        },
+        base64Encode: data => {
+          const buf = Array.isArray(data) ? Buffer.from(data.map(b => b & 0xff)) : Buffer.from(String(data == null ? '' : data), 'utf8');
+          return buf.toString('base64');
+        },
+        base64EncodeWebSafe: data => {
+          const buf = Array.isArray(data) ? Buffer.from(data.map(b => b & 0xff)) : Buffer.from(String(data == null ? '' : data), 'utf8');
+          return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        },
+        newBlob: bytes => {
+          const buf = Buffer.isBuffer(bytes)
+            ? bytes
+            : (Array.isArray(bytes) ? Buffer.from(bytes.map(b => b & 0xff)) : Buffer.from(String(bytes == null ? '' : bytes), 'utf8'));
+          return {
+            getBytes: () => Array.from(new Int8Array(buf)),
+            getDataAsString: () => buf.toString('utf8')
+          };
+        },
+        formatDate: (d, tz, fmt) => {
+          const date = d === undefined ? new TestDate() : d;
+          const zone = tz || TZ;
+          if (fmt === 'yyyy-MM-dd') {
+            return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+          }
+          if (fmt === 'yyyy-MM-dd HH:mm:ss') {
+            const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+              timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
+              hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+            }).formatToParts(date).map(x => [x.type, x.value]));
+            return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
+          }
+          if (fmt === 'h:mm:ss a') {
+            const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+              timeZone: zone, hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true
+            }).formatToParts(date).map(x => [x.type, x.value]));
+            return `${p.hour}:${p.minute}:${p.second} ${p.dayPeriod}`;
+          }
+          throw new Error('Unsupported Utilities.formatDate format in harness: ' + fmt);
+        }
+      },
+      CacheService: {
+        getScriptCache: () => ({
+          get: k => (String(k) in env.cache ? env.cache[String(k)] : null),
+          put: (k, v) => {
+            const key = String(k);
+            const val = String(v);
+            const valBytes = Buffer.byteLength(val, 'utf8');
+            if (valBytes > MAX_CACHE_BYTES) {
+              throw new Error(`Argument too large: CacheService value for "${key}" exceeds ${MAX_CACHE_BYTES} byte limit (${valBytes} bytes).`);
+            }
+            env.cache[key] = val;
+          },
+          remove: k => { delete env.cache[String(k)]; }
+        })
+      },
+      PropertiesService: {
+        getScriptProperties: () => makePropStore(env.props),
+        getDocumentProperties: () => makePropStore(env.docProps)
+      },
+      MailApp: { sendEmail: (to, subject, body, mailOpts) => env.emails.push({ to, subject, body, options: mailOpts || null }) },
+      GmailApp: { sendEmail: (to, subject, body, mailOpts) => env.emails.push({ to, subject, body, options: mailOpts || null }) },
+      ScriptApp: {
+        getProjectTriggers: () => env.triggers.map(h => ({ getHandlerFunction: () => h })),
+        newTrigger: h => { const b = { timeBased: () => b, everyDays: () => b, atHour: () => b, nearMinute: () => b, create: () => env.triggers.push(h) }; return b; }
+      },
+      HtmlService: {
+        XFrameOptionsMode: { ALLOWALL: 'ALLOWALL' },
+        createHtmlOutput: html => wrapHtmlOutput(html),
+        createHtmlOutputFromFile: name => wrapHtmlOutput(fs.readFileSync(path.join(ROOT, name + '.html'), 'utf8')),
+        createTemplateFromFile: name => ({
+          evaluate: () => {
+            const raw = fs.readFileSync(path.join(ROOT, name + '.html'), 'utf8');
+            const rendered = raw.replace(/<\?!=\s*include_?\(\s*['"]([^'"]+)['"]\s*\)\s*;?\s*\?>/g, (_, child) => context.include_(child));
+            return wrapHtmlOutput(rendered);
+          }
+        })
+      }
+    };
+    vm.createContext(context);
+    gsFiles.forEach(file => {
+      const src = fs.readFileSync(path.join(ROOT, file), 'utf8');
+      vm.runInContext(src, context, { filename: file });
+    });
+    vm.runInContext('this.__exports = { SHEETS, STATUS, buildAnalytics_, evaluateTeacherForSlot_, RBAC, PERMISSIONS, ROLES };', context);
+    env.ctx = context;
+    return context;
+  }
+
+  buildVmContext();
+  env.freshExecution = () => { buildVmContext(); return env; };
   // Round-trip through JSON like google.script.run does (also catches non-serializable returns).
   env.call = (fn, ...args) => {
-    const out = context[fn](...args);
+    const out = env.ctx[fn](...args);
     return out === undefined ? out : JSON.parse(JSON.stringify(out));
   };
   env.as = user => { env.user = user; return env; };

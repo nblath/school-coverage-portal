@@ -68,10 +68,13 @@
       `;
     }).join('');
 
-    const depts = a.departments.map(d => d.department);
-    if ($('statsDept').options.length <= 1) {
-      $('statsDept').innerHTML = '<option value="">All departments</option>' +
+    const depts = (a.departments || []).map(d => d.department);
+    const deptSel = $('statsDept');
+    if (deptSel) {
+      const prevDept = deptSel.value;
+      deptSel.innerHTML = '<option value="">All departments</option>' +
         depts.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+      deptSel.value = (prevDept && depts.includes(prevDept)) ? prevDept : '';
     }
 
     renderAnalyticsTeachers();
@@ -113,7 +116,7 @@
       <tr class="hover:bg-slate-50">
         <td class="px-4 py-3">
           <div class="font-medium text-slate-800 inline-block" data-tooltip="${esc(staffRoleTooltip(t.email || t.name, t))}">${esc(t.name)}</div>
-          <div class="text-xs text-slate-400 font-mono">${esc(t.email)}</div>
+          <div class="text-xs text-slate-400 font-mono">${esc(typeof formatDisplayEmail === 'function' ? formatDisplayEmail(t.email) : t.email)}</div>
         </td>
         <td class="px-4 py-3 text-slate-600">${esc(t.department)}</td>
         <td class="px-4 py-3 text-right font-bold text-slate-800">${t.total}</td>

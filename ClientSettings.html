@@ -30,8 +30,7 @@
     const diffSec = Math.round((ts - Date.now()) / 1000);
     const timeStr = new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     if (diffSec <= 0) return `Ready to send (scheduled ${timeStr})`;
-    const mins = Math.floor(diffSec / 60);
-    const secs = diffSec % 60;
+    const mins = Math.floor(diffSec / 60), secs = diffSec % 60;
     return mins > 0 ? `Sends in ~${mins}m ${secs}s (${timeStr})` : `Sends in ~${secs}s (${timeStr})`;
   }
 
@@ -46,8 +45,7 @@
   function applyEmailModeCardStyles(mode) {
     SELECTED_EMAIL_MODE = mode || 'DRY_RUN';
     ['DRY_RUN', 'DELAYED_QUEUE', 'IMMEDIATE'].forEach(m => {
-      const card = $('emailModeCard_' + m);
-      const active = m === SELECTED_EMAIL_MODE;
+      const card = $('emailModeCard_' + m), active = m === SELECTED_EMAIL_MODE;
       if (card) {
         card.classList.toggle('border-indigo-600', active); card.classList.toggle('bg-indigo-50/40', active);
         card.classList.toggle('border-slate-200', !active); card.classList.toggle('bg-white', !active);
@@ -56,7 +54,6 @@
     if ($('radioEmailModeDryRun')) $('radioEmailModeDryRun').checked = SELECTED_EMAIL_MODE === 'DRY_RUN';
     if ($('radioEmailModeDelayed')) $('radioEmailModeDelayed').checked = SELECTED_EMAIL_MODE === 'DELAYED_QUEUE';
     if ($('radioEmailModeImmediate')) $('radioEmailModeImmediate').checked = SELECTED_EMAIL_MODE === 'IMMEDIATE';
-
     const pill = $('settingsActiveModePill');
     if (pill) {
       const isDry = SELECTED_EMAIL_MODE === 'DRY_RUN', isDel = SELECTED_EMAIL_MODE === 'DELAYED_QUEUE';
@@ -81,13 +78,22 @@
   }
   window.loadSettingsTab = loadSettingsTab;
 
+  function syncBellAnchorCycleOptions() {
+    const modeEl = $('settingsBellCycleMode'), cycEl = $('settingsBellAnchorCycle');
+    if (!modeEl || !cycEl) return;
+    const m = modeEl.value || 'MON_FRI';
+    const allowed = m === 'DAY_1_6' ? ['D1', 'D2', 'D3', 'D4', 'D5', 'D6'] : (m === 'A_B_C' ? ['A', 'B', 'C'] : ['A', 'B']);
+    Array.from(cycEl.options).forEach(o => { const hide = !allowed.includes(o.value); o.hidden = hide; o.disabled = hide; });
+    if (!allowed.includes(cycEl.value)) cycEl.value = allowed[0];
+  }
+  window.syncBellAnchorCycleOptions = syncBellAnchorCycleOptions;
+
   function updateBellPeriodSettingHints() {
     const maxP = Math.max(1, Math.min(16, parseInt(($('settingsMaxPeriods') && $('settingsMaxPeriods').value) || '9', 10) || 9));
     const incHr = $('settingsIncludeHomeroom') ? $('settingsIncludeHomeroom').value !== 'false' : true;
     const maxHalf = Math.max(1, maxP - 1);
     const halfEl = $('settingsHalfDayMaxPeriod');
-    if (halfEl) halfEl.max = String(maxHalf);
-    if (halfEl && Number(halfEl.value) > maxHalf) halfEl.value = String(maxHalf);
+    if (halfEl) { halfEl.max = String(maxHalf); if (Number(halfEl.value) > maxHalf) halfEl.value = String(maxHalf); }
     const cutoff = Math.max(1, Math.min(maxHalf, parseInt((halfEl && halfEl.value) || '4', 10) || 4));
     const subEl = $('settingsSubMaxClasses');
     if (subEl) { subEl.max = String(maxP); if (Number(subEl.value) > maxP) subEl.value = String(maxP); }
@@ -115,6 +121,7 @@
     if ($('settingsBellCycleMode')) $('settingsBellCycleMode').value = s.bellCycleMode || (STATE && STATE.bellCycleConfig && STATE.bellCycleConfig.mode) || 'MON_FRI';
     if ($('settingsBellAnchorDate')) $('settingsBellAnchorDate').value = s.bellAnchorDate || (STATE && STATE.bellCycleConfig && STATE.bellCycleConfig.anchorDate) || (STATE && STATE.today) || '';
     if ($('settingsBellAnchorCycle')) $('settingsBellAnchorCycle').value = s.bellAnchorCycle || (STATE && STATE.bellCycleConfig && STATE.bellCycleConfig.anchorCycle) || 'A';
+    syncBellAnchorCycleOptions();
     if ($('settingsHalfDayMaxPeriod')) $('settingsHalfDayMaxPeriod').value = String(s.halfDayMaxPeriod || '4');
     if ($('settingsHalfDayDismissalMode')) $('settingsHalfDayDismissalMode').value = s.halfDayDismissalMode || 'DISMISS_PM';
     if ($('settingsSubMaxClasses')) $('settingsSubMaxClasses').value = String(s.subMaxClasses || '7');
@@ -123,11 +130,13 @@
     if (typeof window.syncBellCycleUi === 'function') window.syncBellCycleUi();
     if ($('settingsDeployingEmail')) $('settingsDeployingEmail').textContent = deployingEmail;
     if ($('settingsSenderName')) $('settingsSenderName').value = s.senderDisplayName || 'School Coverage Portal';
-    if ($('settingsReplyTo')) $('settingsReplyTo').value = s.replyToEmail || '';
+    if ($('settingsReplyTo')) { $('settingsReplyTo').value = s.replyToEmail || ''; $('settingsReplyTo').setAttribute('aria-invalid', 'false'); }
     const aliasSelect = $('settingsFromAlias');
     if (aliasSelect) {
-      aliasSelect.innerHTML = `<option value="">Default Primary Account (${esc(deployingEmail)})</option>` + aliases.map(a => `<option value="${esc(a)}">${esc(a)}</option>`).join('');
-      aliasSelect.value = s.fromAlias || '';
+      const defOpt = aliases.length ? `Default Primary Account (${esc(deployingEmail)})` : `Default Primary Account (${esc(deployingEmail)}) — aliases unavailable under minimal send_mail scope`;
+      aliasSelect.innerHTML = `<option value="">${defOpt}</option>` + aliases.map(a => `<option value="${esc(a)}">${esc(a)}</option>`).join('');
+      aliasSelect.disabled = aliases.length === 0;
+      aliasSelect.value = aliases.length ? (s.fromAlias || '') : '';
     }
     if ($('settingsTestEmailInput') && !$('settingsTestEmailInput').value) $('settingsTestEmailInput').value = (STATE && (STATE.realUser || STATE.currentUser)) || deployingEmail;
 
@@ -141,6 +150,12 @@
     if ($('settingsAllowGuestBoard')) $('settingsAllowGuestBoard').checked = !!s.allowGuestBoardView;
     if ($('settingsExternalSignInMode')) $('settingsExternalSignInMode').value = s.externalSignInMode || 'DISABLED';
     if ($('settingsGoogleClientId')) $('settingsGoogleClientId').value = s.googleClientId || '';
+    const jwksEl = $('settingsGoogleJwksStatus'), gk = data.googleSigningKeys || null;
+    if (jwksEl) {
+      if (gk && gk.configured) { jwksEl.className = 'text-emerald-700 font-semibold'; jwksEl.textContent = `✓ ${gk.count} Google key(s) synced${gk.syncedAtFormatted ? ' · ' + gk.syncedAtFormatted : ''}`; }
+      else if (s.googleClientId) { jwksEl.className = 'text-amber-800 font-semibold'; jwksEl.textContent = '⚠️ Signing keys not synced yet — click Sync Google Keys to enable Google Sign-In'; }
+      else { jwksEl.className = 'text-slate-500'; jwksEl.textContent = 'Optional — auto-syncs when a Google Client ID is saved'; }
+    }
     renderAdminSignInAccountsTable_(data.signInAccounts || []);
 
     // 4. Status Chips & Color Coding Customizer
@@ -165,30 +180,30 @@
     const qBox = $('settingsQueueContainer');
     if (qBox) {
       qBox.innerHTML = !queue.length ? '<div class="p-4 text-center text-slate-400">No pending emails in the debounce queue.</div>' : `<div class="divide-y divide-slate-200 bg-white">${queue.map(item => `
-          <div class="p-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50">
-            <div class="space-y-1">
-              <div class="flex flex-wrap items-center gap-2">${renderOutboxStatusBadge(item.status || 'QUEUED')}<span class="font-bold text-slate-900">${esc(item.subject)}</span></div>
-              <div class="text-[11px] text-slate-600">To: <span class="font-mono font-semibold text-indigo-700">${esc(item.to)}</span>${item.offerId ? ` · Slot: <span class="font-mono text-slate-500">${esc(item.offerId)}</span>` : ''} · <span class="font-semibold text-sky-800">${esc(formatQueueCountdown(item.scheduledFlushAt))}</span></div>
-            </div>
-            <button type="button" data-action="settings-cancel-queued" data-id="${esc(item.queueId || item.id || '')}" class="px-2.5 py-1 rounded-lg border border-red-200 bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100">Cancel</button>
-          </div>`).join('')}</div>`;
+        <div class="p-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50">
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2">${renderOutboxStatusBadge(item.status || 'QUEUED')}<span class="font-bold text-slate-900">${esc(item.subject)}</span></div>
+            <div class="text-[11px] text-slate-600">To: <span class="font-mono font-semibold text-indigo-700">${esc(item.to)}</span>${item.offerId ? ` · Slot: <span class="font-mono text-slate-500">${esc(item.offerId)}</span>` : ''} · <span class="font-semibold text-sky-800">${esc(formatQueueCountdown(item.scheduledFlushAt))}</span></div>
+          </div>
+          <button type="button" data-action="settings-cancel-queued" data-id="${esc(item.queueId || item.id || '')}" class="px-2.5 py-1 rounded-lg border border-red-200 bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100">Cancel</button>
+        </div>`).join('')}</div>`;
     }
 
     const outBox = $('settingsOutboxContainer');
     if (outBox) {
       outBox.innerHTML = !outbox.length ? '<div class="p-6 text-center text-slate-500 border border-slate-200 rounded-xl bg-slate-50/40">No emails recorded in the Outbox Audit Log yet.</div>' : outbox.map(em => `
-          <div class="border border-slate-200 rounded-xl p-3.5 bg-slate-50/60 space-y-1.5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex flex-wrap items-center gap-2">${renderOutboxStatusBadge(em.status)}<span class="font-bold text-slate-900">${esc(em.subject)}</span></div>
-              <span class="text-[11px] text-slate-500 font-mono">${esc(em.timestamp || '')}</span>
-            </div>
-            <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
-              <span>To: <b class="font-mono text-indigo-700">${esc(em.to)}</b></span>
-              ${em.replyTo ? `<span>Reply-To: <span class="font-mono">${esc(em.replyTo)}</span></span>` : ''}
-              ${em.offerId ? `<span>Offer: <span class="font-mono text-slate-500">${esc(em.offerId)}</span></span>` : ''}
-            </div>
-            <pre class="text-[11px] text-slate-600 whitespace-pre-wrap font-sans bg-white p-2.5 rounded border border-slate-200/80">${esc(em.body)}</pre>
-          </div>`).join('');
+        <div class="border border-slate-200 rounded-xl p-3.5 bg-slate-50/60 space-y-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2">${renderOutboxStatusBadge(em.status)}<span class="font-bold text-slate-900">${esc(em.subject)}</span></div>
+            <span class="text-[11px] text-slate-500 font-mono">${esc(em.timestamp || '')}</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
+            <span>To: <b class="font-mono text-indigo-700">${esc(em.to)}</b></span>
+            ${em.replyTo ? `<span>Reply-To: <span class="font-mono">${esc(em.replyTo)}</span></span>` : ''}
+            ${em.offerId ? `<span>Offer: <span class="font-mono text-slate-500">${esc(em.offerId)}</span></span>` : ''}
+          </div>
+          <pre class="text-[11px] text-slate-600 whitespace-pre-wrap font-sans bg-white p-2.5 rounded border border-slate-200/80">${esc(em.body)}</pre>
+        </div>`).join('');
     }
   }
 
@@ -204,11 +219,7 @@
     { key: 'STATUS_WARNING_LUNCH',     title: 'Lunch Period Warning',        kind: 'chip',  defLabel: 'Lunch Period',           defColor: 'purple' },
     { key: 'STATUS_WARN_2_CLASSES',    title: '2nd Coverage Today Warning',  kind: 'chip',  defLabel: '2nd Class Today',        defColor: 'yellow' },
     { key: 'STATUS_WARN_3_CLASSES',    title: '3+ Coverages Today Warning',  kind: 'chip',  defLabel: '3+ Classes Today',       defColor: 'orange' },
-    { key: 'STATUS_EXEMPT',            title: 'Coverage Exemption',          kind: 'chip',  defLabel: 'Coverage Exempt',        defColor: 'indigo' },
-    { key: 'SCHED_PREP',               title: 'Master Schedule: Prep Cell',  kind: 'sched', defLabel: 'PREP',                   defColor: 'emerald' },
-    { key: 'SCHED_LUNCH',              title: 'Master Schedule: Lunch Cell', kind: 'sched', defLabel: 'LUNCH',                  defColor: 'purple' },
-    { key: 'SCHED_DUTY_BLOCK',         title: 'Master Schedule: Duty Cell',  kind: 'sched', defLabel: 'DUTY',                   defColor: 'orange' },
-    { key: 'SCHED_DUTY_OFFICE',        title: 'Master Schedule: Office Duty',kind: 'sched', defLabel: 'OFFICE',                 defColor: 'sky' }
+    { key: 'STATUS_EXEMPT',            title: 'Coverage Exemption',          kind: 'chip',  defLabel: 'Coverage Exempt',        defColor: 'indigo' }
   ];
 
   function renderPalettePresetButtons() {
@@ -225,7 +236,6 @@
     if (!grid) return;
     const presetMap = (typeof PALETTE_PRESETS !== 'undefined' && PALETTE_PRESETS[SELECTED_PALETTE_PRESET]) || {};
     const swatchKeys = Object.keys(COLOR_SWATCH_MAP);
-
     grid.innerHTML = CUSTOMIZABLE_CHIP_ITEMS.map(item => {
       const ov = WORKING_CHIP_CUSTOMIZATIONS[item.key] || {};
       const activeLabel = (ov.label && String(ov.label).trim()) ? String(ov.label).trim() : item.defLabel;
@@ -233,24 +243,16 @@
       const sw = COLOR_SWATCH_MAP[activeColor] || COLOR_SWATCH_MAP[item.defColor];
       const swCls = (SELECTED_PALETTE_PRESET === 'bold_vivid' && sw.boldCls) ? sw.boldCls : ((SELECTED_PALETTE_PRESET === 'soft_pastel' && sw.pastelCls) ? sw.pastelCls : sw.cls);
       const isHidden = (typeof WORKING_DISABLED_CHIPS !== 'undefined') && WORKING_DISABLED_CHIPS.has(item.key);
-
-      return `
-        <div class="rounded-xl border ${isHidden ? 'border-dashed border-slate-300 bg-slate-50/70 opacity-60' : 'border-slate-200 bg-white'} p-3 space-y-2">
-          <div class="flex flex-wrap items-center justify-between gap-1.5">
-            <div class="flex items-center gap-1.5 min-w-0">
-              <span class="font-bold text-slate-700 text-[11px]">${esc(item.title)}</span>
-              ${isHidden ? '<span class="chip bg-slate-200 text-slate-600 text-[9px] font-bold">Hidden</span>' : ''}
-            </div>
-            <div class="flex items-center gap-1.5 shrink-0 ml-auto">
-              <span class="chip ${esc(swCls)}" style="--ring:${sw.ring}">${esc(activeLabel)}</span>
-              <button type="button" data-action="settings-toggle-status-chip" data-chip-key="${esc(item.key)}" class="px-2 py-0.5 rounded text-[11px] font-semibold ${isHidden ? 'text-emerald-700 hover:bg-emerald-50 border border-emerald-300' : 'text-slate-500 hover:text-red-600 hover:bg-red-50 border border-slate-200'}">${isHidden ? '↩ Restore' : '✕ Hide'}</button>
-            </div>
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            <div><label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Chip Label</label><input type="text" maxlength="32" aria-label="${esc(item.title)} Chip Label" data-chip-label-key="${esc(item.key)}" value="${esc(activeLabel)}" class="chip-custom-label-input w-full h-8 border border-slate-300 rounded-lg px-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" /></div>
-            <div><label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Color Swatch</label><select aria-label="${esc(item.title)} Color Swatch" data-chip-color-key="${esc(item.key)}" class="chip-custom-color-select w-full h-8 border border-slate-300 rounded-lg px-2 text-xs bg-white font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">${swatchKeys.map(k => `<option value="${esc(k)}" ${k === activeColor ? 'selected' : ''}>${esc(COLOR_SWATCH_MAP[k].label)}</option>`).join('')}</select></div>
-          </div>
-        </div>`;
+      return `<div class="rounded-xl border ${isHidden ? 'border-dashed border-slate-300 bg-slate-50/70 opacity-60' : 'border-slate-200 bg-white'} p-3 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-1.5">
+          <div class="flex items-center gap-1.5 min-w-0"><span class="font-bold text-slate-700 text-[11px]">${esc(item.title)}</span>${isHidden ? '<span class="chip bg-slate-200 text-slate-600 text-[9px] font-bold">Hidden</span>' : ''}</div>
+          <div class="flex items-center gap-1.5 shrink-0 ml-auto"><span class="chip ${esc(swCls)}" style="--ring:${sw.ring}">${esc(activeLabel)}</span><button type="button" data-action="settings-toggle-status-chip" data-chip-key="${esc(item.key)}" class="px-2 py-0.5 rounded text-[11px] font-semibold ${isHidden ? 'text-emerald-700 hover:bg-emerald-50 border border-emerald-300' : 'text-slate-500 hover:text-red-600 hover:bg-red-50 border border-slate-200'}">${isHidden ? '↩ Restore' : '✕ Hide'}</button></div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Chip Label</label><input type="text" maxlength="32" aria-label="${esc(item.title)} Chip Label" data-chip-label-key="${esc(item.key)}" value="${esc(activeLabel)}" class="chip-custom-label-input w-full h-8 border border-slate-300 rounded-lg px-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" /></div>
+          <div><label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Color Swatch</label><select aria-label="${esc(item.title)} Color Swatch" data-chip-color-key="${esc(item.key)}" class="chip-custom-color-select w-full h-8 border border-slate-300 rounded-lg px-2 text-xs bg-white font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">${swatchKeys.map(k => `<option value="${esc(k)}" ${k === activeColor ? 'selected' : ''}>${esc(COLOR_SWATCH_MAP[k].label)}</option>`).join('')}</select></div>
+        </div>
+      </div>`;
     }).join('');
   }
 
@@ -264,14 +266,14 @@
       if (key) WORKING_CHIP_CUSTOMIZATIONS[key] = Object.assign({}, WORKING_CHIP_CUSTOMIZATIONS[key] || {}, { color: sel.value });
     });
     if (typeof applyPortalChipCustomizations === 'function') applyPortalChipCustomizations(collectSettingsPayload());
-    renderChipCustomizerGrid();
-    renderBoard();
+    renderChipCustomizerGrid(); renderBoard();
     if (MASTER_SCHEDULE) renderMasterSchedule();
   }
 
   function selectPalettePreset(presetKey) {
     SELECTED_PALETTE_PRESET = presetKey || 'default';
     const presetMap = (typeof PALETTE_PRESETS !== 'undefined' && PALETTE_PRESETS[SELECTED_PALETTE_PRESET]) || {};
+    Object.keys(WORKING_CHIP_CUSTOMIZATIONS).forEach(k => { if (k.startsWith('SCHED_')) delete WORKING_CHIP_CUSTOMIZATIONS[k]; });
     CUSTOMIZABLE_CHIP_ITEMS.forEach(item => {
       const existing = WORKING_CHIP_CUSTOMIZATIONS[item.key] || {};
       WORKING_CHIP_CUSTOMIZATIONS[item.key] = { label: existing.label || item.defLabel, color: presetMap[item.key] || item.defColor };
@@ -283,21 +285,18 @@
     if (typeof renderScheduleChipsEditor === 'function') renderScheduleChipsEditor();
     renderPalettePresetButtons();
     if (typeof applyPortalChipCustomizations === 'function') applyPortalChipCustomizations(collectSettingsPayload());
-    renderChipCustomizerGrid();
-    renderBoard();
+    renderChipCustomizerGrid(); renderBoard();
     if (MASTER_SCHEDULE) renderMasterSchedule();
     showBanner('Applied "' + presetKey.replace(/_/g, ' ') + '" palette preset across status & schedule chips. Click Save Customizations to persist.', 'info');
   }
 
   function resetColorsAndLabelsToDefault() {
-    SELECTED_PALETTE_PRESET = 'default';
-    WORKING_CHIP_CUSTOMIZATIONS = {};
+    SELECTED_PALETTE_PRESET = 'default'; WORKING_CHIP_CUSTOMIZATIONS = {};
     ['settingsShowLunchChip', 'settingsShow2ClassesChip', 'settingsShow3ClassesChip'].forEach(id => { if ($(id)) $(id).checked = true; });
     if (typeof resetScheduleChipsState === 'function') resetScheduleChipsState();
     renderPalettePresetButtons();
     if (typeof applyPortalChipCustomizations === 'function') applyPortalChipCustomizations(collectSettingsPayload());
-    renderChipCustomizerGrid();
-    renderBoard();
+    renderChipCustomizerGrid(); renderBoard();
     if (MASTER_SCHEDULE) renderMasterSchedule();
     showBanner('Reset status chips and colors to default preview. Click "Save Settings" to persist.', 'info');
   }
@@ -305,32 +304,22 @@
   function collectSettingsPayload() {
     return {
       schoolName: ($('settingsSchoolName') && $('settingsSchoolName').value.trim()) || '',
-      maxPeriods: ($('settingsMaxPeriods') && $('settingsMaxPeriods').value) || '9',
-      includeHomeroom: $('settingsIncludeHomeroom') ? $('settingsIncludeHomeroom').value !== 'false' : true,
-      bellCycleMode: ($('settingsBellCycleMode') && $('settingsBellCycleMode').value) || 'MON_FRI',
-      bellAnchorDate: ($('settingsBellAnchorDate') && $('settingsBellAnchorDate').value) || '',
-      bellAnchorCycle: ($('settingsBellAnchorCycle') && $('settingsBellAnchorCycle').value) || 'A',
-      halfDayMaxPeriod: ($('settingsHalfDayMaxPeriod') && $('settingsHalfDayMaxPeriod').value) || '4',
-      halfDayDismissalMode: ($('settingsHalfDayDismissalMode') && $('settingsHalfDayDismissalMode').value) || 'DISMISS_PM',
-      subMaxClasses: ($('settingsSubMaxClasses') && $('settingsSubMaxClasses').value) || '7',
-      emailMode: SELECTED_EMAIL_MODE || 'DRY_RUN',
-      emailDelayMinutes: parseInt(($('settingsEmailDelayMinutes') && $('settingsEmailDelayMinutes').value) || '3', 10) || 3,
+      maxPeriods: ($('settingsMaxPeriods') && $('settingsMaxPeriods').value) || '9', includeHomeroom: $('settingsIncludeHomeroom') ? $('settingsIncludeHomeroom').value !== 'false' : true,
+      bellCycleMode: ($('settingsBellCycleMode') && $('settingsBellCycleMode').value) || 'MON_FRI', bellAnchorDate: ($('settingsBellAnchorDate') && $('settingsBellAnchorDate').value) || '',
+      bellAnchorCycle: ($('settingsBellAnchorCycle') && $('settingsBellAnchorCycle').value) || 'A', halfDayMaxPeriod: ($('settingsHalfDayMaxPeriod') && $('settingsHalfDayMaxPeriod').value) || '4',
+      halfDayDismissalMode: ($('settingsHalfDayDismissalMode') && $('settingsHalfDayDismissalMode').value) || 'DISMISS_PM', subMaxClasses: ($('settingsSubMaxClasses') && $('settingsSubMaxClasses').value) || '7',
+      emailMode: SELECTED_EMAIL_MODE || 'DRY_RUN', emailDelayMinutes: parseInt(($('settingsEmailDelayMinutes') && $('settingsEmailDelayMinutes').value) || '3', 10) || 3,
       senderDisplayName: ($('settingsSenderName') && $('settingsSenderName').value || '').trim() || 'School Coverage Portal',
       replyToEmail: ($('settingsReplyTo') && $('settingsReplyTo').value || '').trim(),
-      fromAlias: ($('settingsFromAlias') && $('settingsFromAlias').value || '').trim(),
-      allowedDomains: ($('settingsAllowedDomains') && $('settingsAllowedDomains').value || '').trim(),
-      allowGuestBoardView: !!($('settingsAllowGuestBoard') && $('settingsAllowGuestBoard').checked),
-      externalSignInMode: ($('settingsExternalSignInMode') && $('settingsExternalSignInMode').value) || 'DISABLED',
-      googleClientId: ($('settingsGoogleClientId') && $('settingsGoogleClientId').value || '').trim(),
+      fromAlias: ($('settingsFromAlias') && !$('settingsFromAlias').disabled && $('settingsFromAlias').value || '').trim(),
+      allowedDomains: ($('settingsAllowedDomains') && $('settingsAllowedDomains').value || '').trim(), allowGuestBoardView: !!($('settingsAllowGuestBoard') && $('settingsAllowGuestBoard').checked),
+      externalSignInMode: ($('settingsExternalSignInMode') && $('settingsExternalSignInMode').value) || 'DISABLED', googleClientId: ($('settingsGoogleClientId') && $('settingsGoogleClientId').value || '').trim(),
       notifyOnClaim: !!($('settingsNotifyClaim') && $('settingsNotifyClaim').checked), notifyOnAssign: !!($('settingsNotifyAssign') && $('settingsNotifyAssign').checked),
       notifyOnReleaseRequest: !!($('settingsNotifyReleaseReq') && $('settingsNotifyReleaseReq').checked), notifyOnReleaseDecision: !!($('settingsNotifyReleaseDec') && $('settingsNotifyReleaseDec').checked),
       weekendWarningEnabled: !!($('settingsWeekendWarning') && $('settingsWeekendWarning').checked), colorPalettePreset: SELECTED_PALETTE_PRESET || 'default',
-      showLunchWarningChip: !$('settingsShowLunchChip') || $('settingsShowLunchChip').checked,
-      show2ClassesChip: !$('settingsShow2ClassesChip') || $('settingsShow2ClassesChip').checked,
-      show3ClassesChip: !$('settingsShow3ClassesChip') || $('settingsShow3ClassesChip').checked,
-      chipCustomizations: WORKING_CHIP_CUSTOMIZATIONS,
-      scheduleChips: (typeof WORKING_SCHEDULE_CHIPS !== 'undefined' ? WORKING_SCHEDULE_CHIPS : []),
-      disabledChips: (typeof WORKING_DISABLED_CHIPS !== 'undefined' ? Array.from(WORKING_DISABLED_CHIPS) : [])
+      showLunchWarningChip: !$('settingsShowLunchChip') || $('settingsShowLunchChip').checked, show2ClassesChip: !$('settingsShow2ClassesChip') || $('settingsShow2ClassesChip').checked,
+      show3ClassesChip: !$('settingsShow3ClassesChip') || $('settingsShow3ClassesChip').checked, chipCustomizations: WORKING_CHIP_CUSTOMIZATIONS,
+      scheduleChips: (typeof WORKING_SCHEDULE_CHIPS !== 'undefined' ? WORKING_SCHEDULE_CHIPS : []), disabledChips: (typeof WORKING_DISABLED_CHIPS !== 'undefined' ? Array.from(WORKING_DISABLED_CHIPS) : [])
     };
   }
 
@@ -339,15 +328,43 @@
       const res = await run(apiFn, arg);
       PORTAL_SETTINGS_DATA = (res && res.settingsData) || await run('getPortalSettingsData');
       if (STATE && PORTAL_SETTINGS_DATA && PORTAL_SETTINGS_DATA.settings) STATE.portalSettings = Object.assign({}, STATE.portalSettings || {}, PORTAL_SETTINGS_DATA.settings);
+      if (STATE && PORTAL_SETTINGS_DATA && PORTAL_SETTINGS_DATA.bellCycleConfig) STATE.bellCycleConfig = PORTAL_SETTINGS_DATA.bellCycleConfig;
       renderSettingsWorkspace();
+      const tone = (res && res.ok === false) ? 'error' : ((res && (res.skippedNoEmail || (res.outcome && res.outcome.skippedNoEmail))) ? 'warn' : bannerType);
       const msg = (res && res.message) || defaultMsg;
-      if (msg) showBanner(msg, bannerType);
+      if (msg) showBanner(msg, tone);
     });
     await refreshBoard(true);
   }
 
+  async function syncGoogleSigningKeysAction(silent) {
+    const task = async () => {
+      try {
+        const res = await fetch('https:' + '/' + '/www.googleapis.com/oauth2/v3/certs');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const saved = await run('syncGoogleSigningKeys', await res.json());
+        PORTAL_SETTINGS_DATA = await run('getPortalSettingsData');
+        renderSettingsWorkspace();
+        if (!silent && saved && saved.message) showBanner(saved.message, 'success');
+      } catch (err) {
+        const msg = (err && err.message) || String(err);
+        showBanner(silent ? `Settings saved, but Google signing keys could not auto-sync (${msg}). Click "Sync Google Keys" when online.` : `Could not sync Google signing keys: ${msg}`, 'warn');
+      }
+    };
+    return silent ? task() : withBusy(task);
+  }
+
   async function savePortalSettingsAction() {
-    await applySettingsAction('savePortalSettings', collectSettingsPayload(), 'Portal & email settings saved.');
+    const payload = collectSettingsPayload(), replyEl = $('settingsReplyTo');
+    if (payload.replyToEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.replyToEmail)) {
+      if (replyEl) { replyEl.setAttribute('aria-invalid', 'true'); replyEl.focus(); }
+      showBanner('Please enter a valid Reply-To email address (or leave blank).', 'error');
+      return;
+    }
+    if (replyEl) replyEl.setAttribute('aria-invalid', 'false');
+    await applySettingsAction('savePortalSettings', payload, 'Portal & email settings saved.');
+    const gk = PORTAL_SETTINGS_DATA && PORTAL_SETTINGS_DATA.googleSigningKeys;
+    if (payload.googleClientId && (!gk || !gk.configured || (Date.now() - Number(gk.syncedAt || 0)) > 7 * 86400000)) await syncGoogleSigningKeysAction(true);
     if (typeof window.syncBellCycleUi === 'function') window.syncBellCycleUi();
     if (typeof renderMasterSchedule === 'function' && typeof MASTER_SCHEDULE !== 'undefined' && MASTER_SCHEDULE) renderMasterSchedule();
   }
@@ -357,47 +374,34 @@
     if (!recipient || !recipient.includes('@')) { showBanner('Please enter a valid recipient email address for the test email.', 'warn'); return; }
     await applySettingsAction('sendTestPortalEmail', recipient, `Test notification processed for ${recipient}.`);
   }
-
   async function flushEmailQueueNowAction() { await applySettingsAction('flushEmailQueueNow', undefined, 'Flushed pending email queue.'); }
   async function cancelQueuedEmailAction(queueId) { if (queueId) await applySettingsAction('cancelQueuedEmail', queueId, 'Cancelled queued email.', 'info'); }
   async function clearEmailQueueAction() {
-    const ok = await askConfirm('Clear Pending Email Queue', '<p>Cancel all currently queued emails without sending them?</p>', 'Clear Queue', true);
-    if (ok) await applySettingsAction('clearEmailQueue', undefined, 'Cleared pending email queue.', 'info');
+    if (await askConfirm('Clear Pending Email Queue', '<p>Cancel all currently queued emails without sending them?</p>', 'Clear Queue', true)) await applySettingsAction('clearEmailQueue', undefined, 'Cleared pending email queue.', 'info');
   }
 
   // ------------------------------------------------------------------ GitHub Updates & Bundles
   function compareSemver(remoteVer, localVer) {
     const parse = v => String(v || '').replace(/^[^\d]*/, '').split('-')[0].split('.').map(n => parseInt(n, 10) || 0);
-    const [r0 = 0, r1 = 0, r2 = 0] = parse(remoteVer);
-    const [l0 = 0, l1 = 0, l2 = 0] = parse(localVer);
+    const [r0 = 0, r1 = 0, r2 = 0] = parse(remoteVer), [l0 = 0, l1 = 0, l2 = 0] = parse(localVer);
     return r0 !== l0 ? (r0 > l0 ? 1 : -1) : r1 !== l1 ? (r1 > l1 ? 1 : -1) : r2 !== l2 ? (r2 > l2 ? 1 : -1) : 0;
   }
-
   const ALLOWED_RELEASE_FILES = new Set(['dist/Code.bundle.gs', 'dist/Index.bundle.html']);
   function isValidRepo_(r) { return !!(r && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(r) && !r.includes('..') && !/^[.-]|[.-]$/.test(r)); }
 
   async function checkGitHubForUpdates() {
-    const input = $('settingsUpdateRepoInput');
-    const repo = (input && input.value.trim()) || 'nblath/school-coverage-portal';
-    const statusBox = $('settingsUpdateCheckStatus');
+    const input = $('settingsUpdateRepoInput'), repo = (input && input.value.trim()) || 'nblath/school-coverage-portal', statusBox = $('settingsUpdateCheckStatus');
     if (!statusBox) return;
-    if (!isValidRepo_(repo)) {
-      statusBox.innerHTML = '<span class="text-red-600 font-semibold">Please enter a valid GitHub repository in "owner/repo" format.</span>';
-      return;
-    }
+    if (!isValidRepo_(repo)) { statusBox.innerHTML = '<span class="text-red-600 font-semibold">Please enter a valid GitHub repository in "owner/repo" format.</span>'; return; }
     statusBox.textContent = 'Checking GitHub for latest release…';
-    const localVer = (typeof STATE !== 'undefined' && STATE && STATE.version) || '1.0.0';
+    const localVer = (typeof STATE !== 'undefined' && STATE && STATE.version) || '1.1.0';
     let remoteVer = null;
     const ghRaw = 'https:' + '/' + '/raw.githubusercontent.com/' + repo + '/main/';
     const ghApi = 'https:' + '/' + '/api.github.com/repos/' + repo + '/releases/latest';
     try {
       const res = await fetch(ghRaw + 'package.json');
-      if (res.ok) {
-        remoteVer = (await res.json() || {}).version;
-      } else {
-        const relRes = await fetch(ghApi);
-        if (relRes.ok) remoteVer = ((await relRes.json() || {}).tag_name || '').replace(/^v/, '');
-      }
+      if (res.ok) remoteVer = (await res.json() || {}).version;
+      else { const relRes = await fetch(ghApi); if (relRes.ok) remoteVer = ((await relRes.json() || {}).tag_name || '').replace(/^v/, ''); }
     } catch (_) {}
     if (!remoteVer || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(remoteVer)) {
       statusBox.innerHTML = `<div class="p-3 bg-slate-100 border border-slate-200 rounded-lg text-slate-700 space-y-1"><div class="font-semibold text-slate-800">ℹ️ Repository not reachable or not yet published (${esc(repo)})</div><div>Once <b>${esc(repo)}</b> is published on GitHub, 1-click remote update checks and clipboard bundle fetching will pull live from <code>main</code>, and local <code>dist/Code.bundle.gs</code> + <code>dist/Index.bundle.html</code> are already built in the repository.</div></div>`;
@@ -411,40 +415,44 @@
 
   async function copyReleaseBundleFile(relPath) {
     if (!ALLOWED_RELEASE_FILES.has(relPath)) return;
-    const input = $('settingsUpdateRepoInput');
-    const repo = (input && input.value.trim()) || 'nblath/school-coverage-portal';
-    const statusBox = $('settingsUpdateCheckStatus');
+    const input = $('settingsUpdateRepoInput'), repo = (input && input.value.trim()) || 'nblath/school-coverage-portal', statusBox = $('settingsUpdateCheckStatus');
     if (!isValidRepo_(repo)) return;
+    let txt = '';
     try {
       let res = null;
       try { const localRes = await fetch(relPath); if (localRes && localRes.ok) res = localRes; } catch (_e) {}
       if (!res) res = await fetch('https:' + '/' + '/raw.githubusercontent.com/' + repo + '/main/' + relPath);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const txt = await res.text();
+      txt = await res.text();
+    } catch (_err) {
+      showBanner(`Unable to fetch ${relPath} remotely. Ensure ${repo} is published on GitHub, or copy local ${relPath}.`, 'warn');
+      if (statusBox) statusBox.innerHTML = `<div class="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-900 space-y-1"><div class="font-semibold">⚠️ Could not pull ${esc(relPath)} from GitHub (${esc(repo)})</div><div class="text-xs">Once <b>${esc(repo)}</b> is published on GitHub, 1-click clipboard bundle fetching will pull live from <code>main</code>, and local <code>${esc(relPath)}</code> is already built in the repository.</div></div>`;
+      return;
+    }
+    try {
+      if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') throw new Error('Clipboard API unavailable');
       await navigator.clipboard.writeText(txt);
       showBanner(`Copied ${relPath} to clipboard! Paste into Extensions > Apps Script.`, 'success');
       if (statusBox) statusBox.innerHTML = `<span class="text-emerald-700 font-semibold">✓ Copied ${esc(relPath)} (${txt.length} bytes) to clipboard! Paste into Extensions &gt; Apps Script.</span>`;
-    } catch (err) {
-      showBanner(`Unable to fetch ${relPath} remotely. Ensure ${repo} is published on GitHub, or copy local ${relPath}.`, 'warn');
-      if (statusBox) statusBox.innerHTML = `<div class="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-900 space-y-1"><div class="font-semibold">⚠️ Could not pull ${esc(relPath)} from GitHub (${esc(repo)})</div><div class="text-xs">Once <b>${esc(repo)}</b> is published on GitHub, 1-click clipboard bundle fetching will pull live from <code>main</code>, and local <code>${esc(relPath)}</code> is already built in the repository.</div></div>`;
+    } catch (clipErr) {
+      const reason = (clipErr && clipErr.message) ? clipErr.message : 'Clipboard permission denied';
+      showBanner(`Fetched ${relPath} (${txt.length} bytes), but clipboard copy failed: ${reason}.`, 'warn');
+      if (statusBox) statusBox.innerHTML = `<div class="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-900 space-y-1"><div class="font-semibold">⚠️ Clipboard copy blocked for ${esc(relPath)} (${txt.length} bytes fetched)</div><div class="text-xs">Allow clipboard permissions (${esc(reason)}) or copy local <code>${esc(relPath)}</code> from the repository.</div></div>`;
     }
   }
 
   function renderAdminSignInAccountsTable_(accounts) {
-    const box = $('adminSignInAccountsBox');
+    const box = $('adminSignInAccountsBox'), list = Array.isArray(accounts) ? accounts : [];
     if (!box) return;
-    const list = Array.isArray(accounts) ? accounts : [];
     if (!list.length) { box.innerHTML = '<div class="text-[11px] text-slate-400">No external sign-in attempts or active lockouts recorded.</div>'; return; }
     box.innerHTML = `<div class="border border-slate-200 rounded-lg divide-y divide-slate-200 bg-slate-50/60">${list.map(a => `<div class="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]"><div class="flex flex-wrap items-center gap-2"><span class="font-mono font-bold text-slate-900">${esc(a.email)}</span>${a.lockedOut ? '<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-bold">🔒 Locked Out (10/10 tries)</span>' : `<span class="text-slate-600">Lifetime tries: <b>${esc(a.lifetimeAttempts)}/${esc(a.maxLifetimeAttempts || 10)}</b></span>`}${a.hasActiveCode ? `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold">Active ${esc(a.codeSource || 'Code')} (${esc(a.codeTriesRemaining)} tries left · ${esc(a.codeExpiresInMin)}m)</span>` : ''}${a.cooldownRemainingSec > 0 ? `<span class="text-amber-800">Email cooldown: ${Math.ceil(a.cooldownRemainingSec / 60)}m</span>` : ''}</div><div class="flex items-center gap-1.5"><button type="button" data-action="admin-generate-signin-code" data-email="${esc(a.email)}" class="px-2 py-1 rounded bg-emerald-600 text-white font-semibold hover:bg-emerald-500">🎟️ New Code</button><button type="button" data-action="admin-reset-signin-lockout" data-email="${esc(a.email)}" class="px-2 py-1 rounded border border-amber-300 bg-white text-amber-900 font-semibold hover:bg-amber-50">🔓 Reset</button></div></div>`).join('')}</div>`;
   }
-
   async function handleAdminGenerateSignInCode(optEmail) {
     const email = String(optEmail || ($('adminSignInTargetEmail') && $('adminSignInTargetEmail').value) || '').trim();
     if (!email || email.indexOf('@') === -1) { showBanner('Enter a staff or substitute email address first.', 'warn'); return; }
     await withBusy(async () => {
-      const res = await run('adminGenerateSignInCode', email);
+      const res = await run('adminGenerateSignInCode', email), banner = $('adminGeneratedCodeBanner');
       if (res && res.settingsData) { PORTAL_SETTINGS_DATA = res.settingsData; renderSettingsWorkspace(); }
-      const banner = $('adminGeneratedCodeBanner');
       if (banner && res && res.code) {
         banner.classList.remove('hidden');
         banner.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2"><div><span class="font-bold">🎟️ In-Person Sign-In Code for <code class="font-mono">${esc(res.email)}</code>:</span> <span class="ml-1 px-2.5 py-1 rounded-lg bg-white border border-emerald-400 font-mono text-base font-extrabold tracking-widest text-emerald-900">${esc(res.code)}</span></div><span class="text-[11px] font-semibold text-emerald-800">Valid ${esc(res.expiresInMinutes || 15)}m · Max ${esc(res.maxTries || 5)} tries · No email sent</span></div>`;
@@ -452,7 +460,6 @@
       if (res && res.message) showBanner(res.message, 'success');
     });
   }
-
   async function handleAdminResetSignInLockout(optEmail) {
     const email = String(optEmail || ($('adminSignInTargetEmail') && $('adminSignInTargetEmail').value) || '').trim();
     if (!email || email.indexOf('@') === -1) { showBanner('Enter an email address to reset.', 'warn'); return; }
@@ -464,33 +471,25 @@
     });
   }
 
-  // ------------------------------------------------------------------ UI Event Registrations
   registerActions({
-    'settings-subtab': btn => switchSettingsSubtab(btn.dataset.subtab),
-    'customize-schedule-chips': () => { switchTab('settings'); switchSettingsSubtab('chips'); },
-    'settings-refresh': () => withBusy(() => loadSettingsTab()),
-    'settings-save': () => savePortalSettingsAction(),
-    'settings-send-test': () => sendTestPortalEmailAction(),
-    'settings-flush-queue': () => flushEmailQueueNowAction(),
-    'settings-cancel-queued': btn => cancelQueuedEmailAction(btn.dataset.id),
-    'settings-clear-queue': () => clearEmailQueueAction(),
-    'settings-select-palette': btn => selectPalettePreset(btn.dataset.palette || 'default'),
+    'settings-subtab': btn => switchSettingsSubtab(btn.dataset.subtab), 'customize-schedule-chips': () => { switchTab('settings'); switchSettingsSubtab('chips'); },
+    'settings-refresh': () => withBusy(() => loadSettingsTab()), 'settings-save': () => savePortalSettingsAction(),
+    'settings-sync-google-jwks': () => syncGoogleSigningKeysAction(false), 'settings-send-test': () => sendTestPortalEmailAction(),
+    'settings-flush-queue': () => flushEmailQueueNowAction(), 'settings-cancel-queued': btn => cancelQueuedEmailAction(btn.dataset.id),
+    'settings-clear-queue': () => clearEmailQueueAction(), 'settings-select-palette': btn => selectPalettePreset(btn.dataset.palette || 'default'),
     'settings-reset-colors': () => resetColorsAndLabelsToDefault(),
     'select-email-mode': (btn, e) => { if (e && e.target && e.target.id === 'settingsEmailDelayMinutes') return; applyEmailModeCardStyles(btn.dataset.mode || 'DRY_RUN'); },
-    'check-github-update': () => withBusy(() => checkGitHubForUpdates()),
-    'copy-release-file': btn => withBusy(() => copyReleaseBundleFile(btn.dataset.file)),
-    'admin-generate-signin-code': btn => handleAdminGenerateSignInCode(btn.dataset.email),
-    'admin-reset-signin-lockout': btn => handleAdminResetSignInLockout(btn.dataset.email)
+    'check-github-update': () => withBusy(() => checkGitHubForUpdates()), 'copy-release-file': btn => withBusy(() => copyReleaseBundleFile(btn.dataset.file)),
+    'admin-generate-signin-code': btn => handleAdminGenerateSignInCode(btn.dataset.email), 'admin-reset-signin-lockout': btn => handleAdminResetSignInLockout(btn.dataset.email)
   });
-
   registerChangeHandlers({
     radioEmailModeDryRun: () => applyEmailModeCardStyles('DRY_RUN'), radioEmailModeDelayed: () => applyEmailModeCardStyles('DELAYED_QUEUE'), radioEmailModeImmediate: () => applyEmailModeCardStyles('IMMEDIATE'),
     settingsEmailDelayMinutes: () => applyEmailModeCardStyles('DELAYED_QUEUE'), settingsMaxPeriods: () => updateBellPeriodSettingHints(), settingsHalfDayMaxPeriod: () => updateBellPeriodSettingHints(),
-    settingsSubMaxClasses: () => updateBellPeriodSettingHints(), settingsIncludeHomeroom: () => updateBellPeriodSettingHints(),
+    settingsSubMaxClasses: () => updateBellPeriodSettingHints(), settingsIncludeHomeroom: () => updateBellPeriodSettingHints(), settingsBellCycleMode: () => syncBellAnchorCycleOptions(),
     settingsShowLunchChip: () => { if (typeof WORKING_DISABLED_CHIPS !== 'undefined') $('settingsShowLunchChip').checked ? WORKING_DISABLED_CHIPS.delete('STATUS_WARNING_LUNCH') : WORKING_DISABLED_CHIPS.add('STATUS_WARNING_LUNCH'); syncChipCustomizerFromDom(); },
     settingsShow2ClassesChip: () => { if (typeof WORKING_DISABLED_CHIPS !== 'undefined') $('settingsShow2ClassesChip').checked ? WORKING_DISABLED_CHIPS.delete('STATUS_WARN_2_CLASSES') : WORKING_DISABLED_CHIPS.add('STATUS_WARN_2_CLASSES'); syncChipCustomizerFromDom(); },
     settingsShow3ClassesChip: () => { if (typeof WORKING_DISABLED_CHIPS !== 'undefined') $('settingsShow3ClassesChip').checked ? WORKING_DISABLED_CHIPS.delete('STATUS_WARN_3_CLASSES') : WORKING_DISABLED_CHIPS.add('STATUS_WARN_3_CLASSES'); syncChipCustomizerFromDom(); },
     '.chip-custom-color-select': () => syncChipCustomizerFromDom(), '.chip-custom-label-input': () => syncChipCustomizerFromDom()
   });
-  registerInputHandlers({ settingsMaxPeriods: () => updateBellPeriodSettingHints(), settingsHalfDayMaxPeriod: () => updateBellPeriodSettingHints(), settingsSubMaxClasses: () => updateBellPeriodSettingHints() });
+  registerInputHandlers({ settingsMaxPeriods: () => updateBellPeriodSettingHints(), settingsHalfDayMaxPeriod: () => updateBellPeriodSettingHints(), settingsSubMaxClasses: () => updateBellPeriodSettingHints(), settingsReplyTo: target => target.setAttribute('aria-invalid', 'false') });
 </script>

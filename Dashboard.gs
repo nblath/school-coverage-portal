@@ -97,7 +97,7 @@ function buildDashboard_(ctx) {
   const extMode = typeof getExternalSignInMode_ === 'function' ? getExternalSignInMode_() : 'DISABLED';
 
   return {
-    version: typeof PORTAL_VERSION !== 'undefined' ? PORTAL_VERSION : '1.0.0',
+    version: typeof PORTAL_VERSION !== 'undefined' ? PORTAL_VERSION : '1.1.0',
     currentUser: user,
     realUser: user,
     currentUserName: me ? me.name : '',
@@ -162,9 +162,9 @@ function respond_(ctx, ok, status, message, extra) {
  */
 function getDashboardData(viewAsEmail) {
   const realUser = currentUserEmail_();
-  if (typeof isEmailDomainAllowed_ === 'function' && !isEmailDomainAllowed_(realUser) && !isAdmin_(realUser) && !(typeof isEmailOnRoster_ === 'function' && isEmailOnRoster_(realUser))) {
+  if (realUser && typeof isEmailDomainAllowed_ === 'function' && !isEmailDomainAllowed_(realUser) && !isAdmin_(realUser) && !(typeof isEmailOnRoster_ === 'function' && isEmailOnRoster_(realUser))) {
     const allowed = typeof getAllowedDomainsList_ === 'function' ? getAllowedDomainsList_().map(d => '@' + d).join(', ') : '';
-    throw new Error('Access denied: This portal is restricted to ' + allowed + ' accounts (' + (realUser || 'anonymous') + ' is not permitted).');
+    throw new Error('Access denied: This portal is restricted to ' + allowed + ' accounts (' + realUser + ' is not permitted).');
   }
   if (viewAsEmail && isAdmin_(realUser)) {
     const target = String(viewAsEmail).trim().toLowerCase();

@@ -39,10 +39,14 @@ const ENGINE_DASHBOARD_JS = `    function buildDashboardClient(ctx) {
         } else {
           out.canRelease = ctx.isAdmin;
           out.canAssign = ctx.isAdmin;
+          out.canModify = ctx.isAdmin;
+          out.canCancel = ctx.isAdmin;
           out.canRequestRelease = out.isMine && !out.pendingRelease;
-          out.canCancelReleaseRequest = out.isMine && out.pendingRelease;
-          out.coverEval = demoEvaluateTeacher(ctx, s.coveringEmail, s);
-          out.isDoubleBooked = !!(out.coverEval && out.coverEval.isDoubleBooked);
+          out.canCancelReleaseRequest = (out.isMine || ctx.isAdmin) && out.pendingRelease;
+          if (ctx.isAdmin || out.isMine) {
+            out.coverEval = demoEvaluateTeacher(ctx, s.coveringEmail, s);
+            out.isDoubleBooked = !!(out.coverEval && out.coverEval.isDoubleBooked);
+          }
           out.status = out.pendingRelease
             ? 'STATUS_RELEASE_REQUESTED'
             : (out.isDoubleBooked ? 'STATUS_DOUBLE_BOOKED' : 'STATUS_COVERED');
@@ -68,10 +72,13 @@ const ENGINE_DASHBOARD_JS = `    function buildDashboardClient(ctx) {
         ? demoNotifications
         : demoNotifications.filter(n => n.to === ctx.user);
       const allowGuestBoard = typeof demoPortalSettings !== 'undefined' && !!demoPortalSettings.allowGuestBoardView;
-      const canViewBoard = ctx.role !== 'GUEST' || allowGuestBoard;
+      const domainOk = typeof demoIsEmailDomainAllowed === 'function' ? demoIsEmailDomainAllowed(ctx.user) : true;
+      const canViewBoard = ctx.isAdmin || ctx.role === 'TEACHER' || (domainOk && allowGuestBoard);
+      const allPeriods = typeof DEMO_PERIODS !== 'undefined' ? DEMO_PERIODS : ['HR', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16'];
+      const rawPs = typeof demoPortalSettings !== 'undefined' ? { ...demoPortalSettings } : { emailMode: 'DRY_RUN' };
 
       return {
-        version: '1.0.0',
+        version: '1.1.0',
         currentUser: ctx.user,
         realUser: ctx.realUser,
         currentUserName: me ? me.name : '',
@@ -85,49 +92,72 @@ const ENGINE_DASHBOARD_JS = `    function buildDashboardClient(ctx) {
         guestBoardBlocked: !canViewBoard,
         today: ctx.today,
         dates: canViewBoard ? Object.keys(dateSet).sort() : [ctx.today],
-        periods: ['HR', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
+        periods: allPeriods,
         slots: canViewBoard ? slots : [],
         pendingReleases: canViewBoard ? pendingList : [],
         recentNotifications: canViewBoard ? visibleEmails : [],
-        portalSettings: typeof demoPortalSettings !== 'undefined' ? { ...demoPortalSettings } : { emailMode: 'DRY_RUN' },
+        portalSettings: typeof demoFilterPortalSettingsForClient === 'function' ? demoFilterPortalSettingsForClient(rawPs, ctx.isAdmin) : rawPs,
+        bellCycle: typeof demoResolveBellCycleForDate === 'function' ? demoResolveBellCycleForDate(ctx.today) : null,
+        bellCycleConfig: typeof demoBellCycleConfig !== 'undefined' ? demoBellCycleConfig : null,
+        boardRevision: String(demoEventLog.length) + '_' + String(DEMO_ROSTER.length),
         emailQueueCount: (ctx.isAdmin && typeof demoEmailQueue !== 'undefined') ? demoEmailQueue.filter(q => q.status === 'QUEUED').length : 0,
-        roster: canViewBoard ? ctx.roster.list.map(t => ({
-          email: t.email, name: t.name, department: t.department, homeroom: t.homeroom || '', periods: t.periods || {}, role: t.role || 'TEACHER',
-          subSchedule: typeof demoParseSubAvailability === 'function' ? demoParseSubAvailability(t, ctx.today) : null,
-          exemption: typeof demoBuildExemption === 'function' ? demoBuildExemption(t, ctx.today) : null
-        })) : [],
+        roster: canViewBoard ? ctx.roster.list.map(t => {
+          const pKinds = {};
+          allPeriods.forEach(p => { pKinds[p] = classifyDemoSchedule((t.periods && t.periods[p]) || ''); });
+          const ex = typeof demoBuildExemption === 'function' ? demoBuildExemption(t, ctx.today) : null;
+          const canSeeEx = ctx.isAdmin || String(t.email || '').toLowerCase() === ctx.user;
+          return {
+            email: t.email, name: t.name, department: t.department, homeroom: t.homeroom || '', periods: t.periods || {}, periodKinds: pKinds, role: t.role || 'TEACHER',
+            subSchedule: typeof demoParseSubAvailability === 'function' ? demoParseSubAvailability(t, ctx.today) : null,
+            exemption: ex ? (canSeeEx ? ex : Object.assign({}, ex, { reason: '' })) : null
+          };
+        }) : [],
         generatedAt: new Date().toLocaleTimeString()
       };
     }
 
     function demoComputeAnalytics(ctx) {
       const today = ctx.today;
-      const all = [...demoArchive, ...ctx.slots];
+      const tParts = today.split('-').map(Number);
+      const syStart = (tParts[1] >= 8 ? tParts[0] : tParts[0] - 1) + '-08-01';
+      const last30Start = new Date(Date.UTC(tParts[0], tParts[1] - 1, tParts[2] - 29)).toISOString().slice(0, 10);
+      const seen = {}, all = [];
+      demoArchive.concat(ctx.slots).forEach(s => {
+        if (!s || !s.offerId || seen[s.offerId]) return;
+        seen[s.offerId] = true;
+        if (!s.dateStr || s.dateStr < syStart || s.dateStr > today) return;
+        all.push(s);
+      });
       let filled = 0;
       const teachers = {};
       DEMO_ROSTER.forEach(t => { teachers[t.email] = { email: t.email, name: t.name, department: t.department, inRoster: true, total: 0, last30: 0, periodCounts: {}, lastCoverageDate: '' }; });
       const periods = {};
-      ['HR', '1', '2', '3', '4', '5', '6', '7', '8', '9'].forEach(p => { periods[p] = { period: p, label: p === 'HR' ? 'Homeroom' : 'Period ' + p, needs: 0, filled: 0 }; });
+      const allPeriods = typeof DEMO_PERIODS !== 'undefined' ? DEMO_PERIODS : ['HR', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16'];
+      allPeriods.forEach(p => { periods[p] = { period: p, label: p === 'HR' ? 'Homeroom' : 'Period ' + p, needs: 0, filled: 0 }; });
 
       all.forEach(s => {
-        if (!periods[s.period]) return;
+        if (!periods[s.period]) periods[s.period] = { period: s.period, label: s.period === 'HR' ? 'Homeroom' : 'Period ' + s.period, needs: 0, filled: 0 };
         periods[s.period].needs++;
         if (!s.isOpen) {
           filled++;
           periods[s.period].filled++;
-          const t = teachers[s.coveringEmail];
+          let t = teachers[s.coveringEmail];
+          if (!t && s.coveringEmail) {
+            t = teachers[s.coveringEmail] = { email: s.coveringEmail, name: s.coveringName || s.coveringEmail, department: 'Not in roster', inRoster: false, total: 0, last30: 0, periodCounts: {}, lastCoverageDate: '' };
+          }
           if (t) {
             t.total++;
-            t.last30++;
+            if (s.dateStr >= last30Start) t.last30++;
             t.periodCounts[s.period] = (t.periodCounts[s.period] || 0) + 1;
             if (!t.lastCoverageDate || s.dateStr > t.lastCoverageDate) t.lastCoverageDate = s.dateStr;
           }
         }
       });
 
+      const pRank = p => (p === 'HR' ? 0 : (parseInt(p, 10) || 99));
       const teacherList = Object.values(teachers).map(t => {
         let best = '', bestC = 0;
-        Object.entries(t.periodCounts).forEach(([p, c]) => { if (c > bestC) { best = p; bestC = c; } });
+        Object.entries(t.periodCounts).forEach(([p, c]) => { if (c > bestC || (c === bestC && pRank(p) < pRank(best))) { best = p; bestC = c; } });
         t.mostFrequentPeriod = best;
         t.mostFrequentPeriodLabel = best === 'HR' ? 'Homeroom' : best ? 'Period ' + best : '';
         t.mostFrequentPeriodCount = bestC;
@@ -139,13 +169,13 @@ const ENGINE_DASHBOARD_JS = `    function buildDashboardClient(ctx) {
         const d = deptMap[t.department] || (deptMap[t.department] = { department: t.department, total: 0, last30: 0, teacherCount: 0 });
         d.total += t.total; d.last30 += t.last30; d.teacherCount++;
       });
-      const departments = Object.values(deptMap).map(d => ({ ...d, avgPerTeacher: d.teacherCount ? Math.round((d.total / d.teacherCount) * 10) / 10 : 0 })).sort((a, b) => b.total - a.total);
+      const departments = Object.values(deptMap).map(d => ({ ...d, avgPerTeacher: d.teacherCount ? Math.round((d.total / d.teacherCount) * 10) / 10 : 0 })).sort((a, b) => (b.total - a.total) || a.department.localeCompare(b.department));
 
       return {
-        today, schoolYearStart: '2026-08-01',
+        today, schoolYearStart: syStart,
         summary: { totalNeeds: all.length, filled, unfilled: all.length - filled, fillRate: all.length ? Math.round((filled / all.length) * 100) : 0 },
         teachers: teacherList, departments,
-        periodTotals: Object.values(periods)
+        periodTotals: Object.values(periods).sort((a, b) => pRank(a.period) - pRank(b.period))
       };
     }
 
@@ -199,6 +229,9 @@ const ENGINE_DASHBOARD_JS = `    function buildDashboardClient(ctx) {
       if (!email || !email.includes('@')) throw new Error('Please enter a valid email address.');
       const inRoster = Boolean(ctx.roster && ctx.roster.byEmail && ctx.roster.byEmail[email]);
       const isAdmin = demoIsAdminEmail(email);
+      if (typeof demoIsEmailDomainAllowed === 'function' && !demoIsEmailDomainAllowed(email) && !isAdmin && !inRoster) {
+        throw new Error('Access denied: This portal is restricted to allowed domains (' + email + ' is not permitted).');
+      }
       if (mode === 'ROSTER_ONLY' && !inRoster && !isAdmin) {
         throw new Error('Sign-in restricted: "' + email + '" is not on the Master_Schedule roster.');
       }
@@ -230,8 +263,12 @@ const ENGINE_DASHBOARD_JS = `    function buildDashboardClient(ctx) {
       const isAdminCode = rec.codeSource === 'ADMIN' && Boolean(rec.code);
       const mode = (demoPortalSettings && demoPortalSettings.externalSignInMode) || 'DISABLED';
       if (mode === 'DISABLED' && !isAdminCode) throw new Error('External / guest sign-in is disabled in Portal Settings.');
-      if (rec.lockedOut || rec.lifetimeAttempts >= 10) {
-        rec.lockedOut = true;
+      const inRoster = Boolean(ctx.roster && ctx.roster.byEmail && ctx.roster.byEmail[email]);
+      const isAdmin = demoIsAdminEmail(email);
+      if (typeof demoIsEmailDomainAllowed === 'function' && !demoIsEmailDomainAllowed(email) && !isAdmin && !inRoster) {
+        throw new Error('Access denied: This portal is restricted to allowed domains (' + email + ' is not permitted).');
+      }
+      if (rec.lockedOut) {
         throw new Error('Sign-in locked for "' + email + '" after 10 lifetime attempts. Ask a portal administrator to reset your account.');
       }
       const now = Date.now();
@@ -257,14 +294,14 @@ const ENGINE_DASHBOARD_JS = `    function buildDashboardClient(ctx) {
       demoUser = email;
       demoLinkedSession = true;
       window.syncDemoUserSelect(DEMO_ROSTER);
-      return { ok: true, status: 'SIGNED_IN', email, isAdmin: demoIsAdminEmail(email), message: 'Verified and signed in as ' + email + '.', data: buildDashboardClient(demoGetContext()) };
+      return { ok: true, status: 'SIGNED_IN', email, isAdmin: demoIsAdminEmail(email), message: 'Verified and signed in as ' + email + '.', data: buildDemoDashboard(demoGetContext()) };
     }
 
     function demoSignOutPortalSession() {
       demoUser = '';
       demoLinkedSession = false;
       window.syncDemoUserSelect(DEMO_ROSTER);
-      return { ok: true, status: 'SIGNED_OUT', message: 'Signed out of linked session.', data: buildDashboardClient(demoGetContext()) };
+      return { ok: true, status: 'SIGNED_OUT', message: 'Signed out of linked session.', data: buildDemoDashboard(demoGetContext()) };
     }
 
     function demoAdminGenerateSignInCode(ctx, targetEmail) {
@@ -292,15 +329,18 @@ const ENGINE_DASHBOARD_JS = `    function buildDashboardClient(ctx) {
     function demoUpdateCoverageSlotDetails(ctx, offerId, newLocation, newCoverageNote) {
       if (!ctx.isAdmin) throw new Error('Admin access required.');
       const slot = ctx.slots.find(s => s.offerId === offerId);
-      if (!slot) return { ok: false, status: 'EXPIRED', message: 'This coverage slot is no longer active.', data: buildDashboardClient(demoGetContext()) };
+      if (!slot) return { ok: false, status: 'EXPIRED', message: 'This coverage slot is no longer active.', data: buildDemoDashboard(demoGetContext()) };
       const cleanLoc = (newLocation !== undefined && newLocation !== null ? String(newLocation).trim() : slot.location);
-      if (!cleanLoc) return { ok: false, status: 'INVALID', message: 'Please provide a valid Course / Room location.', data: buildDashboardClient(demoGetContext()) };
+      if (!cleanLoc) return { ok: false, status: 'INVALID', message: 'Please provide a valid Course / Room location.', data: buildDemoDashboard(demoGetContext()) };
       const cleanNote = (newCoverageNote !== undefined && newCoverageNote !== null ? String(newCoverageNote).trim() : (slot.coverageNote || ''));
       if (cleanLoc === slot.location) {
         demoEventLog.push({ timestamp: new Date(), dateStr: slot.dateStr, offerId: slot.offerId, absentTeacher: slot.absentTeacher, period: slot.period, location: cleanNote, action: 'SLOT_NOTE', actorEmail: ctx.user, actorName: 'Admin' });
-        return { ok: true, status: 'UPDATED', message: \`Updated coverage note for \${slot.absentTeacher}.\`, data: buildDashboardClient(demoGetContext()) };
+        return { ok: true, status: 'UPDATED', message: \`Updated coverage note for \${slot.absentTeacher}.\`, data: buildDemoDashboard(demoGetContext()) };
       }
       const newOffer = \`\${slot.dateStr}_P\${slot.period}_\${slot.absentTeacher.replace(/[^a-zA-Z0-9]/g, '')}_\${Math.random().toString(36).slice(2, 6)}\`;
+      if (typeof demoEmailQueue !== 'undefined') {
+        demoEmailQueue.forEach(q => { if (q.offerId === slot.offerId && q.status === 'QUEUED') q.offerId = newOffer; });
+      }
       demoEventLog.push({ timestamp: new Date(), dateStr: slot.dateStr, offerId: slot.offerId, absentTeacher: slot.absentTeacher, period: slot.period, location: slot.location, action: 'RELEASE', actorEmail: ctx.user, actorName: 'Admin' });
       demoEventLog.push({ timestamp: new Date(), dateStr: slot.dateStr, offerId: newOffer, absentTeacher: slot.absentTeacher, period: slot.period, location: cleanLoc, action: 'OPEN', actorEmail: ctx.user, actorName: 'Admin' });
       if (!slot.isOpen && slot.coveringEmail) {
@@ -309,7 +349,7 @@ const ENGINE_DASHBOARD_JS = `    function buildDashboardClient(ctx) {
       if (cleanNote) {
         demoEventLog.push({ timestamp: new Date(), dateStr: slot.dateStr, offerId: newOffer, absentTeacher: slot.absentTeacher, period: slot.period, location: cleanNote, action: 'SLOT_NOTE', actorEmail: ctx.user, actorName: 'Admin' });
       }
-      return { ok: true, status: 'UPDATED', newOfferId: newOffer, message: \`Updated coverage details for \${slot.absentTeacher}.\`, data: buildDashboardClient(demoGetContext()) };
+      return { ok: true, status: 'UPDATED', newOfferId: newOffer, message: \`Updated coverage details for \${slot.absentTeacher}.\`, data: buildDemoDashboard(demoGetContext()) };
     }
 
     function demoRunArchiveNow(ctx) {

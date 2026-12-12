@@ -47,6 +47,7 @@ class FakeRange {
     vals.forEach((line, r) => { line.forEach((v, c) => this.sheet.set(this.row + r, this.col + c, v)); });
     return this;
   }
+  setValue(val) { this.sheet.set(this.row, this.col, val); return this; }
   setFormula(f) { this.sheet.formulas[`${this.row},${this.col}`] = f; return this; }
   getFormula() { return this.sheet.formulas[`${this.row},${this.col}`] || ''; }
   clearContent() { for (let r = 0; r < this.nr; r++) for (let c = 0; c < this.nc; c++) this.sheet.set(this.row + r, this.col + c, ''); return this; }
@@ -140,25 +141,43 @@ class FakeSpreadsheet {
 // ----------------------------------------------------------------------------
 // Apps Script Runtime Environment
 // ----------------------------------------------------------------------------
+const ALLOWED_TEMPLATES = new Set(['Index'].concat(discoverTemplates(__dirname, 'Index')));
 const ss = new FakeSpreadsheet();
 let currentUser = 'admin@school.edu';
 const outbox = [];
 
 const scriptPropsStore = {};
+const docPropsStore = {};
 const cacheStore = {};
-const propBag = {
-  getProperty: k => (scriptPropsStore[k] !== undefined ? scriptPropsStore[k] : null),
-  setProperty: (k, v) => { scriptPropsStore[k] = String(v); },
-  deleteProperty: k => { delete scriptPropsStore[k]; }
+const makePropBag = store => ({
+  getProperty: k => (store[k] !== undefined ? store[k] : null),
+  setProperty: (k, v) => {
+    const s = String(v);
+    if (Buffer.byteLength(s, 'utf8') > 9216) throw new Error('Property value exceeds 9KB limit: ' + k);
+    store[k] = s;
+  },
+  deleteProperty: k => { delete store[k]; },
+  getKeys: () => Object.keys(store),
+  getProperties: () => ({ ...store })
+});
+const makeHtmlOut = html => {
+  const o = { _c: String(html || ''), getContent: () => o._c, setTitle: () => o, setXFrameOptionsMode: () => o, addMetaTag: () => o, setFaviconUrl: () => o };
+  return o;
 };
+const safeHtmlName = n => {
+  const safe = path.basename(String(n || '')).replace(/\.html$/, '');
+  if (!ALLOWED_TEMPLATES.has(safe)) throw new Error('Disallowed template: ' + safe);
+  return safe;
+};
+const fmtParts = (d, tz, opts) => Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz || TZ, ...opts }).formatToParts(d == null ? new Date() : d).map(x => [x.type, x.value]));
 
 const context = {
-  console: { log: console.log, warn: console.warn, error: console.error },
+  console: { log: (...a) => { if (require.main === module) console.log(...a); }, warn: console.warn, error: console.error },
   Date: Date,
   SpreadsheetApp: {
     getActiveSpreadsheet: () => ss,
     flush: () => { ss.recompute(); },
-    getUi: () => ({ alert: msg => console.log('[UI ALERT]', msg) }),
+    getUi: () => ({ alert: msg => { if (require.main === module) console.log('[UI ALERT]', msg); } }),
     newConditionalFormatRule: () => {
       const b = { whenTextEqualTo: () => b, setBackground: () => b, setFontColor: () => b, setRanges: () => b, build: () => ({}) };
       return b;
@@ -167,41 +186,61 @@ const context = {
   Session: { getActiveUser: () => ({ getEmail: () => currentUser }), getTemporaryActiveUserKey: () => 'LOCAL_DEMO_SESSION', getScriptTimeZone: () => TZ },
   Utilities: {
     getUuid: () => crypto.randomUUID(),
+    DigestAlgorithm: { SHA_256: 'SHA_256', SHA_1: 'SHA_1', MD5: 'MD5' },
+    computeDigest: (alg, val) => {
+      const a = String(alg || 'SHA_256').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const nAlg = a === 'sha1' ? 'sha1' : (a === 'md5' ? 'md5' : 'sha256');
+      return Array.from(new Int8Array(crypto.createHash(nAlg).update(Array.isArray(val) ? Buffer.from(Uint8Array.from(val)) : String(val == null ? '' : val)).digest()));
+    },
+    base64Decode: b64 => Array.from(new Int8Array(Buffer.from(String(b64 || ''), 'base64'))),
+    base64DecodeWebSafe: b64Url => {
+      const c = String(b64Url || '').replace(/-/g, '+').replace(/_/g, '/');
+      return Array.from(new Int8Array(Buffer.from(c.length % 4 ? c + '='.repeat(4 - (c.length % 4)) : c, 'base64')));
+    },
+    newBlob: val => {
+      const buf = Array.isArray(val) ? Buffer.from(Uint8Array.from(val)) : Buffer.from(String(val == null ? '' : val), 'utf8');
+      return { getDataAsString: () => buf.toString('utf8'), getBytes: () => Array.from(new Int8Array(buf)) };
+    },
     formatDate: (d, tz, fmt) => {
-      const date = d === undefined ? new Date() : d;
-      const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true })
-        .formatToParts(date).map(p => [p.type, p.value]));
-      if (fmt === 'yyyy-MM-dd') return `${parts.year}-${parts.month}-${parts.day}`;
-      return `${parts.hour}:${parts.minute}:${parts.second} ${parts.dayPeriod}`;
+      if (fmt === 'yyyy-MM-dd' || fmt === 'yyyy-MM-dd HH:mm:ss') {
+        const p = fmtParts(d, tz, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+        const ymd = `${p.year}-${p.month}-${p.day}`;
+        return fmt === 'yyyy-MM-dd' ? ymd : `${ymd} ${p.hour}:${p.minute}:${p.second}`;
+      }
+      if (fmt === 'h:mm:ss a') {
+        const p = fmtParts(d, tz, { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
+        return `${p.hour}:${p.minute}:${p.second} ${p.dayPeriod}`;
+      }
+      throw new Error('Unsupported Utilities.formatDate format: ' + fmt);
     }
   },
   CacheService: { getScriptCache: () => ({
     get: k => (cacheStore[k] !== undefined ? cacheStore[k] : null),
-    put: (k, v) => { cacheStore[k] = String(v); },
+    put: (k, v) => {
+      const s = String(v);
+      if (Buffer.byteLength(s, 'utf8') > 102400) throw new Error('Cache value exceeds 100KB limit: ' + k);
+      cacheStore[k] = s;
+    },
     remove: k => { delete cacheStore[k]; }
   }) },
-  PropertiesService: {
-    getScriptProperties: () => propBag,
-    getDocumentProperties: () => propBag
-  },
+  PropertiesService: { getScriptProperties: () => makePropBag(scriptPropsStore), getDocumentProperties: () => makePropBag(docPropsStore) },
   MailApp: {
-    sendEmail: (to, subject, body) => {
-      outbox.unshift({ to, subject, body, time: new Date().toLocaleTimeString() });
-      console.log(`\n📨 [INTERNAL EMAIL SENT] To: ${to} | Subject: ${subject}`);
+    sendEmail: (to, subject, body, options) => {
+      outbox.unshift({ to, subject, body, options: options || null, time: new Date().toLocaleTimeString() });
+      if (require.main === module) console.log(`\n📨 [INTERNAL EMAIL SENT] To: ${to} | Subject: ${subject}`);
     }
   },
-  GmailApp: {
-    sendEmail: (to, subject, body) => {
-      outbox.unshift({ to, subject, body, time: new Date().toLocaleTimeString() });
-      console.log(`\n📨 [INTERNAL EMAIL SENT] To: ${to} | Subject: ${subject}`);
-    },
-    getAliases: () => []
-  },
-  ScriptApp: {
-    getProjectTriggers: () => [],
-    newTrigger: () => ({ timeBased: () => ({ everyDays: () => ({ atHour: () => ({ nearMinute: () => ({ create: () => {} }) }) }) }) })
-  },
-  HtmlService: {}
+  HtmlService: {
+    XFrameOptionsMode: { ALLOWALL: 'ALLOWALL' },
+    createHtmlOutput: html => makeHtmlOut(html),
+    createHtmlOutputFromFile: name => makeHtmlOut(fs.readFileSync(path.join(__dirname, safeHtmlName(name) + '.html'), 'utf8')),
+    createTemplateFromFile: name => ({
+      evaluate: () => {
+        const expand = src => src.replace(/<\?!=\s*include_?\(\s*['"]([^'"]+)['"]\s*\)\s*;?\s*\?>/g, (_, inc) => expand(context.include_(inc)));
+        return makeHtmlOut(expand(fs.readFileSync(path.join(__dirname, safeHtmlName(name) + '.html'), 'utf8')));
+      }
+    })
+  }
 };
 
 vm.createContext(context);
@@ -216,11 +255,13 @@ gsFiles.forEach(file => {
 context.setupWorkbook();
 context.insertSampleRoster();
 
-// Pre-populate demo historical coverages so the stats view and RL recommender look great out of the box!
+// Pre-populate demo historical coverages using TZ-aligned dates
 const arch = ss.getSheetByName('Historical_Archive');
-const d = new Date();
-const fmtD = n => { const x = new Date(d); x.setDate(x.getDate() - n); return x.toISOString().slice(0, 10); };
-const fmtFuture = n => { const x = new Date(d); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+const todayIso = context.Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+const [tY, tM, tD] = todayIso.split('-').map(Number);
+const fmtDelta = delta => context.Utilities.formatDate(new Date(Date.UTC(tY, tM - 1, tD + delta, 12, 0, 0)), TZ, 'yyyy-MM-dd');
+const fmtD = n => fmtDelta(-n);
+const fmtFuture = n => fmtDelta(n);
 const demoPast = [
   [fmtD(1), 'ARCH_1', 'Kayla Washington', '4', 'Biology H - Rm 108', 'jrivera@school.edu', 'Jordan Rivera'],
   [fmtD(1), 'ARCH_2', 'Robert Kowalski', '3', 'Forensics - Rm 110', 'egarcia@school.edu', 'Elena Garcia'],
@@ -236,7 +277,6 @@ const demoPast = [
 demoPast.forEach(r => arch.appendRow(r));
 
 // Seed active coverage needs today + tomorrow so the board, upcoming tracker, and alerts widget have rich anonymous data immediately
-const todayIso = context.Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
 const tomorrowIso = fmtFuture(1);
 context.createTeacherAbsenceDay('kwashington@school.edu', todayIso, ['HR', '1', '2', '3', '5'], {}, { acknowledgeWeekend: true });
 context.createTeacherAbsenceDay('adoe@school.edu', todayIso, ['1'], {}, { acknowledgeWeekend: true });
@@ -338,9 +378,6 @@ function switchUser(email) {
 </script>
 `;
 
-// Every template reachable from Index.html via include_('X') (recursively) — no hardcoded list.
-const ALLOWED_TEMPLATES = new Set(['Index'].concat(discoverTemplates(__dirname, 'Index')));
-
 const ALLOWED_RPC = new Set([
   'getDashboardData', 'createCoverageSlot', 'createTeacherAbsenceDay',
   'claimCoverageSlot', 'assignCoverageSlot', 'swapCoverageSlot', 'updateCoverageSlotDetails', 'getAssignmentCandidates',
@@ -357,11 +394,15 @@ const ALLOWED_RPC = new Set([
   'getSystemHealthStatus', 'adminRepairWorkbook', 'adminRunArchiveNow',
   'getActivityLedger', 'setupWorkbook', 'insertSampleRoster', 'midnightArchiveAndReset',
   'silenceOptimizationAdvisory', 'getBoardRevision', 'getBellCycleStatus', 'setBellCycleConfig',
-  'requestEmailSignIn', 'verifyEmailSignIn', 'verifyGoogleIdToken', 'signOutPortalSession', 'adminGenerateSignInCode', 'adminResetSignInLockout', 'getAdminUiBundle'
+  'requestEmailSignIn', 'verifyEmailSignIn', 'verifyGoogleIdToken', 'syncGoogleSigningKeys', 'signOutPortalSession', 'adminGenerateSignInCode', 'adminResetSignInLockout', 'getAdminUiBundle'
 ]);
 
 function renderTemplate(filename) {
   return renderIncludes(__dirname, filename, ALLOWED_TEMPLATES);
+}
+
+function injectClientBridge(html, bridgeHtml) {
+  return String(html || '').replace(/<body[^>]*>/i, m => m + '\n' + (bridgeHtml !== undefined ? bridgeHtml : clientBridge));
 }
 
 const MAX_BODY_BYTES = 100 * 1024; // 100 KB limit
@@ -397,9 +438,7 @@ const server = http.createServer(async (req, res) => {
   const url = req.url.split('?')[0];
 
   if (req.method === 'GET' && (url === '/' || url === '/index.html')) {
-    let html = renderTemplate('Index.html');
-    // Inject the bridge right after <body...>
-    html = html.replace(/<body[^>]*>/i, '$&\n' + clientBridge);
+    const html = injectClientBridge(renderTemplate('Index.html'));
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(html);
     return;
@@ -443,12 +482,16 @@ const server = http.createServer(async (req, res) => {
 });
 
 const HOST = process.env.HOST || '127.0.0.1';
-server.listen(PORT, HOST, () => {
-  console.log('\n========================================================');
-  console.log('🚀 School Coverage Portal Demo Server Running!');
-  console.log(`👉 Open in your browser: http://${HOST}:${PORT}`);
-  console.log('========================================================\n');
-  console.log('- Simulated Google Workspace domain: @school.edu');
-  console.log('- Role switcher is visible in the top banner');
-  console.log('- Press Ctrl+C to stop the server\n');
-});
+if (require.main === module) {
+  server.listen(PORT, HOST, () => {
+    console.log('\n========================================================');
+    console.log('🚀 School Coverage Portal Demo Server Running!');
+    console.log(`👉 Open in your browser: http://${HOST}:${PORT}`);
+    console.log('========================================================\n');
+    console.log('- Simulated Google Workspace domain: @school.edu');
+    console.log('- Role switcher is visible in the top banner');
+    console.log('- Press Ctrl+C to stop the server\n');
+  });
+}
+
+module.exports = { context, ss, renderTemplate, injectClientBridge, server, TZ };

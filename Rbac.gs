@@ -104,15 +104,16 @@ const RBAC = {
     if (isAdmin_(cleanEmail)) {
       return new RbacRole(ROLES.ADMIN, this.getPermissionsForRole(ROLES.ADMIN));
     }
-    if (!isEmailDomainAllowed_(cleanEmail)) {
-      return new RbacRole(ROLES.GUEST, []);
-    }
+    const domainAllowed = isEmailDomainAllowed_(cleanEmail);
     if (ctx && ctx.roster && ctx.roster.byEmail) {
       const hasRoster = Array.isArray(ctx.roster.list)
         ? ctx.roster.list.length > 0
         : Object.keys(ctx.roster.byEmail).length > 0;
-      if (hasRoster && !ctx.roster.byEmail[cleanEmail]) {
-        return new RbacRole(ROLES.GUEST, this.getPermissionsForRole(ROLES.GUEST));
+      if (hasRoster && ctx.roster.byEmail[cleanEmail]) {
+        return new RbacRole(ROLES.TEACHER, this.getPermissionsForRole(ROLES.TEACHER));
+      }
+      if (!domainAllowed || hasRoster) {
+        return new RbacRole(ROLES.GUEST, domainAllowed ? this.getPermissionsForRole(ROLES.GUEST) : []);
       }
       return new RbacRole(ROLES.TEACHER, this.getPermissionsForRole(ROLES.TEACHER));
     }
@@ -121,12 +122,18 @@ const RBAC = {
       const schedSheet = ss ? ss.getSheetByName(SHEETS.ROSTER) : null;
       if (schedSheet && schedSheet.getLastRow() >= 2) {
         const roster = readRoster_(schedSheet);
-        if (roster.list.length > 0 && !roster.byEmail[cleanEmail]) {
-          return new RbacRole(ROLES.GUEST, this.getPermissionsForRole(ROLES.GUEST));
+        if (roster.list.length > 0 && roster.byEmail[cleanEmail]) {
+          return new RbacRole(ROLES.TEACHER, this.getPermissionsForRole(ROLES.TEACHER));
+        }
+        if (!domainAllowed || roster.list.length > 0) {
+          return new RbacRole(ROLES.GUEST, domainAllowed ? this.getPermissionsForRole(ROLES.GUEST) : []);
         }
       }
     } catch (_e) {
       // Ignore if sheet is not accessible
+    }
+    if (!domainAllowed) {
+      return new RbacRole(ROLES.GUEST, []);
     }
     return new RbacRole(ROLES.TEACHER, this.getPermissionsForRole(ROLES.TEACHER));
   },
@@ -174,6 +181,9 @@ function isEmailDomainAllowed_(email) {
   return allowed.some(d => domain === d || domain.endsWith('.' + d));
 }
 
+const LINKED_SESSION_PREFIX_ = 'LINKED_SESSION:';
+const LINKED_SESSION_TTL_MS_ = 30 * 86400000;
+
 function getSessionTempKey_() {
   try {
     if (typeof Session !== 'undefined' && typeof Session.getTemporaryActiveUserKey === 'function') {
@@ -183,7 +193,7 @@ function getSessionTempKey_() {
   } catch (_e) {
     // Ignore
   }
-  return 'ANON_WEB';
+  return '';
 }
 
 function isEmailOnRoster_(email) {
@@ -200,24 +210,62 @@ function isEmailOnRoster_(email) {
   return false;
 }
 
+function deleteScriptPropSafe_(sp, key) {
+  if (!sp) return;
+  if (typeof sp.deleteProperty === 'function') sp.deleteProperty(key);
+  else if (typeof sp.setProperty === 'function') sp.setProperty(key, '');
+}
+
+function pruneExpiredLinkedSessions_(sp, nowMs) {
+  try {
+    if (!sp || typeof sp.getKeys !== 'function') return;
+    const keys = sp.getKeys();
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if (!k || k.indexOf(LINKED_SESSION_PREFIX_) !== 0) continue;
+      try {
+        const raw = sp.getProperty(k);
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (!parsed || !parsed.email || !parsed.ts || (nowMs - Number(parsed.ts)) > LINKED_SESSION_TTL_MS_) {
+          deleteScriptPropSafe_(sp, k);
+        }
+      } catch (_e) {
+        deleteScriptPropSafe_(sp, k);
+      }
+    }
+  } catch (_e) { /* Ignore */ }
+}
+
 function getLinkedUserEmailByTempKey_() {
-  const mode = getExternalSignInMode_();
   const tk = getSessionTempKey_();
+  if (!tk) return '';
+  const mode = getExternalSignInMode_();
+  const now = Date.now();
+  const propKey = LINKED_SESSION_PREFIX_ + tk;
   try {
     const sp = PropertiesService.getScriptProperties();
-    const raw = sp ? sp.getProperty('LINKED_USER_SESSIONS_V1') : '';
+    const raw = sp ? sp.getProperty(propKey) : '';
     if (raw) {
-      const map = JSON.parse(raw);
-      const entry = map && map[tk];
-      if (entry && entry.email) {
+      const entry = JSON.parse(raw);
+      if (!entry || !entry.email || !entry.ts || (now - Number(entry.ts)) > LINKED_SESSION_TTL_MS_) {
+        deleteScriptPropSafe_(sp, propKey);
+        const cache = CacheService.getScriptCache();
+        if (cache && cache.remove) cache.remove('LINKED_EMAIL:' + tk);
+        return '';
+      }
+      if (mode === 'DISABLED' && entry.source !== 'ADMIN') return '';
+      return String(entry.email).trim().toLowerCase();
+    }
+    const legacyRaw = sp ? sp.getProperty('LINKED_USER_SESSIONS_V1') : '';
+    if (legacyRaw) {
+      const map = JSON.parse(legacyRaw);
+      const entry = (map && tk !== 'ANON_WEB') ? map[tk] : null;
+      if (entry && entry.email && entry.ts && (now - Number(entry.ts)) <= LINKED_SESSION_TTL_MS_) {
         if (mode === 'DISABLED' && entry.source !== 'ADMIN') return '';
         return String(entry.email).trim().toLowerCase();
       }
     }
-    if (mode === 'DISABLED') return '';
-    const cache = CacheService.getScriptCache();
-    const cached = cache ? cache.get('LINKED_EMAIL:' + tk) : null;
-    return (cached !== null && cached !== undefined) ? String(cached).trim().toLowerCase() : '';
+    return '';
   } catch (_e) {
     return '';
   }
@@ -230,27 +278,37 @@ function isCurrentSessionLinked_() {
 function saveLinkedUserEmailForTempKey_(email, optSource) {
   const clean = String(email || '').trim().toLowerCase();
   const tk = getSessionTempKey_();
+  if (!tk) {
+    if (clean) {
+      throw new Error('Temporary session key unavailable. Cannot link external sign-in without a per-session temporary key.');
+    }
+    return;
+  }
+  const propKey = LINKED_SESSION_PREFIX_ + tk;
+  const now = Date.now();
+  const sp = PropertiesService.getScriptProperties();
+  if (sp) {
+    if (clean && typeof sp.setProperty === 'function') {
+      sp.setProperty(propKey, JSON.stringify({ email: clean, ts: now, source: optSource || 'SELF' }));
+    } else {
+      deleteScriptPropSafe_(sp, propKey);
+    }
+    pruneExpiredLinkedSessions_(sp, now);
+  }
   try {
-    const sp = PropertiesService.getScriptProperties();
-    let map = {};
-    try { map = JSON.parse((sp && sp.getProperty('LINKED_USER_SESSIONS_V1')) || '{}') || {}; } catch (_e) { map = {}; }
-    const now = Date.now();
-    Object.keys(map).forEach(k => { if (!map[k] || (now - (map[k].ts || 0)) > 30 * 86400000) delete map[k]; });
-    if (clean) map[tk] = { email: clean, ts: now, source: optSource || 'SELF' };
-    else delete map[tk];
-    if (sp && sp.setProperty) sp.setProperty('LINKED_USER_SESSIONS_V1', JSON.stringify(map));
     const cache = CacheService.getScriptCache();
     if (cache) {
       if (clean) cache.put('LINKED_EMAIL:' + tk, clean, 21600);
       else if (cache.remove) cache.remove('LINKED_EMAIL:' + tk);
     }
   } catch (_e) {
-    // Ignore
+    // Ignore cache error
   }
 }
 
 function getOrCreateGoogleSignInNonce_(rotate) {
   const tk = getSessionTempKey_();
+  if (!tk) return '';
   const key = 'GIS_NONCE:' + tk;
   try {
     const cache = CacheService.getScriptCache();

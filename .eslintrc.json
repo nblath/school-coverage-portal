@@ -13,8 +13,7 @@
     "HtmlService": "readonly",
     "Session": "readonly",
     "Utilities": "readonly",
-    "GmailApp": "readonly",
-    "ScriptApp": "readonly",
+    "MailApp": "readonly",
     "Logger": "readonly",
     "CacheService": "readonly"
   },

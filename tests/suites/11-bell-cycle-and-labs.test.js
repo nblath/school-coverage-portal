@@ -61,9 +61,8 @@ test('weekly lab period pull-outs in default MON_FRI mode (Robert Kowalski P6 la
   // Global RL auto-scheduler excludes Kowalski from P6 on Thursday
   const planThu = env.as(ADMIN).call('autoScheduleCoveragePlan', thu);
   const p6Assignment = (planThu.assignments || planThu.plan || []).find(a => a.period === '6');
-  if (p6Assignment) {
-    assert.notStrictEqual(p6Assignment.candidateEmail, T('rkowalski'), 'Excluded from autoScheduleCoveragePlan on lab day');
-  }
+  assert.ok(p6Assignment && p6Assignment.assignedTeacher && p6Assignment.assignedTeacher.email, 'P6 auto-plan assignment exists');
+  assert.notStrictEqual(p6Assignment.assignedTeacher.email, T('rkowalski'), 'Excluded from autoScheduleCoveragePlan on lab day');
 
   // (d) Verify getTeacherScheduleForAbsence on Thursday vs Wednesday
   const schedThu = env.as(ADMIN).call('getTeacherScheduleForAbsence', T('rkowalski'), thu);

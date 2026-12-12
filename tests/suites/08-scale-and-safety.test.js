@@ -140,7 +140,7 @@ test('careless-admin safeguards: active-day delete/REPLACE_ALL protection, zero-
   // Post an absence for Alice Doe and assign Elena Garcia on today's board
   const abs = env.call('createTeacherAbsenceDay', T('adoe'), t, ['1']);
   const offer1 = abs.data.slots[0].offerId;
-  env.call('assignCoverageSlot', offer1, T('egarcia'), { acknowledgeWarnings: true });
+  env.call('assignCoverageSlot', offer1, T('egarcia'), { acknowledgeWarnings: true, override: true });
 
   // 1. Careless admin tries to delete Elena Garcia while she is covering a class today -> blocked!
   assert.throws(

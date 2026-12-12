@@ -118,11 +118,12 @@
           </div>
           <div>
             <label for="settingsReplyTo" class="block font-bold text-slate-700 mb-1">Coordinator Reply-To Address <span class="font-normal text-slate-400">(Where teacher replies go)</span></label>
-            <input id="settingsReplyTo" type="email" maxlength="120" placeholder="coverage-office@school.edu (defaults to acting admin)" class="w-full h-9 border border-slate-300 rounded-lg px-3 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <input id="settingsReplyTo" type="email" maxlength="120" aria-invalid="false" placeholder="coverage-office@school.edu (defaults to acting admin)" class="w-full h-9 border border-slate-300 rounded-lg px-3 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
           </div>
           <div>
             <label for="settingsFromAlias" class="block font-bold text-slate-700 mb-1">Send-As Alias (<code class="font-mono text-[11px]">fromAlias</code>)</label>
-            <select id="settingsFromAlias" class="w-full h-9 border border-slate-300 rounded-lg px-2.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"><option value="">Default Primary Account</option></select>
+            <select id="settingsFromAlias" disabled aria-describedby="settingsFromAliasHint" class="w-full h-9 border border-slate-300 rounded-lg px-2.5 text-xs bg-white disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-indigo-500"><option value="">Default Primary Account</option></select>
+            <p id="settingsFromAliasHint" class="text-[11px] text-slate-500 mt-1">Send-as aliases are disabled under the minimal <code class="font-mono text-[10px]">script.send_mail</code> scope (emails send from the deploying account above).</p>
           </div>
         </div>
       </div>
@@ -198,6 +199,10 @@
           <label for="settingsGoogleClientId" class="block font-bold text-slate-800">Optional &ldquo;Sign in with Google&rdquo; Client ID (<code class="font-mono text-[10px]">openid email</code>)</label>
           <input id="settingsGoogleClientId" type="text" placeholder="Optional: 123456-abc.apps.googleusercontent.com" class="w-full h-9 border border-slate-300 rounded-lg px-2.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
           <p class="text-[11px] text-slate-500">Enables Google's 1-click verified email prompt (<code>openid email</code> JWT) alongside 6-digit email code verification when external sign-in is enabled.</p>
+          <div id="settingsGoogleJwksRow" class="pt-1.5 mt-1 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span id="settingsGoogleJwksStatus" class="text-slate-600">Google signing keys: Not synced yet</span>
+            <button type="button" data-action="settings-sync-google-jwks" class="px-2.5 py-1 rounded-lg border border-indigo-300 bg-white text-indigo-800 font-semibold hover:bg-indigo-50">🔑 Sync Google Keys</button>
+          </div>
         </div>
 
         <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5">
@@ -422,7 +427,7 @@
         <div>
           <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
             <span>🚀 Portal Version &amp; Easy Update Assistant</span>
-            <span id="settingsInstalledVersionBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-900 border border-indigo-200">v1.0.0</span>
+            <span id="settingsInstalledVersionBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-900 border border-indigo-200">v1.1.0</span>
             <span id="settingsSchemaSyncBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">✓ Schema Up-to-Date</span>
           </h3>
           <p class="text-xs text-slate-500 mt-0.5">Stay up-to-date with non-destructive, 1-click zero-data-loss releases.</p>
@@ -472,6 +477,6 @@
 
   <!-- Open-Source License & Voluntary Gratitude Note (Admin-Only Settings Tab) -->
   <p class="text-[11px] text-slate-500 text-center py-1">
-    Open-Source School Coverage Portal v1.0.0 · Released under the MIT License ("AS IS", no warranty or support obligation). If this tool saves your school time and budget, you can <a href="https://buymeacoffee.com/nblath" target="_blank" rel="noopener noreferrer" class="font-semibold text-indigo-600 hover:text-indigo-800 dark:hover:text-indigo-400 underline underline-offset-2">☕ buy the creator a coffee</a>.
+    Open-Source School Coverage Portal v1.1.0 · Released under the MIT License ("AS IS", no warranty or support obligation). If this tool saves your school time and budget, you can <a href="https://buymeacoffee.com/nblath" target="_blank" rel="noopener noreferrer" class="font-semibold text-indigo-600 hover:text-indigo-800 dark:hover:text-indigo-400 underline underline-offset-2">☕ buy the creator a coffee</a>.
   </p>
 </div>

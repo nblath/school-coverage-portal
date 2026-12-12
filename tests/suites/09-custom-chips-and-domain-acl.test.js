@@ -2,6 +2,7 @@
  * Suite: Custom Chips, Domain ACL, and Email-less Substitutes
  * (`tests/suites/09-custom-chips-and-domain-acl.test.js`)
  */
+const crypto = require('crypto');
 const { test, assert, bootstrap, today } = require('../harness');
 
 test('substitutes without email: generates sub.slug@no-email.local, and IMMEDIATE assignment skips live email', () => {
@@ -86,7 +87,7 @@ test('server-side admin template stripping, releaseReason privacy, and archive c
   // Create and assign a slot to egarcia@school.edu, then request release with a confidential reason
   const createRes = env.call('createCoverageSlot', 'Alice Doe', '2', 'Biology - Rm 101', today());
   const slot = createRes.data.slots.find(s => s.period === '2' && s.absentTeacher === 'Alice Doe');
-  env.call('assignCoverageSlot', slot.offerId, 'egarcia@school.edu', { acknowledgeWarnings: true });
+  env.call('assignCoverageSlot', slot.offerId, 'egarcia@school.edu', { acknowledgeWarnings: true, override: true });
 
   env.as('egarcia@school.edu');
   const reqRes = env.call('requestSlotRelease', slot.offerId, 'Confidential medical appointment');
@@ -96,7 +97,7 @@ test('server-side admin template stripping, releaseReason privacy, and archive c
 
   // Set a confidential coverage exemption reason on adoe@school.edu
   env.as('admin@school.edu');
-  env.call('setCoverageExemption', { email: 'adoe@school.edu', startDate: today(), endDate: today(), reason: 'Confidential FMLA accommodation' });
+  env.call('setCoverageExemption', { email: 'adoe@school.edu', start: today(), until: today(), reason: 'Confidential FMLA accommodation' });
 
   // Switch to another non-admin teacher (jrivera@school.edu)
   env.as('jrivera@school.edu');
@@ -111,6 +112,7 @@ test('server-side admin template stripping, releaseReason privacy, and archive c
   assert.strictEqual(peerSlotView.releaseReason, '', 'Other non-admin teachers must NOT see confidential releaseReason');
   const peerAdoeRoster = peerDash.roster.find(r => r.email === 'adoe@school.edu');
   assert.strictEqual(peerAdoeRoster.exemption.reason, '', 'Other non-admin teachers must NOT see confidential exemption.reason');
+  assert.strictEqual(peerAdoeRoster.exemption.indefinite, false, '[BUG-60] start/until keys produce date-bounded exemption rather than indefinite');
   const peerMaster = env.call('getMasterScheduleData');
   const peerAdoeMaster = peerMaster.teachers.find(t => t.email === 'adoe@school.edu');
   assert.strictEqual(peerAdoeMaster.exemptReason, '', 'Other non-admin teachers must NOT see exemptReason in MasterSchedule');
@@ -317,20 +319,35 @@ test('guest board visibility (allowGuestBoardView default false) and 3-option ex
   assert.strictEqual(outRes.data.currentUser, '');
   assert.strictEqual(outRes.data.guestBoardBlocked, true);
 
-  // Also test Google Identity Services ("Sign in with Google" openid email) ID token verification
-  const b64u = obj => Buffer.from(JSON.stringify(obj)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  const validJwt = [
-    b64u({ alg: 'RS256', typ: 'JWT' }),
-    b64u({
-      iss: 'https://accounts.google.com',
-      aud: 'test-client-id.apps.googleusercontent.com',
-      email: 'sub.external@gmail.com',
-      email_verified: true,
-      exp: Math.floor(Date.now() / 1000) + 3600
-    }),
+  // Also test Google Identity Services ("Sign in with Google" openid email) cryptographic ID token verification
+  const b64u = inp => Buffer.from(typeof inp === 'string' ? inp : JSON.stringify(inp)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const nowSec = Math.floor(env.ctx.Date.now() / 1000);
+  const fakeJwt = [
+    b64u({ alg: 'RS256', kid: 'google-test-k1', typ: 'JWT' }),
+    b64u({ iss: 'https://accounts.google.com', aud: 'test-client-id.apps.googleusercontent.com', email: 'sub.external@gmail.com', email_verified: true, iat: nowSec, exp: nowSec + 3600 }),
     'signature_bytes_at_least_32_chars_long_123456'
   ].join('.');
-  const gsiRes = env.call('verifyGoogleIdToken', validJwt);
+  assert.throws(() => env.call('verifyGoogleIdToken', fakeJwt), /signing keys|signature|kid/i, 'Unsigned/fake JWT must be rejected');
+
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const pubJwk = Object.assign(publicKey.export({ format: 'jwk' }), { kid: 'google-test-k1', alg: 'RS256', use: 'sig' });
+  env.as('admin@school.edu');
+  const syncRes = env.call('syncGoogleSigningKeys', { keys: [pubJwk] });
+  assert.ok(syncRes.ok && syncRes.kids.includes('google-test-k1'));
+  env.as('');
+  const gsiNonce = env.call('getDashboardData').googleSignInNonce;
+  assert.ok(gsiNonce, 'Session nonce provided for Google Sign-In');
+  const signingInput = b64u({ alg: 'RS256', kid: 'google-test-k1', typ: 'JWT' }) + '.' + b64u({
+    iss: 'https://accounts.google.com',
+    aud: 'test-client-id.apps.googleusercontent.com',
+    email: 'sub.external@gmail.com',
+    email_verified: true,
+    nonce: gsiNonce,
+    iat: nowSec,
+    exp: nowSec + 3600
+  });
+  const sigB64 = crypto.sign('sha256', Buffer.from(signingInput), privateKey).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const gsiRes = env.call('verifyGoogleIdToken', signingInput + '.' + sigB64);
   assert.ok(gsiRes.ok);
   assert.strictEqual(gsiRes.data.currentUser, 'sub.external@gmail.com');
   assert.strictEqual(gsiRes.data.isLinkedSession, true);

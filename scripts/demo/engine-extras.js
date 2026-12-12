@@ -103,7 +103,6 @@ const ENGINE_EXTRAS_JS = `    let demoPortalSettings = {
     function demoBuildExemption(t, refDateStr) {
       const subAvail = demoParseSubAvailability(t, refDateStr);
       if (subAvail) {
-        t.subSchedule = subAvail;
         if (subAvail.availableOnDate) return null;
         return {
           email: t.email,
@@ -142,24 +141,11 @@ const ENGINE_EXTRAS_JS = `    let demoPortalSettings = {
       const daysLabel = !daysOfWeek.length ? '' : (daysOfWeek.length === 1 ? \`\${DEMO_WEEKDAY_NAMES[daysOfWeek[0]] || daysOfWeek[0]} only\` : \`\${daysOfWeek.map(d => DEMO_WEEKDAY_SHORT[d] || d).join(', ')} only\`);
       const baseLabel = indefinite ? \`Indefinite (since \${start})\` : \`\${start} → \${until}\`;
       const label = daysLabel ? \`\${baseLabel} (\${daysLabel})\` : baseLabel;
-      return {
-        email: t.email,
-        name: t.name,
-        start,
-        until,
-        indefinite,
-        daysOfWeek,
-        daysLabel,
-        isRecurring: daysOfWeek.length > 0,
-        activeOnDate,
-        reason: rawReason,
-        state,
-        label
-      };
+      return { email: t.email, name: t.name, start, until, indefinite, daysOfWeek, daysLabel, isRecurring: daysOfWeek.length > 0, activeOnDate, reason: rawReason, state, label };
     }
 
     function demoGetTransitionPeriods(teacher, period, dateStrOpt) {
-      const pOrder = ['HR', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+      const pOrder = typeof demoGetActivePeriodKeys === 'function' ? demoGetActivePeriodKeys() : ['HR', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
       const idx = pOrder.indexOf(String(period));
       const makeInfo = (pk) => {
         if (!pk || !teacher) return null;
@@ -174,61 +160,36 @@ const ENGINE_EXTRAS_JS = `    let demoPortalSettings = {
     }
 
     function demoSupersedeQueuedEmails(offerId) {
+      if (typeof demoSupersedeQueuedEmailsDetailed === 'function') return demoSupersedeQueuedEmailsDetailed(offerId).total;
       if (!offerId) return 0;
       let count = 0;
-      demoEmailQueue.forEach(q => {
-        if (q.offerId === offerId && q.status === 'QUEUED') {
-          q.status = 'SUPERSEDED_CANCELLED';
-          count++;
-        }
-      });
-      demoNotifications.forEach(n => {
-        if (n.offerId === offerId && String(n.status).includes('QUEUED')) {
-          n.status = 'SUPERSEDED_CANCELLED';
-        }
-      });
+      demoEmailQueue.forEach(q => { if (q.offerId === offerId && q.status === 'QUEUED') { q.status = 'SUPERSEDED_CANCELLED'; count++; } });
+      demoNotifications.forEach(n => { if (n.offerId === offerId && String(n.status).includes('QUEUED')) n.status = 'SUPERSEDED_CANCELLED'; });
       return count;
     }
 
     function demoQueueOrRecordEmail(to, subject, body, type, offerId) {
+      const cleanTo = String(to || '').trim();
+      const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      if (!cleanTo || /@no-email\\.local$/i.test(cleanTo)) {
+        const skipped = { id: 'MSG_' + Math.random().toString(36).slice(2, 8).toUpperCase(), offerId: offerId || '', timestamp: ts, to: cleanTo, subject, body, type: type || 'NOTIFICATION', status: 'SKIPPED_NO_EMAIL', skippedNoEmail: true };
+        demoNotifications.unshift(skipped);
+        return skipped;
+      }
       const mode = demoPortalSettings.emailMode || 'DRY_RUN';
       if (mode === 'DELAYED_QUEUE') {
         const delayMs = (Number(demoPortalSettings.emailDelayMinutes) || 3) * 60000;
         const item = {
-          id: 'EMQ_' + Math.random().toString(36).slice(2, 8).toUpperCase(),
-          offerId: offerId || '',
-          to,
-          subject,
-          body,
-          type: type || 'NOTIFICATION',
-          createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-          scheduledFlushAt: new Date(Date.now() + delayMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          status: 'QUEUED'
+          id: 'EMQ_' + Math.random().toString(36).slice(2, 8).toUpperCase(), offerId: offerId || '',
+          to: cleanTo, subject, body, type: type || 'NOTIFICATION', createdAt: ts,
+          scheduledFlushAt: new Date(Date.now() + delayMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), status: 'QUEUED'
         };
         demoEmailQueue.unshift(item);
-        demoNotifications.unshift({
-          id: item.id,
-          offerId: item.offerId,
-          timestamp: item.createdAt,
-          to,
-          subject,
-          body,
-          type: item.type,
-          status: \`QUEUED (\${demoPortalSettings.emailDelayMinutes}m delay)\`
-        });
+        demoNotifications.unshift({ id: item.id, offerId: item.offerId, timestamp: ts, to: cleanTo, subject, body, type: item.type, status: \`QUEUED (\${demoPortalSettings.emailDelayMinutes}m delay)\` });
         return item;
       }
       const statusLabel = mode === 'DRY_RUN' ? 'DRY_RUN (Not Sent)' : 'SENT (Live Gmail)';
-      const entry = {
-        id: 'MSG_' + Math.random().toString(36).slice(2, 8).toUpperCase(),
-        offerId: offerId || '',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-        to,
-        subject,
-        body,
-        type: type || 'NOTIFICATION',
-        status: statusLabel
-      };
+      const entry = { id: 'MSG_' + Math.random().toString(36).slice(2, 8).toUpperCase(), offerId: offerId || '', timestamp: ts, to: cleanTo, subject, body, type: type || 'NOTIFICATION', status: statusLabel };
       demoNotifications.unshift(entry);
       return entry;
     }
@@ -296,6 +257,9 @@ const ENGINE_EXTRAS_JS = `    let demoPortalSettings = {
         const email = String(payload && payload.email || '').trim().toLowerCase();
         const t = DEMO_ROSTER.find(r => r.email.toLowerCase() === email);
         if (!t) throw new Error('Teacher not found in roster.');
+        if (String(t.role || '').toUpperCase() === 'SUB' || /^\\[SUB_DAYS:/i.test(String(t.exemptReason || ''))) {
+          throw new Error('Substitutes use Days-in-Building availability in Edit Staff instead of Teacher Exemptions.');
+        }
         const reason = String(payload.reason || '').trim();
         if (!reason) throw new Error('Exemption reason is required.');
         const days = Array.isArray(payload.daysOfWeek) ? payload.daysOfWeek.map(d => String(d).trim().toUpperCase()).filter(Boolean) : [];
@@ -305,74 +269,52 @@ const ENGINE_EXTRAS_JS = `    let demoPortalSettings = {
         t.exemptReason = days.length ? \`[DAYS:\${days.join(',')}] \${reason}\` : reason;
         const ex = demoBuildExemption(t, ctx.today);
         const daysTag = ex && ex.daysLabel ? \` (\${ex.daysLabel})\` : '';
-        demoEventLog.push({
-          timestamp: new Date(),
-          dateStr: ctx.today,
-          offerId: 'EXEMPT_' + Math.random().toString(36).slice(2, 7).toUpperCase(),
-          absentTeacher: t.name,
-          period: 'ALL',
-          location: \`\${t.exemptStart} to \${t.exemptUntil || 'FOREVER'}\${daysTag} — \${reason}\`,
-          action: 'EXEMPT',
-          actorEmail: ctx.realUser,
-          actorName: 'Admin'
-        });
-        return {
-          ok: true,
-          message: \`Coverage exemption saved for \${t.name} (\${ex ? ex.label : 'Active'}).\`,
-          exemption: ex,
-          staffData: demoGetStaffAccessData(demoGetContext())
-        };
+        demoEventLog.push({ timestamp: new Date(), dateStr: ctx.today, offerId: 'EXEMPT_' + Math.random().toString(36).slice(2, 7).toUpperCase(), absentTeacher: t.name, period: 'ALL', location: \`\${t.exemptStart} to \${t.exemptUntil || 'FOREVER'}\${daysTag} — \${reason}\`, action: 'EXEMPT', actorEmail: ctx.realUser, actorName: 'Admin' });
+        return { ok: true, message: \`Coverage exemption saved for \${t.name} (\${ex ? ex.label : 'Active'}).\`, exemption: ex, staffData: demoGetStaffAccessData(demoGetContext()) };
       },
       clearCoverageExemption(ctx, email) {
         if (!ctx.isRealAdmin) throw new Error('Admin access required.');
         const clean = String(email || '').trim().toLowerCase();
         const t = DEMO_ROSTER.find(r => r.email.toLowerCase() === clean);
         if (!t) throw new Error('Teacher not found in roster.');
-        t.exemptStart = '';
-        t.exemptUntil = '';
-        t.exemptDays = [];
-        t.exemptReason = '';
-        demoEventLog.push({
-          timestamp: new Date(),
-          dateStr: ctx.today,
-          offerId: 'UNEXEMPT_' + Math.random().toString(36).slice(2, 7).toUpperCase(),
-          absentTeacher: t.name,
-          period: 'ALL',
-          location: 'Exemption cleared',
-          action: 'UNEXEMPT',
-          actorEmail: ctx.realUser,
-          actorName: 'Admin'
-        });
-        return {
-          ok: true,
-          message: \`Cleared coverage exemption for \${t.name}.\`,
-          staffData: demoGetStaffAccessData(demoGetContext())
-        };
+        if (String(t.role || '').toUpperCase() === 'SUB' || /^\\[SUB_DAYS:/i.test(String(t.exemptReason || ''))) {
+          throw new Error('Substitutes use Days-in-Building availability in Edit Staff instead of Teacher Exemptions.');
+        }
+        t.exemptStart = ''; t.exemptUntil = ''; t.exemptDays = []; t.exemptReason = '';
+        demoEventLog.push({ timestamp: new Date(), dateStr: ctx.today, offerId: 'UNEXEMPT_' + Math.random().toString(36).slice(2, 7).toUpperCase(), absentTeacher: t.name, period: 'ALL', location: 'Exemption cleared', action: 'UNEXEMPT', actorEmail: ctx.realUser, actorName: 'Admin' });
+        return { ok: true, message: \`Cleared coverage exemption for \${t.name}.\`, staffData: demoGetStaffAccessData(demoGetContext()) };
       },
       swapCoverageSlot(ctx, offerId, newTeacherEmail, opts = {}) {
         if (!ctx.isAdmin) throw new Error('Admin access required.');
         const slot = ctx.slots.find(s => s.offerId === offerId);
-        if (!slot) return { ok: false, status: 'NOT_FOUND', message: 'Slot not found.', data: buildDashboardClient(ctx) };
+        if (!slot) return { ok: false, status: 'NOT_FOUND', message: 'Slot not found.', data: buildDemoDashboard(ctx) };
+        if (slot.isOpen && DEMO_EXTRA_RPC.assignCoverageSlot) return DEMO_EXTRA_RPC.assignCoverageSlot(ctx, offerId, newTeacherEmail, opts);
         const teacher = ctx.roster.byEmail[String(newTeacherEmail || '').toLowerCase()];
         if (!teacher) throw new Error('Replacement teacher not found in roster.');
         const simCtx = demoGetContext();
         const simSlot = simCtx.slots.find(s => s.offerId === offerId);
         if (simSlot) { simSlot.isOpen = true; simSlot.coveringEmail = ''; simSlot.coveringName = ''; }
         const ev = demoEvaluateTeacher(simCtx, teacher.email, simSlot || slot);
-        if (((ev.hardBlock || ev.isExempt) && !opts.override) || ((ev.dutyBlock || ev.flags.length) && !opts.acknowledgeWarnings)) {
+        if (((ev.hardBlock || ev.isExempt) && opts.override !== true) || ((ev.dutyBlock || ev.flags.length) && !opts.acknowledgeWarnings)) {
           return {
             ok: false, status: 'NEEDS_CONFIRMATION',
             message: (ev.hardBlock ? 'DOUBLE-BOOK WARNING: ' : 'Please confirm warnings before swapping coverage: ') + ev.flags.map(f => f.message).join(' '),
             evaluation: ev, isDoubleBooked: ev.hardBlock
           };
         }
-        const prevName = slot.coveringName;
-        demoSupersedeQueuedEmails(slot.offerId);
+        const prevEmail = String(slot.coveringEmail || '').toLowerCase(), prevName = slot.coveringName;
+        const sup = typeof demoSupersedeQueuedEmailsDetailed === 'function' ? demoSupersedeQueuedEmailsDetailed(slot.offerId) : { total: demoSupersedeQueuedEmails(slot.offerId), confirmedRecipients: [] };
         demoEventLog.push({ timestamp: new Date(), dateStr: slot.dateStr, offerId: slot.offerId, absentTeacher: slot.absentTeacher, period: slot.period, location: slot.location, action: 'RELEASE', actorEmail: ctx.user, actorName: 'Admin Swap' });
         const newOfferId = \`\${slot.dateStr}_P\${slot.period}_\${slot.absentTeacher.replace(/[^a-zA-Z0-9]/g, '')}_\${Math.random().toString(36).slice(2, 6)}\`;
         demoEventLog.push({ timestamp: new Date(), dateStr: slot.dateStr, offerId: newOfferId, absentTeacher: slot.absentTeacher, period: slot.period, location: slot.location, action: 'OPEN', actorEmail: ctx.user, actorName: 'System Swap Re-open' });
-        demoEventLog.push({ timestamp: new Date(), dateStr: slot.dateStr, offerId: newOfferId, absentTeacher: slot.absentTeacher, period: slot.period, location: slot.location, action: 'CLAIM', actorEmail: teacher.email, actorName: teacher.name });
-        demoQueueOrRecordEmail(teacher.email, \`Coverage Confirmed: Period \${slot.period} (\${slot.dateStr})\`, \`Hi \${teacher.name},\\n\\nYou have been assigned via coverage swap to cover \${slot.absentTeacher} in \${slot.location}.\`, 'CONFIRMATION', newOfferId);
+        demoEventLog.push({ timestamp: new Date(), dateStr: slot.dateStr, offerId: newOfferId, absentTeacher: slot.absentTeacher, period: slot.period, location: slot.location, action: 'CLAIM', actorEmail: teacher.email, actorName: teacher.name, assignedByEmail: ctx.realUser || ctx.user, assignedByName: 'Admin' });
+        if (slot.coverageNote) demoEventLog.push({ timestamp: new Date(), dateStr: slot.dateStr, offerId: newOfferId, absentTeacher: slot.absentTeacher, period: slot.period, location: slot.coverageNote, action: 'SLOT_NOTE', actorEmail: ctx.user, actorName: 'Admin' });
+        if (prevEmail && prevEmail !== ctx.user && !sup.confirmedRecipients.includes(prevEmail) && demoPortalSettings.notifyOnReleaseDecision !== false) {
+          demoQueueOrRecordEmail(prevEmail, \`Coverage Released: Period \${slot.period} (\${slot.dateStr})\`, \`Hi \${prevName || prevEmail},\\n\\nYour coverage for \${slot.absentTeacher} (Period \${slot.period}) was reassigned to \${teacher.name}.\`, 'RELEASE', newOfferId);
+        }
+        if (demoPortalSettings.notifyOnAssign !== false) {
+          demoQueueOrRecordEmail(teacher.email, \`Coverage Confirmed: Period \${slot.period} (\${slot.dateStr})\`, \`Hi \${teacher.name},\\n\\nYou have been assigned via coverage swap to cover \${slot.absentTeacher} in \${slot.location}.\`, 'CONFIRMATION', newOfferId);
+        }
         return {
           ok: true, status: 'SWAPPED', newOfferId, previousTeacherName: prevName, newTeacherName: teacher.name,
           message: \`Swapped coverage for \${slot.period === 'HR' ? 'Homeroom' : 'Period ' + slot.period} (\${slot.absentTeacher}): replaced \${prevName || 'previous teacher'} with \${teacher.name}.\`,
@@ -391,20 +333,22 @@ const ENGINE_EXTRAS_JS = `    let demoPortalSettings = {
           settings.includeHomeroom = settings.includeHomeroom !== false && bellCfg.includeHomeroom !== false;
         }
         return {
-          ok: true, settings: settings, bellCycleConfig: bellCfg, deployingUserEmail: 'admin@school.edu',
-          availableAliases: ['coverage-office@school.edu', 'main-office@school.edu'],
-          oauthScopes: ['https://www.googleapis.com/auth/spreadsheets.currentonly', 'https://mail.google.com/', 'https://www.googleapis.com/auth/script.scriptapp', 'https://www.googleapis.com/auth/userinfo.email'],
+          ok: true, settings, bellCycleConfig: bellCfg, deployingUserEmail: 'admin@school.edu', availableAliases: [],
+          oauthScopes: ['https://www.googleapis.com/auth/spreadsheets.currentonly', 'https://www.googleapis.com/auth/script.send_mail', 'https://www.googleapis.com/auth/userinfo.email'],
           queue: demoEmailQueue.filter(q => q.status === 'QUEUED'), recentOutbox: demoNotifications.slice(0, 30),
-          signInAccounts: typeof demoGetSignInSecuritySummary === 'function' ? demoGetSignInSecuritySummary() : []
+          signInAccounts: typeof demoGetSignInSecuritySummary === 'function' ? demoGetSignInSecuritySummary() : [],
+          googleSigningKeys: (typeof demoGoogleSigningKeys !== 'undefined' && demoGoogleSigningKeys) ? demoGoogleSigningKeys : { configured: false, count: 0, kids: [], syncedAt: 0, syncedAtFormatted: '', syncedBy: '' }
         };
       },
       savePortalSettings(ctx, partial) {
         if (!ctx.isRealAdmin) throw new Error('Admin access required.');
-        demoPortalSettings = {
+        const merged = {
           ...demoPortalSettings, ...(partial || {}),
           scheduleChips: Array.isArray(partial && partial.scheduleChips) ? partial.scheduleChips : (demoPortalSettings.scheduleChips || []),
           disabledChips: Array.isArray(partial && partial.disabledChips) ? partial.disabledChips : (demoPortalSettings.disabledChips || [])
         };
+        if (typeof demoSanitizeAllowedDomains === 'function') merged.allowedDomains = demoSanitizeAllowedDomains(merged.allowedDomains);
+        demoPortalSettings = merged;
         if (typeof demoBellCycleConfig !== 'undefined') {
           demoBellCycleConfig = {
             ...demoBellCycleConfig,
@@ -417,18 +361,8 @@ const ENGINE_EXTRAS_JS = `    let demoPortalSettings = {
             halfDayDismissalMode: demoPortalSettings.halfDayDismissalMode
           };
         }
-        demoEventLog.push({
-          timestamp: new Date(), dateStr: ctx.today,
-          offerId: 'SET_' + Math.random().toString(36).slice(2, 7).toUpperCase(),
-          absentTeacher: 'Portal Settings', period: 'SETTINGS',
-          location: \`Email: \${demoPortalSettings.emailMode} | Palette: \${demoPortalSettings.colorPalettePreset || 'default'}\`,
-          action: 'SETTINGS_UPDATE', actorEmail: ctx.realUser, actorName: 'Admin'
-        });
-        return {
-          ok: true,
-          message: \`Portal settings saved (Email Mode: \${demoPortalSettings.emailMode}, Palette: \${demoPortalSettings.colorPalettePreset || 'default'}).\`,
-          settingsData: DEMO_EXTRA_RPC.getPortalSettingsData(ctx)
-        };
+        demoEventLog.push({ timestamp: new Date(), dateStr: ctx.today, offerId: 'SET_' + Math.random().toString(36).slice(2, 7).toUpperCase(), absentTeacher: 'Portal Settings', period: 'SETTINGS', location: \`Email: \${demoPortalSettings.emailMode} | Palette: \${demoPortalSettings.colorPalettePreset || 'default'}\`, action: 'SETTINGS_UPDATE', actorEmail: ctx.realUser, actorName: 'Admin' });
+        return { ok: true, message: \`Portal settings saved (Email Mode: \${demoPortalSettings.emailMode}, Palette: \${demoPortalSettings.colorPalettePreset || 'default'}).\`, settingsData: DEMO_EXTRA_RPC.getPortalSettingsData(ctx) };
       },
       getScheduleImportTemplateCsv(ctx) {
         if (!ctx.isAdmin) throw new Error('Admin access required.');
@@ -442,26 +376,39 @@ const ENGINE_EXTRAS_JS = `    let demoPortalSettings = {
       flushEmailQueueNow(ctx) {
         if (!ctx.isRealAdmin) throw new Error('Admin access required.');
         let flushedCount = 0;
-        demoEmailQueue.forEach(q => { if (q.status === 'QUEUED') { q.status = 'SENT'; flushedCount++; } });
+        demoEmailQueue.forEach(q => {
+          if (q.status === 'QUEUED') {
+            q.status = 'SENT'; flushedCount++;
+            demoNotifications.forEach(n => { if (n.id === q.id) n.status = 'SENT (Live Gmail)'; });
+          }
+        });
         return { ok: true, flushedCount, message: \`Flushed \${flushedCount} queued email(s).\`, settingsData: DEMO_EXTRA_RPC.getPortalSettingsData(ctx) };
       },
       cancelQueuedEmail(ctx, queueId) {
         if (!ctx.isRealAdmin) throw new Error('Admin access required.');
-        const item = demoEmailQueue.find(q => q.id === queueId);
-        if (item) item.status = 'CANCELLED_BY_ADMIN';
+        const item = demoEmailQueue.find(q => q.id === queueId && q.status === 'QUEUED');
+        if (!item) return { ok: false, message: 'Queued email not found or already sent.', settingsData: DEMO_EXTRA_RPC.getPortalSettingsData(ctx) };
+        item.status = 'CANCELLED_BY_ADMIN';
+        demoNotifications.forEach(n => { if (n.id === item.id) n.status = 'CANCELLED'; });
         return { ok: true, message: \`Cancelled queued email \${queueId}.\`, settingsData: DEMO_EXTRA_RPC.getPortalSettingsData(ctx) };
       },
       clearEmailQueue(ctx) {
         if (!ctx.isRealAdmin) throw new Error('Admin access required.');
         let cancelledCount = 0;
-        demoEmailQueue.forEach(q => { if (q.status === 'QUEUED') { q.status = 'CANCELLED_BY_ADMIN'; cancelledCount++; } });
+        demoEmailQueue.forEach(q => {
+          if (q.status === 'QUEUED') {
+            q.status = 'CANCELLED_BY_ADMIN'; cancelledCount++;
+            demoNotifications.forEach(n => { if (n.id === q.id) n.status = 'CANCELLED'; });
+          }
+        });
         return { ok: true, cancelledCount, message: \`Cleared \${cancelledCount} pending email(s) from the queue.\`, settingsData: DEMO_EXTRA_RPC.getPortalSettingsData(ctx) };
       },
       sendTestPortalEmail(ctx, recipientEmail) {
         if (!ctx.isRealAdmin) throw new Error('Admin access required.');
         const to = recipientEmail || ctx.realUser;
-        demoQueueOrRecordEmail(to, '[Test] School Coverage Portal Email Configuration', 'This is a test notification from the School Coverage Portal.', 'TEST', '');
-        return { ok: true, message: \`Test email processed for \${to} (Mode: \${demoPortalSettings.emailMode}).\`, settingsData: DEMO_EXTRA_RPC.getPortalSettingsData(ctx) };
+        const out = demoQueueOrRecordEmail(to, '[Test] School Coverage Portal Email Configuration', 'This is a test notification from the School Coverage Portal.', 'TEST', '');
+        const msg = out && out.skippedNoEmail ? \`Skipped sending test email to \${to} (no email on file).\` : \`Test email processed for \${to} (Mode: \${demoPortalSettings.emailMode}).\`;
+        return { ok: !(out && out.skippedNoEmail), message: msg, outcome: out, settingsData: DEMO_EXTRA_RPC.getPortalSettingsData(ctx) };
       },
       requestEmailSignIn: (ctx, email) => demoRequestEmailSignIn(ctx, email),
       verifyEmailSignIn: (ctx, email, code) => demoVerifyEmailSignIn(ctx, email, code),

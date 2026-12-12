@@ -8,16 +8,40 @@
 // In-memory / CacheService notification log for UI visibility
 const RECENT_EMAILS_MEMORY_ = [];
 
+function hydrateRecentEmails_() {
+  try {
+    const cache = CacheService.getScriptCache();
+    const raw = cache ? cache.get('RECENT_EMAILS') : null;
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        RECENT_EMAILS_MEMORY_.splice(0, RECENT_EMAILS_MEMORY_.length, ...parsed);
+      }
+    }
+  } catch (_e) {
+    // Ignore cache read/parse errors
+  }
+  return RECENT_EMAILS_MEMORY_;
+}
+
 function syncRecentEmailsCache_() {
   try {
     const cache = CacheService.getScriptCache();
-    if (cache) cache.put('RECENT_EMAILS', JSON.stringify(RECENT_EMAILS_MEMORY_.slice(0, 20)), 21600);
+    if (cache) {
+      const compact = RECENT_EMAILS_MEMORY_.slice(0, 20).map(it => (
+        it && typeof it.body === 'string' && it.body.length > 1500
+          ? Object.assign({}, it, { body: it.body.slice(0, 1500) + '\n...[truncated]' })
+          : it
+      ));
+      cache.put('RECENT_EMAILS', JSON.stringify(compact), 21600);
+    }
   } catch (_e) {
     // Ignore cache limits
   }
 }
 
 function recordNotification_(to, subject, body, type, meta) {
+  hydrateRecentEmails_();
   const m = meta || {};
   const item = {
     id: 'OUT_' + Utilities.getUuid().slice(0, 8),
@@ -29,6 +53,7 @@ function recordNotification_(to, subject, body, type, meta) {
     type: type || 'INFO',
     status: m.status || 'SENT',
     replyTo: m.replyTo || '',
+    error: m.error || '',
     timestamp: Utilities.formatDate(new Date(), 'America/New_York', 'h:mm:ss a')
   };
   RECENT_EMAILS_MEMORY_.unshift(item);
@@ -37,29 +62,28 @@ function recordNotification_(to, subject, body, type, meta) {
   return item;
 }
 
-function updateOutboxStatusByQueueId_(queueId, newStatus) {
-  if (!queueId) return;
+function updateOutboxItemByQueueId_(queueId, patch) {
+  if (!queueId || !patch || typeof patch !== 'object') return;
+  hydrateRecentEmails_();
   let updated = false;
   RECENT_EMAILS_MEMORY_.forEach(item => {
     if (item && item.queueId === queueId) {
-      item.status = newStatus;
+      Object.assign(item, patch);
       updated = true;
     }
   });
   if (updated) syncRecentEmailsCache_();
 }
 
+function updateOutboxStatusByQueueId_(queueId, newStatus, optError) {
+  const patch = { status: newStatus };
+  if (optError) patch.error = String(optError);
+  updateOutboxItemByQueueId_(queueId, patch);
+}
+
 function getRecentNotifications_(userEmail, isAdmin) {
-  let list = RECENT_EMAILS_MEMORY_.slice();
-  if (!list.length) {
-    try {
-      const cache = CacheService.getScriptCache();
-      const raw = cache ? cache.get('RECENT_EMAILS') : null;
-      if (raw) list = JSON.parse(raw);
-    } catch (_e) {
-      list = [];
-    }
-  }
+  hydrateRecentEmails_();
+  const list = RECENT_EMAILS_MEMORY_.slice();
   if (isAdmin) return list.slice(0, 20);
   const target = String(userEmail || '').trim().toLowerCase();
   return list.filter(n => {
@@ -77,9 +101,9 @@ function sendViaGmailTransport_(to, subject, body, settings, replyTo) {
   const mailOpts = {
     name: senderName
   };
-  const effectiveReplyTo = cleanText_(replyTo || cfg.replyToEmail, 120);
-  if (effectiveReplyTo) {
-    mailOpts.replyTo = effectiveReplyTo;
+  const rawReplyTo = cleanText_(replyTo || cfg.replyToEmail, 120).toLowerCase();
+  if (rawReplyTo && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawReplyTo) && !/@no-email\.local$/i.test(rawReplyTo)) {
+    mailOpts.replyTo = rawReplyTo;
   }
   MailApp.sendEmail(to, subject, body, mailOpts);
 }
@@ -134,12 +158,22 @@ function dispatchPortalEmail_(opts) {
     return { sent: false, queued: true, dryRun: false, status: 'QUEUED', queueId: queued.id };
   }
 
+  try {
+    sendViaGmailTransport_(to, subject, body, settings, replyTo);
+  } catch (err) {
+    recordNotification_(to, subject, body, type, {
+      status: 'FAILED',
+      offerId: offerId,
+      replyTo: replyTo,
+      error: err && err.message ? err.message : String(err)
+    });
+    throw err;
+  }
   recordNotification_(to, subject, body, type, {
     status: 'SENT',
     offerId: offerId,
     replyTo: replyTo
   });
-  sendViaGmailTransport_(to, subject, body, settings, replyTo);
   return { sent: true, queued: false, dryRun: false, status: 'SENT' };
 }
 
@@ -190,8 +224,18 @@ function sendReleaseRequestAlertEmail_(slot, requesterEmail, requesterName, reas
     const settings = typeof getPortalSettings_ === 'function' ? getPortalSettings_() : {};
     if (settings.notifyOnReleaseRequest === false) return;
 
-    const adminRecipients = typeof getAdminEmailsFromProps_ === 'function' ? getAdminEmailsFromProps_() : [];
-    const to = adminRecipients.length ? adminRecipients.join(',') : (slot.actorEmail || 'admin@school.edu');
+    let adminRecipients = typeof getAdminEmailsFromProps_ === 'function' ? getAdminEmailsFromProps_() : [];
+    if (!adminRecipients.length) {
+      try {
+        const ss = SpreadsheetApp.getActiveSpreadsheet();
+        if (ss) {
+          const owner = ss.getOwner && ss.getOwner() ? String(ss.getOwner().getEmail() || '').trim().toLowerCase() : '';
+          const editors = ss.getEditors ? ss.getEditors().map(u => String(u.getEmail() || '').trim().toLowerCase()).filter(Boolean) : [];
+          adminRecipients = Array.from(new Set([owner].concat(editors).filter(Boolean)));
+        }
+      } catch (_e) { /* ignore */ }
+    }
+    const to = adminRecipients.join(',');
 
     const subject = '[Release Requested] ' + periodLabel_(slot.period) + ' - ' + slot.absentTeacher + ' (' + slot.dateStr + ')';
     const body = [

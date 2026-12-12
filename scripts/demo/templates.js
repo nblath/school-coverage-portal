@@ -67,9 +67,12 @@ function loadEspree() {
 /** Extracts the bodies of every inline <script>...</script> block in an HTML template. */
 function extractScripts(html) {
   const out = [];
-  const re = /<script>([\s\S]*?)<\/script>/g;
+  const re = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
   let m;
-  while ((m = re.exec(html))) out.push(m[1]);
+  while ((m = re.exec(html))) {
+    if (/\bsrc\s*=/i.test(m[1] || '')) continue;
+    out.push(m[2]);
+  }
   return out;
 }
 

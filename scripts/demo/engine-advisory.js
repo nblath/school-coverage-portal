@@ -104,11 +104,95 @@ const ENGINE_ADVISORY_JS = `    function demoSilencedAdvisories() {
     DEMO_EXTRA_RPC.silenceOptimizationAdvisory = function (ctx, offerId, reason) {
       if (!ctx.isAdmin) throw new Error('Admin access required.');
       const slot = ctx.slots.find(s => s.offerId === String(offerId || ''));
-      if (!slot) return { ok: false, status: 'NOT_FOUND', message: 'Coverage slot not found.', data: buildDashboardClient(ctx) };
+      if (!slot) return { ok: false, status: 'NOT_FOUND', message: 'Coverage slot not found.', data: buildDemoDashboard(ctx) };
       const clean = String(reason || '').replace(/[\\r\\n\\t]+/g, ' ').trim().slice(0, 180) || 'Dismissed by administrator';
       demoEventLog.push({ timestamp: new Date(), dateStr: slot.dateStr, offerId: slot.offerId, absentTeacher: slot.absentTeacher, period: slot.period, location: clean, action: 'SILENCE_ADVISORY', actorEmail: ctx.realUser || ctx.user, actorName: 'Admin' });
       const label = slot.period === 'HR' ? 'Homeroom' : 'Period ' + slot.period;
-      return { ok: true, status: 'SILENCED', message: 'Optimization advisory silenced for ' + label + '.', data: buildDashboardClient(demoGetContext()) };
+      return { ok: true, status: 'SILENCED', message: 'Optimization advisory silenced for ' + label + '.', data: buildDemoDashboard(demoGetContext()) };
+    };
+
+    DEMO_EXTRA_RPC.autoScheduleCoveragePlan = function(ctx, dateStr, offerIds) {
+      if (!ctx.isAdmin) throw new Error('Admin access required.');
+      const day = dateStr || ctx.today;
+      const filterSet = Array.isArray(offerIds) && offerIds.length ? new Set(offerIds) : null;
+      const simCtx = demoGetContext();
+      simCtx.slots = JSON.parse(JSON.stringify(simCtx.slots));
+      const openSlots = simCtx.slots.filter(s => s.dateStr === day && s.isOpen && (!filterSet || filterSet.has(s.offerId)));
+      const subMax = Math.max(1, Math.min(16, parseInt((typeof demoPortalSettings !== 'undefined' && demoPortalSettings.subMaxClasses) || '7', 10) || 7));
+      const chipRule = ev => {
+        const ch = demoFindCustomScheduleChip(ev.scheduleValue);
+        if (ch && ch.autoSchedule) return ch.autoSchedule;
+        return ev.scheduleKind === 'LUNCH' ? 'AVOID' : (ev.dutyBlock ? 'EXCLUDE' : 'PREFER');
+      };
+      const sortEv = (a, b) => {
+        const dA = (a.evaluation.hardBlock || a.evaluation.isExempt || a.evaluation.dutyBlock || chipRule(a.evaluation) === 'EXCLUDE') ? 1 : 0;
+        const dB = (b.evaluation.hardBlock || b.evaluation.isExempt || b.evaluation.dutyBlock || chipRule(b.evaluation) === 'EXCLUDE') ? 1 : 0;
+        if (dA !== dB) return dA - dB;
+        const avA = (a.evaluation.scheduleKind === 'LUNCH' || chipRule(a.evaluation) === 'AVOID') ? 1 : 0;
+        const avB = (b.evaluation.scheduleKind === 'LUNCH' || chipRule(b.evaluation) === 'AVOID') ? 1 : 0;
+        if (avA !== avB) return avA - avB;
+        const sA = (a.evaluation.isSub && a.evaluation.projectedCount <= subMax) ? 1 : 0;
+        const sB = (b.evaluation.isSub && b.evaluation.projectedCount <= subMax) ? 1 : 0;
+        if (sA !== sB) return sB - sA;
+        if (a.evaluation.projectedCount !== b.evaluation.projectedCount) return a.evaluation.projectedCount - b.evaluation.projectedCount;
+        const lA = (a.rl.pacing && a.rl.pacing.createsLongStreak) ? 1 : 0, lB = (b.rl.pacing && b.rl.pacing.createsLongStreak) ? 1 : 0;
+        return (lA - lB) || (b.rl.rlScore - a.rl.rlScore) || a.name.localeCompare(b.name);
+      };
+      const plan = openSlots.map(slot => {
+        const scored = DEMO_ROSTER.map(t => {
+          const ev = demoEvaluateTeacher(simCtx, t.email, slot);
+          return { email: t.email, name: t.name, department: t.department, role: t.role || 'TEACHER', scheduleValue: ev.scheduleValue, evaluation: ev, rl: demoScoreCandidateRL(simCtx, t.email, ev, slot) };
+        }).sort(sortEv);
+        const eligible = scored.filter(c => !c.evaluation.hardBlock && !c.evaluation.isExempt && chipRule(c.evaluation) !== 'EXCLUDE');
+        const best = eligible.find(c => !c.evaluation.dutyBlock && (c.evaluation.isSub ? c.evaluation.projectedCount <= subMax : (c.evaluation.projectedCount === 1 && !(c.evaluation.pacing && c.evaluation.pacing.createsLongStreak)))) || eligible[0] || null;
+        if (best) { slot.isOpen = false; slot.coveringEmail = best.email; slot.coveringName = best.name; }
+        const mapCand = c => ({
+          email: c.email, name: c.name, department: c.department, role: c.role || 'TEACHER', isSub: !!c.evaluation.isSub,
+          scheduleValue: c.scheduleValue, scheduleKind: c.evaluation.scheduleKind, rlScore: c.rl.rlScore, matchBadge: c.rl.matchBadge,
+          reasons: c.rl.reasons, pacing: c.rl.pacing, hardBlock: !!c.evaluation.hardBlock, dutyBlock: !!c.evaluation.dutyBlock,
+          isExempt: !!c.evaluation.isExempt, exemption: c.evaluation.exemption || null, periods: c.evaluation.periods || {}, evaluation: c.evaluation
+        });
+        const rec = best ? mapCand(best) : null;
+        return {
+          offerId: slot.offerId, dateStr: slot.dateStr, period: slot.period, periodLabel: slot.period === 'HR' ? 'Homeroom' : 'Period ' + slot.period,
+          absentTeacher: slot.absentTeacher, location: slot.location, status: rec ? 'ASSIGNED' : 'NO_CANDIDATE', selected: !!rec,
+          assignedTeacher: rec, recommended: rec, rlScore: rec ? rec.rlScore : 0, matchBadge: rec ? rec.matchBadge : 'NO CANDIDATE',
+          alternatives: eligible.filter(c => !best || c.email !== best.email).slice(0, 6).map(mapCand),
+          allCandidates: scored.map(mapCand)
+        };
+      });
+      const assigned = plan.filter(p => p.recommended);
+      const avgRlScore = assigned.length ? Math.round(assigned.reduce((s, a) => s + a.rlScore, 0) / assigned.length) : 0;
+      const teachersUsed = new Set(assigned.map(a => a.recommended.email)).size;
+      return { ok: true, dateStr: day, totalSlots: openSlots.length, totalOpen: openSlots.length, assignedCount: assigned.length, proposedCount: assigned.length, unassignedCount: openSlots.length - assigned.length, avgRlScore, teachersUsed, assignments: plan, plan };
+    };
+
+    DEMO_EXTRA_RPC.applyAutoSchedulePlan = function(ctx, assignments, options) {
+      if (!ctx.isAdmin) throw new Error('Admin access required.');
+      const opts = options || {}, simCtx = demoGetContext();
+      simCtx.slots = JSON.parse(JSON.stringify(simCtx.slots));
+      const results = [];
+      let assignedCount = 0;
+      (assignments || []).forEach(item => {
+        const offerId = String(item && item.offerId || '');
+        const simSlot = simCtx.slots.find(s => s.offerId === offerId && s.isOpen);
+        const email = String((item && (item.teacherEmail || (item.assignedTeacher && item.assignedTeacher.email))) || '').trim().toLowerCase();
+        const teacher = simCtx.roster.byEmail[email];
+        if (!simSlot || !teacher) { results.push({ offerId, ok: false, error: !simSlot ? 'Slot is no longer open' : 'Teacher not found' }); return; }
+        const ev = demoEvaluateTeacher(simCtx, teacher.email, simSlot);
+        const allowHard = !!(item.override === true && (opts.acknowledgeWarnings || item.acknowledgeWarnings));
+        const allowDuty = !!(item.override === true || opts.acknowledgeWarnings || item.acknowledgeWarnings);
+        if (((ev.hardBlock || ev.isExempt) && !allowHard) || (ev.dutyBlock && !allowDuty)) {
+          results.push({ offerId, ok: false, error: ev.isExempt ? 'Teacher is exempt' : (ev.hardBlock ? 'Conflict / double-booked' : 'Duty conflict requires confirmation') });
+          return;
+        }
+        simSlot.isOpen = false; simSlot.coveringEmail = teacher.email; simSlot.coveringName = teacher.name;
+        demoEventLog.push({ timestamp: new Date(), dateStr: simSlot.dateStr, offerId: simSlot.offerId, absentTeacher: simSlot.absentTeacher, period: simSlot.period, location: simSlot.location, action: 'CLAIM', actorEmail: teacher.email, actorName: teacher.name, assignedByEmail: ctx.realUser || ctx.user, assignedByName: 'Admin' });
+        demoQueueOrRecordEmail(teacher.email, \`Coverage Confirmed: \${simSlot.period === 'HR' ? 'Homeroom' : 'Period ' + simSlot.period} (\${simSlot.dateStr})\`, \`Hi \${teacher.name},\\n\\nYou are confirmed to cover for \${simSlot.absentTeacher} on \${simSlot.dateStr} in \${simSlot.location} (Assigned via Smart RL Auto-Scheduler).\`, 'CONFIRMATION', simSlot.offerId);
+        results.push({ offerId, ok: true, teacherName: teacher.name });
+        assignedCount++;
+      });
+      return { ok: assignedCount > 0, status: assignedCount > 0 ? 'PLAN_APPLIED' : 'CONFLICT', assignedCount, successCount: assignedCount, totalRequested: (assignments || []).length, results, message: \`Auto-scheduled \${assignedCount} of \${(assignments || []).length} coverage slot(s).\`, data: buildDemoDashboard(demoGetContext()) };
     };`;
 
 module.exports = { ENGINE_ADVISORY_JS };

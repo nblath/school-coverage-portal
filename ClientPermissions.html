@@ -51,13 +51,12 @@
 
   function renderAdminSourcePills(sources) {
     if (!sources || !sources.length) return '<span class="text-[11px] text-slate-500">Standard Faculty Roster</span>';
-    const colorMap = {
-      'Sheet Owner': 'bg-purple-100 text-purple-900 border-purple-200',
-      'Spreadsheet Editor': 'bg-sky-100 text-sky-900 border-sky-200',
-      'Admin Config': 'bg-indigo-100 text-indigo-900 border-indigo-200',
-      'Master_Schedule Role': 'bg-emerald-100 text-emerald-900 border-emerald-200'
-    };
+    const colorMap = { 'Sheet Owner': 'bg-purple-100 text-purple-900 border-purple-200', 'Spreadsheet Editor': 'bg-sky-100 text-sky-900 border-sky-200', 'Admin Config': 'bg-indigo-100 text-indigo-900 border-indigo-200', 'Master_Schedule Role': 'bg-emerald-100 text-emerald-900 border-emerald-200' };
     return `<div class="flex flex-wrap gap-1">${sources.map(src => `<span class="px-2 py-0.5 rounded border text-[10px] font-semibold ${colorMap[src] || 'bg-slate-100 text-slate-700 border-slate-200'}">${esc(src)}</span>`).join('')}</div>`;
+  }
+
+  function isSubStaffRow_(row) {
+    return Boolean(row && ((row.exemption && row.exemption.isSubOffDay) || row.role === 'SUB' || row.rosterRole === 'SUB'));
   }
 
   async function loadPermissionsTab(silent) {
@@ -81,9 +80,7 @@
   function renderPermissionsWorkspace() {
     const data = STAFF_ACCESS_DATA;
     if (!data) return;
-    const staff = data.staff || [];
-    const nonRoster = data.nonRosterAdmins || [];
-    const counts = data.counts || {};
+    const staff = data.staff || [], nonRoster = data.nonRosterAdmins || [], counts = data.counts || {};
 
     if ($('permKpiTotal')) $('permKpiTotal').textContent = String(staff.length);
     if ($('permKpiAdmins')) $('permKpiAdmins').textContent = String(counts.admins != null ? counts.admins : staff.filter(s => s.isAdmin).length + nonRoster.length);
@@ -97,20 +94,18 @@
     const sel = $('exemptTeacherSelect');
     if (sel) {
       const prev = sel.value;
-      sel.innerHTML = '<option value="">Select a teacher…</option>' + sortedStaff.map(s => {
+      sel.innerHTML = '<option value="">Select a teacher…</option>' + sortedStaff.filter(s => !isSubStaffRow_(s)).map(s => {
         const tag = s.exemption ? ` [${s.exemption.state}: ${s.exemption.label || s.exemption.reason}]` : '';
         return `<option value="${esc(s.email)}">${esc(s.name)} — ${esc(s.department)} (${esc(typeof formatDisplayEmail === 'function' ? formatDisplayEmail(s.email) : s.email)})${esc(tag)}</option>`;
       }).join('');
-      if (prev) sel.value = prev;
+      if (prev && Array.from(sel.options).some(o => o.value === prev)) sel.value = prev;
     }
 
     document.querySelectorAll('.perm-filter-pill').forEach(btn => {
       const active = btn.dataset.filter === PERM_FILTER;
       btn.setAttribute('aria-pressed', String(active));
-      btn.classList.toggle('bg-indigo-600', active);
-      btn.classList.toggle('text-white', active);
-      btn.classList.toggle('bg-slate-100', !active);
-      btn.classList.toggle('text-slate-700', !active);
+      btn.classList.toggle('bg-indigo-600', active); btn.classList.toggle('text-white', active);
+      btn.classList.toggle('bg-slate-100', !active); btn.classList.toggle('text-slate-700', !active);
     });
 
     const nonRosterBox = $('permNonRosterAdminsBox');
@@ -119,8 +114,7 @@
         nonRosterBox.classList.remove('hidden');
         nonRosterBox.innerHTML = `<div class="flex flex-wrap items-center gap-2 text-xs"><span class="font-bold text-slate-700">External / Non-Roster Admins (${nonRoster.length}):</span>${nonRoster.map(a => `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-950"><span class="font-semibold">${esc(a.name || a.email)}</span><span class="font-mono text-[11px] text-indigo-700">(${esc(a.email)})</span>${(a.adminSources || a.sources || []).map(src => `<span class="px-1.5 py-0.2 rounded bg-white text-slate-600 text-[10px] border border-slate-200">${esc(src)}</span>`).join('')}${(a.canRevokeAdmin || a.removable) ? `<button type="button" data-action="perm-revoke-admin" data-email="${esc(a.email)}" class="ml-1 text-red-600 hover:underline font-bold text-[11px]">Revoke</button>` : `<span class="ml-1 text-[10px] text-slate-400" ${a.revokeBlockedReason ? `data-tooltip="${esc(a.revokeBlockedReason)}"` : ''}>🔒</span>`}</span>`).join('')}</div>`;
       } else {
-        nonRosterBox.classList.add('hidden');
-        nonRosterBox.innerHTML = '';
+        nonRosterBox.classList.add('hidden'); nonRosterBox.innerHTML = '';
       }
     }
 
@@ -130,10 +124,8 @@
       if (PERM_FILTER === 'exempt' && !row.exemption) return false;
       if (PERM_FILTER === 'available' && row.exemption && row.exemption.state === 'ACTIVE' && row.exemption.activeOnDate !== false) return false;
       if (!q) return true;
-      return (row.name || '').toLowerCase().indexOf(q) !== -1 ||
-             (row.email || '').toLowerCase().indexOf(q) !== -1 ||
-             (row.department || '').toLowerCase().indexOf(q) !== -1 ||
-             (row.exemption && (row.exemption.reason || '').toLowerCase().indexOf(q) !== -1);
+      return (row.name || '').toLowerCase().indexOf(q) !== -1 || (row.email || '').toLowerCase().indexOf(q) !== -1 ||
+             (row.department || '').toLowerCase().indexOf(q) !== -1 || (row.exemption && (row.exemption.reason || '').toLowerCase().indexOf(q) !== -1);
     });
 
     const root = $('permissionsRoot');
@@ -144,17 +136,23 @@
     }
 
     const renderAdminActionBtn = row => {
-      if (!row.isAdmin) {
-        return `<button type="button" data-action="perm-grant-admin" data-email="${esc(row.email)}" class="px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100">+ Grant Admin</button>`;
-      }
-      if (row.canRevokeAdmin) {
-        return `<button type="button" data-action="perm-revoke-admin" data-email="${esc(row.email)}" class="px-2.5 py-1.5 rounded-lg border border-red-200 bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100">Revoke Admin</button>`;
-      }
+      if (!row.isAdmin) return `<button type="button" data-action="perm-grant-admin" data-email="${esc(row.email)}" class="px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100">+ Grant Admin</button>`;
+      if (row.canRevokeAdmin) return `<button type="button" data-action="perm-revoke-admin" data-email="${esc(row.email)}" class="px-2.5 py-1.5 rounded-lg border border-red-200 bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100">Revoke Admin</button>`;
       const reason = row.revokeBlockedReason || 'Spreadsheet Editor / Owner — remove Drive access to revoke';
       return `<div class="inline-flex flex-col items-end"><span tabindex="0" data-tooltip="${esc(reason)}" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-100 text-slate-500 text-[11px] font-semibold cursor-not-allowed">🔒 Admin Locked</span><span class="text-[10px] text-slate-500 max-w-[190px] text-right leading-tight mt-0.5">${esc(reason)}</span></div>`;
     };
 
+    const roleBadge = r => r.isAdmin
+      ? '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-900 border border-indigo-200">ADMIN</span>'
+      : ((r.role === 'SUB' || r.rosterRole === 'SUB')
+        ? '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">SUB</span>'
+        : '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">TEACHER</span>');
+
     const renderExemptionCell = row => {
+      if (isSubStaffRow_(row)) {
+        const subStatus = row.exemption ? renderExemptionBadgeHtml(row.exemption) : '<span class="text-xs text-emerald-700 font-medium">✓ Scheduled Sub (Edit days in Master Schedule)</span>';
+        return `<div class="flex flex-wrap items-start justify-between gap-2"><div>${subStatus}</div><button type="button" data-action="open-edit-teacher" data-email="${esc(row.email)}" class="px-2 py-1 rounded border border-emerald-300 bg-emerald-50 text-emerald-800 text-[11px] font-semibold hover:bg-emerald-100 shrink-0">Edit Sub Days</button></div>`;
+      }
       if (!row.exemption) {
         return `<div class="flex items-center justify-between gap-2"><span class="text-xs text-emerald-700 font-medium">✓ Eligible for Coverage</span><button type="button" data-action="perm-open-exempt" data-email="${esc(row.email)}" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50">+ Exempt from Coverage</button></div>`;
       }
@@ -182,7 +180,7 @@
                   <div class="font-mono text-[11px] text-slate-500">${esc(typeof formatDisplayEmail === 'function' ? formatDisplayEmail(row.email) : row.email)}</div>
                 </td>
                 <td class="py-3 px-3 font-medium text-slate-700">${esc(row.department)}</td>
-                <td class="py-3 px-3">${row.isAdmin ? '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-900 border border-indigo-200">ADMIN</span>' : '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">TEACHER</span>'}</td>
+                <td class="py-3 px-3">${roleBadge(row)}</td>
                 <td class="py-3 px-3">${renderAdminSourcePills(row.adminSources)}</td>
                 <td class="py-3 px-4 min-w-[260px]">${renderExemptionCell(row)}</td>
                 <td class="py-3 px-4 text-right whitespace-nowrap">${renderAdminActionBtn(row)}</td>
@@ -198,7 +196,7 @@
                 <div class="font-bold text-slate-900 text-sm flex items-center gap-1.5"><span data-tooltip="${esc(staffRoleTooltip(row.email || row.name, row))}">${esc(row.name)}</span>${row.isCurrentUser ? '<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">You</span>' : ''}</div>
                 <div class="font-mono text-xs text-slate-500">${esc(typeof formatDisplayEmail === 'function' ? formatDisplayEmail(row.email) : row.email)} · ${esc(row.department)}</div>
               </div>
-              ${row.isAdmin ? '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-900">ADMIN</span>' : '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">TEACHER</span>'}
+              ${roleBadge(row)}
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2">${renderAdminSourcePills(row.adminSources)}${renderAdminActionBtn(row)}</div>
             <div class="pt-2 border-t border-slate-100">${renderExemptionCell(row)}</div>
@@ -210,14 +208,10 @@
   function setExemptPillActive(btn, active) {
     if (!btn) return;
     btn.setAttribute('aria-pressed', String(active));
-    btn.classList.toggle('bg-indigo-600', active);
-    btn.classList.toggle('text-white', active);
-    btn.classList.toggle('border-indigo-600', active);
-    btn.classList.toggle('hover:bg-indigo-500', active);
-    btn.classList.toggle('bg-white', !active);
-    btn.classList.toggle('text-slate-700', !active);
-    btn.classList.toggle('border-slate-300', !active);
-    btn.classList.toggle('hover:bg-slate-200', !active);
+    btn.classList.toggle('bg-indigo-600', active); btn.classList.toggle('text-white', active);
+    btn.classList.toggle('border-indigo-600', active); btn.classList.toggle('hover:bg-indigo-500', active);
+    btn.classList.toggle('bg-white', !active); btn.classList.toggle('text-slate-700', !active);
+    btn.classList.toggle('border-slate-300', !active); btn.classList.toggle('hover:bg-slate-200', !active);
     btn.classList.remove('hover:bg-slate-100', 'hover:bg-slate-50');
   }
 
@@ -228,17 +222,10 @@
     const isIndef = !!(($('exemptIndefiniteCheck') && $('exemptIndefiniteCheck').checked));
     const until = isIndef ? '' : (($('exemptUntilInput') && $('exemptUntilInput').value) || '');
     const rangeTxt = isIndef ? `starting ${fmtDate(start)} (Indefinite)` : `from ${fmtDate(start)} → ${fmtDate(until)}`;
-    if (!EXEMPT_SELECTED_DAYS.length) {
-      box.textContent = `📅 Applies to every day ${rangeTxt}.`;
-      return;
-    }
+    if (!EXEMPT_SELECTED_DAYS.length) { box.textContent = `📅 Applies to every day ${rangeTxt}.`; return; }
     const dayLabel = formatClientDaysLabel(EXEMPT_SELECTED_DAYS);
-    if (!start || (!isIndef && (!until || until < start))) {
-      box.textContent = `🔁 Repeats on ${dayLabel} (${rangeTxt}) — eligible for coverage on all other days.`;
-      return;
-    }
-    const codeByIdx = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-    const hits = [];
+    if (!start || (!isIndef && (!until || until < start))) { box.textContent = `🔁 Repeats on ${dayLabel} (${rangeTxt}) — eligible for coverage on all other days.`; return; }
+    const codeByIdx = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'], hits = [];
     if (!isIndef && until) {
       for (let i = 0; i < 90; i++) {
         const cur = addCalendarDaysIso(start, i);
@@ -253,82 +240,53 @@
 
   function syncExemptDayButtons() {
     setExemptPillActive($('exemptDayAllBtn'), EXEMPT_SELECTED_DAYS.length === 0);
-    document.querySelectorAll('.exempt-day-btn').forEach(btn => {
-      setExemptPillActive(btn, EXEMPT_SELECTED_DAYS.includes(btn.dataset.day));
-    });
+    document.querySelectorAll('.exempt-day-btn').forEach(btn => setExemptPillActive(btn, EXEMPT_SELECTED_DAYS.includes(btn.dataset.day)));
     updateExemptScheduleSummary();
   }
 
   function applyExemptPreset(preset) {
     const today = (STAFF_ACCESS_DATA && STAFF_ACCESS_DATA.today) || (STATE && STATE.today) || new Date().toISOString().slice(0, 10);
-    const startEl = $('exemptStartInput');
-    const untilEl = $('exemptUntilInput');
-    const indefEl = $('exemptIndefiniteCheck');
+    const startEl = $('exemptStartInput'), untilEl = $('exemptUntilInput'), indefEl = $('exemptIndefiniteCheck');
     if (!startEl || !untilEl || !indefEl) return;
-
     if (!startEl.value) startEl.value = today;
-    const baseStart = startEl.value || today;
-    const dayMap = { today: 0, '7d': 6, '14d': 13, '28d': 27, '30d': 29 };
-
-    if (preset === 'indefinite') {
-      untilEl.value = '';
-      indefEl.checked = true;
-      untilEl.disabled = true;
-    } else if (preset === 'custom') {
-      indefEl.checked = false;
-      untilEl.disabled = false;
-      if (!untilEl.value) untilEl.value = addCalendarDaysIso(baseStart, 6);
-    } else {
-      if (preset === 'today') startEl.value = today;
-      untilEl.value = addCalendarDaysIso(startEl.value || today, dayMap[preset] || 0);
-      indefEl.checked = false;
-      untilEl.disabled = false;
-    }
-
-    document.querySelectorAll('.exempt-preset-btn').forEach(btn => {
-      setExemptPillActive(btn, btn.dataset.preset === preset);
-    });
+    const baseStart = startEl.value || today, dayMap = { today: 0, '7d': 6, '14d': 13, '28d': 27, '30d': 29 };
+    if (preset === 'indefinite') { untilEl.value = ''; indefEl.checked = true; untilEl.disabled = true; }
+    else if (preset === 'custom') { indefEl.checked = false; untilEl.disabled = false; if (!untilEl.value) untilEl.value = addCalendarDaysIso(baseStart, 6); }
+    else { if (preset === 'today') startEl.value = today; untilEl.value = addCalendarDaysIso(startEl.value || today, dayMap[preset] || 0); indefEl.checked = false; untilEl.disabled = false; }
+    document.querySelectorAll('.exempt-preset-btn').forEach(btn => setExemptPillActive(btn, btn.dataset.preset === preset));
     updateExemptScheduleSummary();
   }
 
   function openExemptDrawer(email) {
     const drawer = $('exemptDrawerCard');
     if (!drawer) return;
-    drawer.classList.remove('hidden');
-
-    const sel = $('exemptTeacherSelect');
-    const startEl = $('exemptStartInput');
-    const untilEl = $('exemptUntilInput');
-    const indefEl = $('exemptIndefiniteCheck');
-    const reasonEl = $('exemptReasonInput');
-    const today = (STAFF_ACCESS_DATA && STAFF_ACCESS_DATA.today) || (STATE && STATE.today) || new Date().toISOString().slice(0, 10);
     const row = email && STAFF_ACCESS_DATA && STAFF_ACCESS_DATA.staff
       ? STAFF_ACCESS_DATA.staff.find(s => s.email.toLowerCase() === String(email).toLowerCase())
       : null;
+    if (isSubStaffRow_(row)) {
+      showBanner('Substitute schedules are managed via Master Schedule ("Edit Sub Days"), not Coverage Exemptions.', 'warn');
+      closeExemptDrawer();
+      if (typeof openTeacherModal === 'function') openTeacherModal(row.email);
+      return;
+    }
+    drawer.classList.remove('hidden');
+
+    const sel = $('exemptTeacherSelect'), startEl = $('exemptStartInput'), untilEl = $('exemptUntilInput'), indefEl = $('exemptIndefiniteCheck'), reasonEl = $('exemptReasonInput');
+    const today = (STAFF_ACCESS_DATA && STAFF_ACCESS_DATA.today) || (STATE && STATE.today) || new Date().toISOString().slice(0, 10);
 
     if (sel) sel.value = row ? row.email : (email || '');
     if ($('exemptDrawerTitle')) {
-      $('exemptDrawerTitle').textContent = row && row.exemption
-        ? `Edit Coverage Exemption — ${row.name}`
-        : (row ? `Set Coverage Exemption — ${row.name}` : 'Set Teacher Coverage Exemption');
+      $('exemptDrawerTitle').textContent = row && row.exemption ? `Edit Coverage Exemption — ${row.name}` : (row ? `Set Coverage Exemption — ${row.name}` : 'Set Teacher Coverage Exemption');
     }
 
     if (row && row.exemption) {
       startEl.value = row.exemption.start || today;
       EXEMPT_SELECTED_DAYS = Array.isArray(row.exemption.daysOfWeek) ? row.exemption.daysOfWeek.slice() : [];
-      if (row.exemption.indefinite || !row.exemption.until) {
-        applyExemptPreset('indefinite');
-      } else {
-        untilEl.value = row.exemption.until;
-        indefEl.checked = false;
-        untilEl.disabled = false;
-        applyExemptPreset('custom');
-      }
+      if (row.exemption.indefinite || !row.exemption.until) applyExemptPreset('indefinite');
+      else { untilEl.value = row.exemption.until; indefEl.checked = false; untilEl.disabled = false; applyExemptPreset('custom'); }
       reasonEl.value = row.exemption.reason || '';
     } else {
-      startEl.value = today;
-      reasonEl.value = '';
-      EXEMPT_SELECTED_DAYS = [];
+      startEl.value = today; reasonEl.value = ''; EXEMPT_SELECTED_DAYS = [];
       applyExemptPreset('7d');
     }
     syncExemptDayButtons();
@@ -349,20 +307,17 @@
     const daysOfWeek = EXEMPT_SELECTED_DAYS.slice();
 
     if (!email) return showBanner('Please select a faculty member to exempt.', 'warn');
+    const row = STAFF_ACCESS_DATA && STAFF_ACCESS_DATA.staff ? STAFF_ACCESS_DATA.staff.find(s => s.email.toLowerCase() === email) : null;
+    if (isSubStaffRow_(row)) return showBanner('Substitute schedules cannot be saved as coverage exemptions — use "Edit Sub Days".', 'warn');
     if (!start) return showBanner('Please select a Start Date for the exemption.', 'warn');
     if (!isIndef && !until) return showBanner('Please choose an Until Date or check "Indefinite / Forever".', 'warn');
     if (!isIndef && until < start) return showBanner('Until Date must be on or after the Start Date.', 'warn');
-    if (!reason) {
-      showBanner('Please enter a brief reason for the coverage exemption.', 'warn');
-      if ($('exemptReasonInput')) $('exemptReasonInput').focus();
-      return;
-    }
+    if (!reason) { showBanner('Please enter a brief reason for the coverage exemption.', 'warn'); if ($('exemptReasonInput')) $('exemptReasonInput').focus(); return; }
 
     await withBusy(async () => {
       const res = await run('setCoverageExemption', { email, start, until, reason, daysOfWeek });
       STAFF_ACCESS_DATA = (res && res.staffData) || await run('getStaffAccessData');
-      closeExemptDrawer();
-      renderPermissionsWorkspace();
+      closeExemptDrawer(); renderPermissionsWorkspace();
       showBanner((res && res.message) || 'Coverage exemption saved.', 'success');
     });
     await refreshBoard(true);
@@ -370,9 +325,8 @@
 
   async function clearCoverageExemptionAction(email) {
     if (!email) return;
-    const row = STAFF_ACCESS_DATA && STAFF_ACCESS_DATA.staff
-      ? STAFF_ACCESS_DATA.staff.find(s => s.email.toLowerCase() === String(email).toLowerCase())
-      : null;
+    const row = STAFF_ACCESS_DATA && STAFF_ACCESS_DATA.staff ? STAFF_ACCESS_DATA.staff.find(s => s.email.toLowerCase() === String(email).toLowerCase()) : null;
+    if (isSubStaffRow_(row)) { showBanner('Substitute schedules cannot be cleared as exemptions — use "Edit Sub Days" instead.', 'warn'); return; }
     const label = row ? row.name : email;
     const ok = await askConfirm('Clear Coverage Exemption', `<p>Remove the coverage exemption for <b>${esc(label)}</b> (<span class="font-mono text-xs">${esc(email)}</span>) and return them to normal coverage rotation?</p>`, 'Clear Exemption', false);
     if (!ok) return;
@@ -389,16 +343,9 @@
   async function grantPortalAdminFromPermissions(email) {
     const clean = String(email || '').trim().toLowerCase();
     if (!clean || !clean.includes('@')) return showBanner('Please enter a valid @school.edu email address.', 'warn');
-    const row = STAFF_ACCESS_DATA && STAFF_ACCESS_DATA.staff
-      ? STAFF_ACCESS_DATA.staff.find(s => s.email.toLowerCase() === clean)
-      : null;
+    const row = STAFF_ACCESS_DATA && STAFF_ACCESS_DATA.staff ? STAFF_ACCESS_DATA.staff.find(s => s.email.toLowerCase() === clean) : null;
     const who = row ? `<b>${esc(row.name)}</b> (<span class="font-mono text-xs">${esc(clean)}</span>)` : `<b class="font-mono">${esc(clean)}</b>`;
-    const ok = await askConfirm(
-      'Grant Portal Administrator Access',
-      `<p>Grant full <b>Portal Administrator</b> privileges to ${who}?</p><p class="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2.5 mt-2">⚠️ <b>Security Notice:</b> Portal Administrators can view confidential coverage notes &amp; exemption reasons, assign/swap/release any coverage slot, edit the Master Schedule, and modify portal settings.</p>`,
-      'Grant Admin',
-      false
-    );
+    const ok = await askConfirm('Grant Portal Administrator Access', `<p>Grant full <b>Portal Administrator</b> privileges to ${who}?</p><p class="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2.5 mt-2">⚠️ <b>Security Notice:</b> Portal Administrators can view confidential coverage notes &amp; exemption reasons, assign/swap/release any coverage slot, edit the Master Schedule, and modify portal settings.</p>`, 'Grant Admin', false);
     if (!ok) return;
 
     await withBusy(async () => {
@@ -451,22 +398,11 @@
       applyExemptPreset(weeks === 4 ? '28d' : '7d');
       syncExemptDayButtons();
     },
-    'exempt-quick-reason': btn => {
-      if ($('exemptReasonInput')) {
-        $('exemptReasonInput').value = btn.dataset.reason || '';
-        $('exemptReasonInput').focus();
-      }
-    },
-    'perm-filter': btn => {
-      PERM_FILTER = btn.dataset.filter || 'all';
-      renderPermissionsWorkspace();
-    },
+    'exempt-quick-reason': btn => { if ($('exemptReasonInput')) { $('exemptReasonInput').value = btn.dataset.reason || ''; $('exemptReasonInput').focus(); } },
+    'perm-filter': btn => { PERM_FILTER = btn.dataset.filter || 'all'; renderPermissionsWorkspace(); },
     'perm-grant-admin': btn => grantPortalAdminFromPermissions(btn.dataset.email),
     'perm-revoke-admin': btn => revokePortalAdminFromPermissions(btn.dataset.email),
-    'perm-grant-external-admin': () => {
-      const val = $('permExternalAdminInput') ? $('permExternalAdminInput').value : '';
-      grantPortalAdminFromPermissions(val);
-    }
+    'perm-grant-external-admin': () => grantPortalAdminFromPermissions($('permExternalAdminInput') ? $('permExternalAdminInput').value : '')
   });
 
   registerChangeHandlers({
@@ -475,17 +411,14 @@
     exemptUntilInput: () => updateExemptScheduleSummary(),
     exemptTeacherSelect: target => {
       const email = target.value;
-      if (email && STAFF_ACCESS_DATA && STAFF_ACCESS_DATA.staff) {
-        const row = STAFF_ACCESS_DATA.staff.find(s => s.email.toLowerCase() === email.toLowerCase());
-        if (row && row.exemption) openExemptDrawer(row.email);
+      if (email) {
+        const row = STAFF_ACCESS_DATA && STAFF_ACCESS_DATA.staff && STAFF_ACCESS_DATA.staff.find(s => s.email.toLowerCase() === email.toLowerCase());
+        openExemptDrawer(row ? row.email : email);
       }
     }
   });
 
   registerInputHandlers({
-    permSearchInput: target => {
-      PERM_SEARCH = target.value || '';
-      renderPermissionsWorkspace();
-    }
+    permSearchInput: target => { PERM_SEARCH = target.value || ''; renderPermissionsWorkspace(); }
   });
 </script>

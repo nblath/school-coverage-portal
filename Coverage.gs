@@ -16,7 +16,9 @@ function createCoverageSlot(absentTeacher, period, location, dateStr, options) {
 
   const opts = options || {};
   const p = normPeriod_(period);
-  const day = isValidDateStr_(dateStr) ? String(dateStr) : ctx.today;
+  const rawDate = dateStr == null ? '' : String(dateStr).trim();
+  if (rawDate && !isValidDateStr_(rawDate)) return respond_(ctx, false, 'INVALID', 'Invalid date: ' + rawDate);
+  const day = rawDate || ctx.today;
   let absent = cleanText_(absentTeacher, 80);
   let loc = cleanText_(location, 120);
 
@@ -37,13 +39,9 @@ function createCoverageSlot(absentTeacher, period, location, dateStr, options) {
   const settings = typeof getPortalSettings_ === 'function' ? getPortalSettings_() : { weekendWarningEnabled: true };
   const shouldCheckWeekend = opts.checkWeekend === true || (day !== ctx.today && opts.checkWeekend !== false);
   if (shouldCheckWeekend && !opts.acknowledgeWeekend && settings.weekendWarningEnabled !== false && checkIsWeekendDate_(day)) {
-    return respond_(
-      ctx,
-      false,
-      'NEEDS_CONFIRMATION',
+    return respond_(ctx, false, 'NEEDS_CONFIRMATION',
       fmtDate_(day) + ' (' + day + ') falls on a weekend. Are you sure you want to post coverage for a weekend date?',
-      { reason: 'WEEKEND', isWeekendWarning: true, dateStr: day }
-    );
+      { reason: 'WEEKEND', isWeekendWarning: true, dateStr: day });
   }
 
   const offerId = buildOfferId_(day, p, absent);
@@ -71,19 +69,15 @@ function createTeacherAbsenceDay(absentEmail, dateStr, selectedPeriods, location
   if (!isValidDateStr_(dateStr)) return respond_(ctx, false, 'INVALID', 'Invalid date: ' + dateStr);
   if (dateStr < ctx.today) return respond_(ctx, false, 'INVALID', 'Cannot post an absence for a past date.');
 
-  const requested = (selectedPeriods || []).map(normPeriod_).filter(p => PERIODS.indexOf(p) !== -1);
+  const requested = Array.from(new Set((selectedPeriods || []).map(normPeriod_).filter(p => PERIODS.indexOf(p) !== -1)));
   if (!requested.length) return respond_(ctx, false, 'INVALID', 'Select at least one period to post for coverage.');
 
   const settings = typeof getPortalSettings_ === 'function' ? getPortalSettings_() : { weekendWarningEnabled: true };
   const shouldCheckWeekend = opts.checkWeekend === true || (dateStr !== ctx.today && opts.checkWeekend !== false);
   if (shouldCheckWeekend && !opts.acknowledgeWeekend && settings.weekendWarningEnabled !== false && checkIsWeekendDate_(dateStr)) {
-    return respond_(
-      ctx,
-      false,
-      'NEEDS_CONFIRMATION',
+    return respond_(ctx, false, 'NEEDS_CONFIRMATION',
       fmtDate_(dateStr) + ' (' + dateStr + ') falls on a weekend. Are you sure you want to post coverage for a weekend date?',
-      { reason: 'WEEKEND', isWeekendWarning: true, dateStr: dateStr }
-    );
+      { reason: 'WEEKEND', isWeekendWarning: true, dateStr: dateStr });
   }
 
   const notes = locationNotes || {};
@@ -140,8 +134,9 @@ function claimCoverageSlot(offerId, coveringName, options) {
 
   return attemptClaim_(ctx, String(offerId), user, name, {
     acknowledgeWarnings: !!opts.acknowledgeWarnings,
-    override: false,
+    override: !!(ctx.isAdmin && opts.override),
     isAdmin: ctx.isAdmin,
+    isAssignment: false,
     actor: user
   });
 }
@@ -200,7 +195,7 @@ function swapCoverageSlot(offerId, newTeacherEmail, options) {
   const isExempt = !!(evaluation.isExempt || (evaluation.exemption && evaluation.exemption.state === 'ACTIVE') ||
     evaluation.code === exemptCode || evaluation.flags.some(f => f.code === exemptCode));
 
-  if ((evaluation.hardBlock || isExempt) && !opts.override && !opts.acknowledgeWarnings) {
+  if ((evaluation.hardBlock || isExempt) && !opts.override) {
     return respond_(ctx, false, 'NEEDS_CONFIRMATION',
       (evaluation.hardBlock ? 'DOUBLE-BOOK WARNING: ' : 'EXEMPTION OVERRIDE WARNING: ') +
         flagMessages_(evaluation, [STATUS.CONFLICT_BUSY, exemptCode]),
@@ -209,60 +204,56 @@ function swapCoverageSlot(offerId, newTeacherEmail, options) {
 
   const activeWarningCodes = [STATUS.CONFLICT_BUSY, exemptCode, STATUS.CONFLICT_DUTY, ...WARNING_CODES];
   const hasActiveWarning = evaluation.flags.some(f => activeWarningCodes.indexOf(f.code) !== -1);
-  if (hasActiveWarning && !opts.acknowledgeWarnings) {
+  if (hasActiveWarning && !opts.acknowledgeWarnings && !opts.override) {
     return respond_(ctx, false, 'NEEDS_CONFIRMATION',
       (evaluation.hardBlock ? 'DOUBLE-BOOK WARNING: ' : 'Please confirm before swapping to ' + newTeacher.name + ': ') +
         flagMessages_(evaluation, activeWarningCodes),
       { evaluation: evaluation, isDoubleBooked: evaluation.hardBlock });
   }
 
-  const baseMs = Date.now();
   const actor = actorName_(ctx, admin);
   const oldCoveringEmail = slot.coveringEmail;
   const oldCoveringName = slot.coveringName || oldCoveringEmail;
-
-  // 1. RELEASE old Offer_ID
-  const releaseRow = [new Date(baseMs), slot.dateStr, slot.offerId, slot.absentTeacher, slot.period, slot.location, ACTIONS.RELEASE, admin, actor];
-
-  // 2. Supersede any unsent queued confirmation email for the old Offer_ID, or notify previous teacher
-  const superseded = typeof cancelQueuedEmailsForOffer_ === 'function'
-    ? cancelQueuedEmailsForOffer_(slot.offerId, 'Swapped to ' + newTeacher.name)
-    : 0;
-  if (superseded === 0 && oldCoveringEmail && oldCoveringEmail !== admin) {
-    sendReleaseNoticeEmail_(oldCoveringEmail, oldCoveringName, slot, admin, 'reassigned to ' + newTeacher.name);
+  const fence = fencedReleaseOffer_(ctx, slot, admin, actor);
+  if (!fence.won) {
+    return respond_(ctx, false, 'CONFLICT', 'This coverage slot was just released or modified by another request.');
   }
 
-  // 3. OPEN fresh Offer_ID (RULE 3) and 4. CLAIM for replacement teacher
+  const baseMs = Date.now();
   const newOfferId = buildOfferId_(slot.dateStr, slot.period, slot.absentTeacher);
-  const swapLoc = cleanText_(slot.location + ' [ASSIGN_BY:' + admin + '|' + actor + ']', 180);
-  const openRow = [new Date(baseMs + 1), slot.dateStr, newOfferId, slot.absentTeacher, slot.period, slot.location, ACTIONS.OPEN, admin, 'Swap Re-open'];
-  const claimRow = [new Date(baseMs + 2), slot.dateStr, newOfferId, slot.absentTeacher, slot.period, swapLoc, ACTIONS.CLAIM, newTeacher.email, newTeacher.name];
-
-  const batchRows = [releaseRow, openRow, claimRow];
+  const swapLoc = formatAssignedLocation_(slot.location, admin, actor);
+  const batchRows = [
+    [new Date(baseMs), slot.dateStr, newOfferId, slot.absentTeacher, slot.period, slot.location, ACTIONS.OPEN, admin, 'Swap Re-open'],
+    [new Date(baseMs + 1), slot.dateStr, newOfferId, slot.absentTeacher, slot.period, swapLoc, ACTIONS.CLAIM, newTeacher.email, newTeacher.name]
+  ];
   if (slot.coverageNote) {
-    batchRows.push([new Date(baseMs + 3), slot.dateStr, newOfferId, slot.absentTeacher, slot.period, slot.coverageNote, ACTIONS.SLOT_NOTE, admin, actor]);
+    batchRows.push([new Date(baseMs + 2), slot.dateStr, newOfferId, slot.absentTeacher, slot.period, slot.coverageNote, ACTIONS.SLOT_NOTE, admin, actor]);
   }
   appendEventsBatch_(ctx, batchRows);
-
-  // 5. Flush and verify
   refreshSlots_(ctx);
-  const verified = ctx.slots.find(s => s.offerId === newOfferId);
-  if (verified && !verified.isOpen && verified.coveringEmail === newTeacher.email) {
-    sendCoverageConfirmationEmail_(newTeacher.email, newTeacher.name, verified, admin !== newTeacher.email ? admin : '');
-  }
 
-  return respond_(
-    ctx,
-    true,
-    'SWAPPED',
-    'Swapped ' + periodLabel_(slot.period) + ' coverage from ' + oldCoveringName + ' to ' + newTeacher.name + '.',
-    {
-      newOfferId: newOfferId,
-      previousTeacher: oldCoveringName,
-      evaluation: evaluation,
-      isDoubleBooked: evaluation.hardBlock
-    }
+  const verified = ctx.slots.find(s => s.offerId === newOfferId);
+  if (!verified || verified.isOpen || verified.coveringEmail !== newTeacher.email) {
+    cancelOfferEmailsAndMaybeNotify_(
+      slot.offerId, 'Released during swap conflict', oldCoveringEmail, oldCoveringName, slot, admin, 'released and re-opened for others'
+    );
+    return respond_(ctx, false, 'CONFLICT', 'Swap could not be verified. Please refresh and try again.');
+  }
+  const cross = resolveCrossOfferPeriodConflict_(ctx, verified, newTeacher.email, admin, opts);
+  cancelOfferEmailsAndMaybeNotify_(
+    slot.offerId, cross.conflict ? 'Released during swap conflict' : ('Swapped to ' + newTeacher.name),
+    oldCoveringEmail, oldCoveringName, slot, admin,
+    cross.conflict ? 'released and re-opened for others' : ('reassigned to ' + newTeacher.name)
   );
+  if (cross.conflict) {
+    return respond_(ctx, false, 'CONFLICT',
+      newTeacher.name + ' was just assigned or claimed another coverage during ' + periodLabel_(slot.period) + ' on ' + slot.dateStr + '.');
+  }
+  sendCoverageConfirmationEmail_(newTeacher.email, newTeacher.name, verified, admin !== newTeacher.email ? admin : '');
+
+  return respond_(ctx, true, 'SWAPPED',
+    'Swapped ' + periodLabel_(slot.period) + ' coverage from ' + oldCoveringName + ' to ' + newTeacher.name + '.',
+    { newOfferId: newOfferId, previousTeacher: oldCoveringName, evaluation: evaluation, isDoubleBooked: evaluation.hardBlock });
 }
 
 /**
@@ -297,12 +288,17 @@ function attemptClaim_(ctx, offerId, email, name, opts) {
     }
   }
 
-  // For administrators, if hardBlock (double-book) or active exemption is present and neither override nor acknowledgeWarnings is set
-  if (opts.isAdmin && (evaluation.hardBlock || isExempt) && !opts.override && !opts.acknowledgeWarnings) {
+  // Admin hardBlock/exempt always requires override:true; admin self-claim on dutyBlock also requires override:true.
+  if (opts.isAdmin && (evaluation.hardBlock || isExempt) && !opts.override) {
     return respond_(ctx, false, 'NEEDS_CONFIRMATION',
       (evaluation.hardBlock ? 'DOUBLE-BOOK WARNING: ' : 'EXEMPTION OVERRIDE WARNING: ') +
         flagMessages_(evaluation, [STATUS.CONFLICT_BUSY, exemptCode]),
       { evaluation: evaluation, isDoubleBooked: evaluation.hardBlock });
+  }
+  if (opts.isAdmin && !opts.isAssignment && evaluation.dutyBlock && !opts.override) {
+    return respond_(ctx, false, 'NEEDS_CONFIRMATION',
+      'DUTY OVERRIDE WARNING: ' + flagMessages_(evaluation, [STATUS.CONFLICT_DUTY]),
+      { evaluation: evaluation, isDoubleBooked: false });
   }
 
   const activeWarningCodes = opts.isAdmin
@@ -310,7 +306,7 @@ function attemptClaim_(ctx, offerId, email, name, opts) {
     : WARNING_CODES;
   const hasActiveWarning = evaluation.flags.some(f => activeWarningCodes.indexOf(f.code) !== -1);
 
-  if (hasActiveWarning && !opts.acknowledgeWarnings) {
+  if (hasActiveWarning && !opts.acknowledgeWarnings && !opts.override) {
     const promptPrefix = !opts.isAdmin
       ? ('Please confirm before claiming ' + periodLabel_(slot.period) + ' (' + slot.absentTeacher + '): ')
       : (evaluation.hardBlock ? 'DOUBLE-BOOK WARNING: ' : 'Please confirm: ');
@@ -320,8 +316,9 @@ function attemptClaim_(ctx, offerId, email, name, opts) {
   }
 
   // 1. Atomic append of the CLAIM event (tags admin assignment provenance when opts.isAssignment is true).
+  const claimActor = opts.actor || ctx.user || email;
   const claimLoc = opts.isAssignment
-    ? cleanText_(slot.location + ' [ASSIGN_BY:' + (opts.actor || ctx.user) + '|' + actorName_(ctx, opts.actor || ctx.user) + ']', 180)
+    ? formatAssignedLocation_(slot.location, claimActor, actorName_(ctx, claimActor))
     : slot.location;
   appendEvent_(ctx, [new Date(), slot.dateStr, slot.offerId, slot.absentTeacher, slot.period, claimLoc, ACTIONS.CLAIM, email, name]);
   if (opts.override || evaluation.hardBlock) {
@@ -333,6 +330,12 @@ function attemptClaim_(ctx, offerId, email, name, opts) {
   const verified = ctx.slots.find(s => s.offerId === slot.offerId);
 
   if (verified && !verified.isOpen && verified.coveringEmail === email) {
+    const cross = resolveCrossOfferPeriodConflict_(ctx, verified, email, claimActor, opts);
+    if (cross.conflict) {
+      return respond_(ctx, false, 'CONFLICT',
+        (who === 'You' ? 'You' : name) + ' already claimed or got assigned another class during ' +
+          periodLabel_(slot.period) + ' on ' + slot.dateStr + '.');
+    }
     sendCoverageConfirmationEmail_(email, name, verified, opts.actor !== email ? opts.actor : '');
     let msg;
     if (!opts.isAdmin) {
@@ -429,7 +432,6 @@ function getAssignmentCandidates(offerId) {
   }
   const topRecommended = eligibleTop.slice(0, 3);
 
-
   return {
     slot: {
       offerId: slot.offerId,
@@ -464,24 +466,31 @@ function updateCoverageSlotDetails(offerId, newLocation, newCoverageNote) {
   if (cleanLoc === slot.location) {
     appendEvent_(ctx, [new Date(baseMs), slot.dateStr, slot.offerId, slot.absentTeacher, slot.period, cleanNote, ACTIONS.SLOT_NOTE, admin, actor]);
     refreshSlots_(ctx);
+    if (!ctx.slots.some(s => s.offerId === slot.offerId)) {
+      return respond_(ctx, false, 'EXPIRED', 'This coverage slot was released or cancelled concurrently.');
+    }
     return respond_(ctx, true, 'UPDATED', 'Updated coverage note for ' + slot.absentTeacher + ' (' + periodLabel_(slot.period) + ').', { offerId: slot.offerId });
   }
+  const fence = fencedReleaseOffer_(ctx, slot, admin, actor, baseMs);
+  if (!fence.won) {
+    return respond_(ctx, false, 'CONFLICT', 'This coverage slot was modified or cancelled concurrently.');
+  }
+  const preRel = inspectOfferStateBeforeRelease_(fence.rawEvents, slot.offerId, fence.releaseIdx);
+  const cov = preRel.winningClaim || (!slot.isOpen && slot.coveringEmail ? { email: slot.coveringEmail, name: slot.coveringName || slot.coveringEmail, assignBy: null } : null);
+  const pendingReq = preRel.pendingRelease;
   const newOfferId = buildOfferId_(slot.dateStr, slot.period, slot.absentTeacher);
-  const rows = [
-    [new Date(baseMs), slot.dateStr, slot.offerId, slot.absentTeacher, slot.period, slot.location, ACTIONS.RELEASE, admin, actor],
-    [new Date(baseMs + 1), slot.dateStr, newOfferId, slot.absentTeacher, slot.period, cleanLoc, ACTIONS.OPEN, admin, actor]
-  ];
-  if (!slot.isOpen && slot.coveringEmail) {
-    rows.push([new Date(baseMs + 2), slot.dateStr, newOfferId, slot.absentTeacher, slot.period, cleanLoc, ACTIONS.CLAIM, slot.coveringEmail, slot.coveringName || slot.coveringEmail]);
-    const pendingReq = ctx.pendingReleases && ctx.pendingReleases[slot.offerId];
+  const p2Ms = Date.now();
+  const rows = [[new Date(p2Ms), slot.dateStr, newOfferId, slot.absentTeacher, slot.period, cleanLoc, ACTIONS.OPEN, admin, actor]];
+  if (cov && cov.email) {
+    const claimLoc = resolveAssignmentClaimLoc_(cleanLoc, cov.assignBy);
+    rows.push([new Date(p2Ms + 1), slot.dateStr, newOfferId, slot.absentTeacher, slot.period, claimLoc, ACTIONS.CLAIM, cov.email, cov.name]);
     if (pendingReq) {
-      rows.push([new Date(baseMs + 3), slot.dateStr, newOfferId, slot.absentTeacher, slot.period, pendingReq.reason, ACTIONS.REQUEST_RELEASE, pendingReq.requesterEmail, pendingReq.requesterName]);
+      rows.push([new Date(p2Ms + 2), slot.dateStr, newOfferId, slot.absentTeacher, slot.period, pendingReq.reason, ACTIONS.REQUEST_RELEASE, pendingReq.requesterEmail, pendingReq.requesterName]);
     }
   }
-  if (cleanNote) {
-    rows.push([new Date(baseMs + 4), slot.dateStr, newOfferId, slot.absentTeacher, slot.period, cleanNote, ACTIONS.SLOT_NOTE, admin, actor]);
-  }
+  if (cleanNote) rows.push([new Date(p2Ms + 3), slot.dateStr, newOfferId, slot.absentTeacher, slot.period, cleanNote, ACTIONS.SLOT_NOTE, admin, actor]);
   appendEventsBatch_(ctx, rows);
   refreshSlots_(ctx);
+  if (typeof rekeyQueuedEmailsForOffer_ === 'function') rekeyQueuedEmailsForOffer_(slot.offerId, newOfferId, cleanLoc);
   return respond_(ctx, true, 'UPDATED', 'Updated coverage details for ' + slot.absentTeacher + ' (' + periodLabel_(slot.period) + ').', { newOfferId: newOfferId });
 }
