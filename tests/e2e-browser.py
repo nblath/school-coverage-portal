@@ -10,6 +10,7 @@ asserting zero uncaught `pageerror`s and verifying BUG-05, 06, 10, 11, 14, 15,
 from datetime import date, timedelta
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -18,7 +19,25 @@ import urllib.request
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CHROME_PATH = "/usr/bin/google-chrome"
+
+
+def resolve_chrome_executable():
+    candidates = [
+        os.environ.get("CHROME_PATH"),
+        "/usr/bin/google-chrome",
+        "/usr/bin/google-chrome-stable",
+        "/usr/bin/chromium",
+        "/usr/bin/chromium-browser",
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    ]
+    for candidate in candidates:
+        if candidate and os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"):
+        found = shutil.which(name)
+        if found:
+            return found
+    return None
 
 
 def get_free_port():
@@ -412,11 +431,14 @@ def main():
         wait_for_http_200(base_url, proc)
         demo_file_url = "file://" + os.path.join(ROOT, "demo.html")
         with sync_playwright() as p:
-            browser = p.chromium.launch(
-                executable_path=CHROME_PATH,
-                headless=True,
-                args=["--no-sandbox", "--disable-dev-shm-usage"],
-            )
+            launch_kwargs = {
+                "headless": True,
+                "args": ["--no-sandbox", "--disable-dev-shm-usage"],
+            }
+            chrome_path = resolve_chrome_executable()
+            if chrome_path:
+                launch_kwargs["executable_path"] = chrome_path
+            browser = p.chromium.launch(**launch_kwargs)
             try:
                 run_journey_a(browser, base_url)
                 run_journey_b(browser, demo_file_url)

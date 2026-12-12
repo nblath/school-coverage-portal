@@ -127,6 +127,7 @@ test('[BUG-76] lint-gs forbids GmailApp/ScriptApp/LockService, lint-client enfor
 
   const wf = fs.readFileSync(path.join(ROOT, '.github/workflows/deploy-pages.yml'), 'utf8');
   assert.ok(/pull_request:/.test(wf), 'CI runs on pull_request');
+  assert.ok(/pip install.*playwright/.test(wf), 'CI installs Python playwright for e2e-browser.py');
   assert.ok(/\bverify:/.test(wf) && /npm run lint && npm test/.test(wf), 'CI has verify job running lint and test');
   assert.ok(/npm run build && git diff --exit-code demo\.html docs dist/.test(wf), 'CI verifies generated bundle parity');
   assert.ok(/needs:\s*verify/.test(wf), 'deploy job depends on verify');

@@ -5,7 +5,6 @@
  * 2. Runs the live HTTP full-stack suite (`tests/e2e-http.js`).
  * 3. Runs the headless Chromium Playwright suite (`tests/e2e-browser.py`).
  */
-const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { test, assert, tests, ROOT } = require('../harness');
@@ -43,22 +42,29 @@ test('e2e-http: live demo-server HTTP API, security gates, OTP sign-in & lifecyc
 });
 
 test('e2e-browser: headless Chromium Playwright Journey A (demo-server) & Journey B (demo.html) pass with 0 pageerrors', () => {
-  const chromePath = '/usr/bin/google-chrome';
-  const hasChrome = fs.existsSync(chromePath);
-  let hasPlaywright = false;
-  if (hasChrome) {
-    try {
-      execFileSync('python3', ['-c', 'import playwright.sync_api'], {
-        cwd: ROOT,
-        timeout: 10000,
-        stdio: 'ignore'
-      });
-      hasPlaywright = true;
-    } catch (_e) {
-      hasPlaywright = false;
-    }
+  const probePy = [
+    'import os, shutil',
+    'from playwright.sync_api import sync_playwright',
+    'cands = [os.environ.get("CHROME_PATH"), "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]',
+    'sys_bin = next((c for c in cands if c and os.path.isfile(c) and os.access(c, os.X_OK)), None) or next((shutil.which(n) for n in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser") if shutil.which(n)), None)',
+    'pw_ok = False',
+    'if not sys_bin:',
+    '    with sync_playwright() as p:',
+    '        pw_ok = os.path.isfile(p.chromium.executable_path)',
+    'assert sys_bin or pw_ok, "No Chromium binary found"',
+  ].join('\n');
+  let browserReady = false;
+  try {
+    execFileSync('python3', ['-c', probePy], {
+      cwd: ROOT,
+      timeout: 15000,
+      stdio: 'ignore'
+    });
+    browserReady = true;
+  } catch (_e) {
+    browserReady = false;
   }
-  assert.ok(hasChrome && hasPlaywright, 'Playwright or /usr/bin/google-chrome is unavailable to run e2e-browser.py');
+  assert.ok(browserReady, 'Playwright or Chromium/Chrome executable is unavailable to run e2e-browser.py');
 
   const script = path.join(ROOT, 'tests', 'e2e-browser.py');
   try {
