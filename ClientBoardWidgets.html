@@ -43,7 +43,7 @@
                 </div>
                 ${RBAC.isAdmin() ? `
                   <div class="flex flex-wrap items-center gap-2">
-                    <button data-action="approve-release" data-offer="${esc(pr.offerId)}" aria-label="Approve release request for ${esc(whoLabel)} on ${esc(pr.periodLabel)}" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1 rounded-md font-semibold shadow-2xs">
+                    <button data-action="approve-release" data-offer="${esc(pr.offerId)}" aria-label="Approve release request for ${esc(whoLabel)} on ${esc(pr.periodLabel)}" class="btn-emerald bg-emerald-700 hover:bg-emerald-600 text-white px-3 py-1 rounded-md font-semibold shadow-2xs">
                       Approve &amp; Re-open
                     </button>
                     <button data-action="deny-release" data-offer="${esc(pr.offerId)}" aria-label="Deny release request for ${esc(whoLabel)} on ${esc(pr.periodLabel)}" class="bg-white hover:bg-red-50 text-red-700 border border-red-300 px-3 py-1 rounded-md font-semibold">
@@ -106,7 +106,7 @@
             <button type="button" data-action="auto-schedule-all" class="h-7 bg-indigo-600 hover:bg-indigo-500 text-white px-3 rounded-lg font-semibold shadow-2xs inline-flex items-center gap-1 transition-colors">
               <span aria-hidden="true">🤖</span> Find Coverage for All
             </button>
-            <button type="button" data-action="open-emails" class="text-sky-800 hover:underline font-semibold">Sent Emails (${(s.recentNotifications || []).length})</button>
+            <button type="button" data-action="open-emails" class="bg-white hover:bg-sky-50 text-sky-900 border border-sky-300 px-2.5 py-0.5 rounded-md font-semibold">Sent Emails (${(s.recentNotifications || []).length})</button>
           </div>
         </div>
       `);

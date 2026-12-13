@@ -560,6 +560,82 @@ def run_journey_mobile(browser, demo_file_url):
                 assert_no_overflow(f"settings-{sub}")
 
         page.locator('.tab-btn[data-tab="board"]').click()
+        page.wait_for_selector("#tabViewBoard:not(.hidden)", timeout=10000)
+        for mode in ("light", "dark"):
+            page.evaluate("(m) => applyThemeMode(m, false)", mode)
+            page.wait_for_timeout(50)
+            approve_btn = page.locator('#tabViewBoard [data-action="approve-release"]:visible').first
+            assert approve_btn.count() > 0, f"Expected visible approve-release button in {mode} mode"
+            approve_btn.click()
+            page.wait_for_selector("#modal:not(.hidden)", timeout=10000)
+            contrast_report = page.evaluate("""() => {
+                const parseColor = (str) => {
+                    if (!str || str === 'transparent') return [0, 0, 0, 0];
+                    const m = str.match(/rgba?\\(([^)]+)\\)/);
+                    if (!m) return [0, 0, 0, 0];
+                    const p = m[1].split(',').map(x => parseFloat(x.trim()));
+                    return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1];
+                };
+                const blend = (fg, bg) => {
+                    const a = fg[3];
+                    return [fg[0] * a + bg[0] * (1 - a), fg[1] * a + bg[1] * (1 - a), fg[2] * a + bg[2] * (1 - a), 1];
+                };
+                const bodyBg = (() => {
+                    const b = parseColor(getComputedStyle(document.body).backgroundColor);
+                    return b[3] >= 0.99 ? b : [255, 255, 255, 1];
+                })();
+                const effBg = (el) => {
+                    const layers = [];
+                    for (let cur = el; cur; cur = cur.parentElement) {
+                        const c = parseColor(getComputedStyle(cur).backgroundColor);
+                        if (c[3] > 0) layers.push(c);
+                        if (c[3] >= 0.99) break;
+                    }
+                    let acc = bodyBg;
+                    for (let i = layers.length - 1; i >= 0; i--) acc = blend(layers[i], acc);
+                    return acc;
+                };
+                const lum = ([r, g, b]) => {
+                    const lin = [r, g, b].map(v => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); });
+                    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+                };
+                const ratio = (c1, c2) => {
+                    const l1 = lum(c1), l2 = lum(c2);
+                    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+                };
+                const inspect = (el, containerEl) => {
+                    const cs = getComputedStyle(el);
+                    const bg = effBg(el);
+                    const fg = blend(parseColor(cs.color), bg);
+                    const contBg = effBg(containerEl || el.parentElement);
+                    const bw = parseFloat(cs.borderTopWidth) || 0;
+                    const borderContrast = (bw >= 1 && cs.borderTopStyle !== 'none')
+                        ? ratio(blend(parseColor(cs.borderTopColor), contBg), contBg) : 0;
+                    return {
+                        label: el.textContent.trim(),
+                        action: el.dataset.action || '',
+                        textContrast: Number(ratio(fg, bg).toFixed(2)),
+                        boundaryContrast: Number(Math.max(ratio(bg, contBg), borderContrast).toFixed(2))
+                    };
+                };
+                const isVis = el => !el.disabled && el.offsetParent !== null && el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== 'hidden';
+                const footer = document.getElementById('modalFooter');
+                const modalBtns = [...footer.querySelectorAll('button')].filter(isVis).map(b => inspect(b, footer));
+                const boardSel = '[data-action="approve-release"],[data-action="deny-release"],[data-action="claim"],[data-action="cancel"],[data-action="release"]';
+                const boardBtns = [...document.querySelectorAll('#tabViewBoard ' + boardSel)].filter(isVis).map(b => inspect(b, b.parentElement));
+                return { modal: modalBtns, board: boardBtns };
+            }""")
+            assert len(contrast_report["modal"]) >= 2, f"Expected >=2 modal buttons in {mode} mode, got {contrast_report['modal']}"
+            assert len(contrast_report["board"]) >= 1, f"Expected >=1 board action buttons in {mode} mode, got {contrast_report['board']}"
+            for b in contrast_report["modal"]:
+                assert b["textContrast"] >= 4.5, f"[{mode}] Modal button '{b['label']}' text contrast {b['textContrast']} < 4.5"
+                assert b["boundaryContrast"] >= 3.0, f"[{mode}] Modal button '{b['label']}' boundary contrast {b['boundaryContrast']} < 3.0"
+            for b in contrast_report["board"]:
+                assert b["textContrast"] >= 4.5, f"[{mode}] Board button '{b['label']}' ({b['action']}) text contrast {b['textContrast']} < 4.5"
+            page.locator('#modalFooter button[data-index="0"]').click()
+            page.wait_for_function("() => document.getElementById('modal').classList.contains('hidden')", timeout=5000)
+        page.evaluate("() => applyThemeMode('system', false)")
+        page.wait_for_timeout(50)
         teacher_val = page.evaluate("""() => {
             const sel = document.getElementById('demoUserSelect');
             if (!sel) return null;

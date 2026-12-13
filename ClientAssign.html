@@ -332,7 +332,7 @@
         : (needsOverride ? '⚠️ Override & Confirm Assignment' : '✓ Confirm Assignment');
       confirmBtn.innerHTML = `<span>${esc(label)}</span>`;
       confirmBtn.className = `px-4 py-2 text-white rounded-lg font-semibold shadow-2xs inline-flex items-center gap-1.5 ${
-        ev.hardBlock ? 'bg-red-600 hover:bg-red-500' : (needsOverride ? 'bg-amber-700 hover:bg-amber-600' : 'bg-indigo-600 hover:bg-indigo-500')
+        ev.hardBlock ? 'btn-modal-danger bg-red-600 hover:bg-red-500' : (needsOverride ? 'btn-modal-warn bg-amber-700 hover:bg-amber-600' : 'btn-modal-primary bg-indigo-600 hover:bg-indigo-500')
       }`;
     }
 
@@ -448,7 +448,7 @@
         openSlots.map(s => ({
           label: `${s.absentTeacher} (${s.location})`,
           value: s.offerId,
-          cls: 'bg-indigo-600 text-white hover:bg-indigo-500'
+          cls: 'btn-modal-primary bg-indigo-600 text-white hover:bg-indigo-500'
         }))
       );
       const chosenOfferId = await openModal({

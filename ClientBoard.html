@@ -297,13 +297,13 @@
           } else if (s.currentUser && (s.inRoster || RBAC.isAdmin()) && RBAC.can(PERMISSIONS.CLAIM_COVERAGE)) {
             actions.push(isPreviewMode
               ? `<button disabled title="Disabled while previewing another teacher&#39;s view" aria-label="Claim disabled in preview mode" class="bg-emerald-600/50 text-white px-3 py-1.5 rounded-md text-xs font-medium cursor-not-allowed opacity-60">Claim</button>`
-              : `<button data-action="claim" data-offer="${id}" aria-label="Claim ${esc(slotDesc)}" class="bg-emerald-600 text-white px-3 py-1.5 rounded-md text-xs font-medium hover:bg-emerald-500 shadow-2xs">Claim</button>`);
+              : `<button data-action="claim" data-offer="${id}" aria-label="Claim ${esc(slotDesc)}" class="btn-emerald bg-emerald-700 hover:bg-emerald-600 text-white px-3 py-1.5 rounded-md text-xs font-semibold shadow-2xs">Claim</button>`);
           }
           if (slot.canAssign && RBAC.can(PERMISSIONS.ASSIGN_COVERAGE)) {
             actions.push(`<button data-action="assign" data-offer="${id}" aria-label="Assign teacher to ${esc(slotDesc)}" class="bg-indigo-600 text-white px-3 py-1.5 rounded-md text-xs font-medium hover:bg-indigo-500 shadow-2xs">Assign…</button>`);
           }
           if (slot.canCancel && RBAC.can(PERMISSIONS.CANCEL_NEED)) {
-            actions.push(`<button data-action="cancel" data-offer="${id}" aria-label="Remove ${esc(slotDesc)}" class="text-slate-600 hover:text-red-600 hover:underline text-xs font-medium px-1.5 py-1">Remove</button>`);
+            actions.push(`<button data-action="cancel" data-offer="${id}" aria-label="Remove ${esc(slotDesc)}" class="bg-white hover:bg-red-50 text-slate-700 hover:text-red-700 border border-slate-300 px-2.5 py-1 rounded-md text-xs font-semibold">Remove</button>`);
           }
         }
       } else {
@@ -373,14 +373,14 @@
 
         if (!slotArchived) {
           if (RBAC.isAdmin() && slot.pendingRelease) {
-            actions.push(`<button data-action="approve-release" data-offer="${id}" aria-label="Approve release for ${esc(slotDesc)}" class="bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1 rounded-md text-xs font-semibold shadow-2xs">Approve</button>`);
+            actions.push(`<button data-action="approve-release" data-offer="${id}" aria-label="Approve release for ${esc(slotDesc)}" class="btn-emerald bg-emerald-700 hover:bg-emerald-600 text-white px-2.5 py-1 rounded-md text-xs font-semibold shadow-2xs">Approve</button>`);
             actions.push(`<button data-action="deny-release" data-offer="${id}" aria-label="Deny release for ${esc(slotDesc)}" class="bg-white hover:bg-red-50 text-red-700 border border-red-300 px-2.5 py-1 rounded-md text-xs font-semibold">Deny</button>`);
           }
           if ((slot.canAssign || slot.canRelease || RBAC.can(PERMISSIONS.ASSIGN_COVERAGE)) && RBAC.can(PERMISSIONS.ASSIGN_COVERAGE)) {
-            actions.push(`<button data-action="modify-slot" data-offer="${id}" aria-label="Modify or swap coverage for ${esc(slotDesc)}" class="text-indigo-700 hover:text-indigo-900 border border-indigo-200 bg-indigo-50/80 hover:bg-indigo-100 px-2.5 py-1 rounded-md text-xs font-semibold">⇄ Modify / Swap…</button>`);
+            actions.push(`<button data-action="modify-slot" data-offer="${id}" aria-label="Modify or swap coverage for ${esc(slotDesc)}" class="text-indigo-700 hover:text-indigo-900 border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1 rounded-md text-xs font-semibold">⇄ Modify / Swap…</button>`);
           }
           if (RBAC.can(PERMISSIONS.RELEASE_ANY) && !(RBAC.isAdmin() && slot.pendingRelease)) {
-            actions.push(`<button data-action="release" data-offer="${id}" aria-label="Release ${esc(slotDesc)}" class="text-red-600 hover:underline text-xs font-medium px-1.5 py-1">Release</button>`);
+            actions.push(`<button data-action="release" data-offer="${id}" aria-label="Release ${esc(slotDesc)}" class="bg-white hover:bg-red-50 text-red-700 border border-red-300 px-2.5 py-1 rounded-md text-xs font-semibold">Release</button>`);
           } else if (slot.isMine && !RBAC.can(PERMISSIONS.RELEASE_ANY)) {
             if (slot.pendingRelease) {
               actions.push(`<span class="text-xs text-amber-800 font-semibold px-2 py-1 bg-amber-100 rounded">Pending Admin</span>`);
@@ -394,7 +394,7 @@
             }
           }
           if (RBAC.can(PERMISSIONS.CANCEL_NEED)) {
-            actions.push(`<button data-action="cancel" data-offer="${id}" aria-label="Remove ${esc(slotDesc)}" class="text-slate-600 hover:text-red-600 hover:underline text-xs font-medium px-1.5 py-1">Remove</button>`);
+            actions.push(`<button data-action="cancel" data-offer="${id}" aria-label="Remove ${esc(slotDesc)}" class="bg-white hover:bg-red-50 text-slate-700 hover:text-red-700 border border-slate-300 px-2.5 py-1 rounded-md text-xs font-semibold">Remove</button>`);
           }
         }
       }

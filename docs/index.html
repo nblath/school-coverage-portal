@@ -131,6 +131,16 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   button[disabled] { opacity: 0.45; cursor: not-allowed; }
   [data-action][data-busy] { opacity: 0.55; cursor: wait !important; pointer-events: none; }
+  .btn-modal-secondary { background-color: #ffffff; color: #1e293b; border: 1.5px solid #64748b; font-weight: 600; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08); }
+  .btn-modal-secondary:hover { background-color: #f1f5f9; border-color: #475569; color: #0f172a; }
+  .btn-modal-primary { background-color: #4f46e5; color: #ffffff; border: 1px solid #4338ca; font-weight: 600; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14); }
+  .btn-modal-primary:hover { background-color: #4338ca; }
+  .btn-modal-danger { background-color: #dc2626; color: #ffffff; border: 1px solid #b91c1c; font-weight: 600; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14); }
+  .btn-modal-danger:hover { background-color: #b91c1c; }
+  .btn-modal-warn { background-color: #b45309; color: #ffffff; border: 1px solid #92400e; font-weight: 600; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14); }
+  .btn-modal-warn:hover { background-color: #92400e; }
+  .btn-emerald { background-color: #047857; color: #ffffff; border: 1px solid #065f46; }
+  .btn-emerald:hover { background-color: #059669; }
 
   /* Custom aligned dropdown chevron for all <select> elements */
   select {
@@ -453,6 +463,26 @@
   html.dark button.bg-slate-800:hover {
     background-color: #475569 !important;
   }
+  html.dark .btn-modal-secondary { background-color: #334155 !important; border-color: #94a3b8 !important; color: #f8fafc !important; }
+  html.dark .btn-modal-secondary:hover { background-color: #475569 !important; border-color: #cbd5e1 !important; color: #ffffff !important; }
+  html.dark .btn-modal-primary { background-color: #4f46e5 !important; border-color: #818cf8 !important; color: #ffffff !important; }
+  html.dark .btn-modal-primary:hover { background-color: #4338ca !important; }
+  html.dark .btn-modal-danger { background-color: #dc2626 !important; border-color: #f87171 !important; color: #ffffff !important; }
+  html.dark .btn-modal-danger:hover { background-color: #b91c1c !important; }
+  html.dark .btn-modal-warn { background-color: #b45309 !important; border-color: #fbbf24 !important; color: #ffffff !important; }
+  html.dark .btn-modal-warn:hover { background-color: #92400e !important; }
+  html.dark .btn-emerald { background-color: #047857 !important; border-color: #34d399 !important; color: #ffffff !important; }
+  html.dark .btn-emerald:hover { background-color: #059669 !important; }
+  html.dark button.bg-white:not(.theme-mode-btn):not(#btnSchedMatrix):not(#btnSchedFinder):not([aria-pressed="true"]):not(.btn-modal-secondary) {
+    background-color: #1e293b !important; border-color: #64748b !important; color: #f1f5f9 !important;
+  }
+  html.dark button.bg-white:not(.theme-mode-btn):not(#btnSchedMatrix):not(#btnSchedFinder):not([aria-pressed="true"]):not(.btn-modal-secondary):hover {
+    background-color: #334155 !important; border-color: #94a3b8 !important; color: #ffffff !important;
+  }
+  html.dark button.bg-white.text-red-700 { border-color: rgba(248, 113, 113, 0.65) !important; color: #fca5a5 !important; }
+  html.dark button.bg-white.text-sky-900 { border-color: rgba(56, 189, 248, 0.65) !important; color: #bae6fd !important; }
+  html.dark button[data-action="modify-slot"] { background-color: #1e1b4b !important; border-color: #818cf8 !important; color: #e0e7ff !important; }
+  html.dark #bulkActionBar button.text-indigo-700, html.dark #bulkActionBar button.text-slate-600 { color: #e2e8f0 !important; }
   html.dark button[data-action="pick-date"][aria-pressed="true"] {
     background-color: #4f46e5 !important;
     border-color: #818cf8 !important;
@@ -2268,10 +2298,10 @@
     <div class="p-3.5 sm:p-4 border-t border-slate-200 bg-slate-50 safe-pb">
       <div id="assignFooterStep1" class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
         <span>Click <b>📅 View Schedule</b> to inspect room transitions, or select a candidate to review.</span>
-        <button type="button" data-action="assign-close" class="px-3.5 py-1.5 border border-slate-300 rounded-lg bg-white hover:bg-slate-100 font-medium text-slate-700">Close</button>
+        <button type="button" data-action="assign-close" class="btn-modal-secondary px-3.5 py-1.5 border border-slate-300 rounded-lg bg-white hover:bg-slate-100 font-medium text-slate-800">Close</button>
       </div>
       <div id="assignFooterStep2" class="hidden flex flex-wrap items-center justify-between gap-3 text-xs">
-        <button type="button" data-action="assign-back" class="px-3.5 py-2 border border-slate-300 rounded-lg bg-white hover:bg-slate-100 font-semibold text-slate-700 inline-flex items-center gap-1.5 shadow-2xs">
+        <button type="button" data-action="assign-back" class="btn-modal-secondary px-3.5 py-2 border border-slate-300 rounded-lg bg-white hover:bg-slate-100 font-semibold text-slate-800 inline-flex items-center gap-1.5 shadow-2xs">
           <span aria-hidden="true">←</span> <span>Back to Candidates</span>
         </button>
         <button type="button" id="assignConfirmSaveBtn" data-action="assign-confirm-save" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg font-semibold shadow-2xs inline-flex items-center gap-1.5">
@@ -2298,7 +2328,7 @@
     <div id="emailModalBody" class="p-4 overflow-y-auto modal-scroll space-y-3 text-xs"></div>
     <div class="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 safe-pb">
       <span>Internal Google Workspace delivery (SPF/DMARC compliant)</span>
-      <button data-action="email-close" class="px-3 py-1.5 border border-slate-300 rounded-lg hover:bg-white">Close</button>
+      <button data-action="email-close" class="btn-modal-secondary px-3 py-1.5 border border-slate-300 rounded-lg bg-white text-slate-800 hover:bg-slate-100">Close</button>
     </div>
   </div>
 </div>
@@ -2327,7 +2357,7 @@
           Run Archive Now
         </button>
       </div>
-      <button data-action="health-close" class="px-3 py-1.5 border border-slate-300 rounded-lg text-xs hover:bg-white">Close</button>
+      <button data-action="health-close" class="btn-modal-secondary px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white text-slate-800 hover:bg-slate-100">Close</button>
     </div>
   </div>
 </div>
@@ -2353,7 +2383,7 @@
     <div class="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3 text-xs safe-pb">
       <span id="autoScheduleSummaryNote" class="text-slate-600 font-medium">Review proposed matches or swap any candidate before applying.</span>
       <div class="flex flex-wrap items-center gap-2">
-        <button type="button" data-action="auto-schedule-close" class="px-3 py-1.5 border border-slate-300 rounded-lg bg-white hover:bg-slate-100 font-medium text-slate-700">Cancel</button>
+        <button type="button" data-action="auto-schedule-close" class="btn-modal-secondary px-3 py-1.5 border border-slate-300 rounded-lg bg-white hover:bg-slate-100 font-medium text-slate-800">Cancel</button>
         <button type="button" id="confirmAutoScheduleBtn" data-action="confirm-auto-schedule" class="px-4 py-1.5 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-500 shadow-2xs">Confirm &amp; Assign Selected</button>
       </div>
     </div>
@@ -2599,7 +2629,7 @@
     <div class="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs safe-pb">
       <button type="button" id="deleteTeacherBtn" data-action="delete-teacher-row" class="hidden px-3 py-1.5 border border-red-300 text-red-700 rounded-lg hover:bg-red-50 font-semibold">🗑️ Delete Teacher</button>
       <div class="flex flex-wrap items-center gap-2 ml-auto">
-        <button type="button" data-action="teacher-modal-close" class="px-3 py-1.5 border border-slate-300 rounded-lg hover:bg-slate-100 font-medium text-slate-700">Cancel</button>
+        <button type="button" data-action="teacher-modal-close" class="btn-modal-secondary px-3 py-1.5 border border-slate-300 rounded-lg bg-white hover:bg-slate-100 font-medium text-slate-800">Cancel</button>
         <button type="button" data-action="save-teacher-row" class="px-4 py-1.5 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-500 shadow-2xs">Save Teacher Schedule</button>
       </div>
     </div>
@@ -2674,9 +2704,9 @@
     </div>
 
     <div class="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs safe-pb">
-      <button type="button" id="importBackBtn" data-action="import-back-step1" class="hidden px-3 py-1.5 border border-slate-300 rounded-lg hover:bg-slate-100 font-medium text-slate-700">← Back to Edit CSV</button>
+      <button type="button" id="importBackBtn" data-action="import-back-step1" class="hidden btn-modal-secondary px-3 py-1.5 border border-slate-300 rounded-lg bg-white hover:bg-slate-100 font-medium text-slate-800">← Back to Edit CSV</button>
       <div class="flex flex-wrap items-center gap-2 ml-auto">
-        <button type="button" data-action="import-schedule-close" class="px-3 py-1.5 border border-slate-300 rounded-lg hover:bg-slate-100 font-medium text-slate-700">Cancel</button>
+        <button type="button" data-action="import-schedule-close" class="btn-modal-secondary px-3 py-1.5 border border-slate-300 rounded-lg bg-white hover:bg-slate-100 font-medium text-slate-800">Cancel</button>
         <button type="button" id="applyImportScheduleBtn" data-action="apply-import-schedule" class="hidden px-4 py-1.5 bg-emerald-600 text-white rounded-lg font-semibold hover:bg-emerald-500 shadow-2xs">✓ Confirm &amp; Apply Merge</button>
       </div>
     </div>
@@ -2687,10 +2717,10 @@
 <div id="modal" role="alertdialog" aria-modal="true" aria-labelledby="modalTitle" aria-describedby="modalBody" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
   <div class="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl max-w-md w-full max-h-[92vh] modal-sheet flex flex-col overflow-hidden">
     <div class="p-5 border-b border-slate-200">
-      <h2 id="modalTitle" class="font-bold text-slate-800"></h2>
+      <h2 id="modalTitle" class="font-bold text-slate-900"></h2>
     </div>
-    <div id="modalBody" class="p-4 sm:p-5 text-sm text-slate-600 space-y-2 overflow-y-auto modal-scroll"></div>
-    <div id="modalFooter" class="p-4 border-t border-slate-100 bg-slate-50 flex flex-wrap justify-end gap-2 safe-pb"></div>
+    <div id="modalBody" class="p-4 sm:p-5 text-sm text-slate-700 space-y-2 overflow-y-auto modal-scroll"></div>
+    <div id="modalFooter" class="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap justify-end gap-2 safe-pb"></div>
   </div>
 </div>
 
@@ -5210,20 +5240,12 @@
   }
   function shiftIsoDate(isoStr, deltaDays) {
     if (!isoStr) return '';
+    if (deltaDays === 0) return (STATE && STATE.today) ? STATE.today : isoStr;
     const [y, m, day] = isoStr.split('-').map(Number);
     const d = new Date(y, m - 1, day);
-    if (deltaDays === 0) return (STATE && STATE.today) ? STATE.today : isoStr;
-    let remaining = Math.abs(deltaDays);
-    const step = deltaDays > 0 ? 1 : -1;
-    while (remaining > 0) {
-      d.setDate(d.getDate() + step);
-      const dow = d.getDay();
-      if (dow !== 0 && dow !== 6) remaining--;
-    }
-    const yr = d.getFullYear();
-    const mo = String(d.getMonth() + 1).padStart(2, '0');
-    const da = String(d.getDate()).padStart(2, '0');
-    return `${yr}-${mo}-${da}`;
+    let rem = Math.abs(deltaDays), step = deltaDays > 0 ? 1 : -1;
+    while (rem > 0) { d.setDate(d.getDate() + step); if (d.getDay() !== 0 && d.getDay() !== 6) rem--; }
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
   function isStatusFlagVisible(code) {
     if (typeof DISABLED_CHIPS_SET !== 'undefined' && DISABLED_CHIPS_SET.has(code)) return false;
@@ -5370,7 +5392,7 @@
     $('modalTitle').textContent = title || '';
     $('modalBody').innerHTML = body || '';
     $('modalFooter').innerHTML = (buttons || []).map((b, i) =>
-      `<button data-action="modal-btn" data-index="${i}" class="px-4 py-2 rounded-lg text-sm font-medium ${b.cls || 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">${esc(b.label)}</button>`
+      `<button type="button" data-action="modal-btn" data-index="${i}" class="px-4 py-2 rounded-lg text-sm font-semibold ${b.cls || 'btn-modal-secondary'}">${esc(b.label)}</button>`
     ).join('');
     $('modal').classList.remove('hidden');
     const touchUi = typeof window.isTouchUi === 'function' && window.isTouchUi();
@@ -5394,7 +5416,7 @@
   function askConfirm(title, html, confirmLabel, danger) {
     return openModal({ title, body: html, buttons: [
       { label: 'Cancel', value: false },
-      { label: confirmLabel || 'Confirm', value: true, cls: danger ? 'bg-red-600 text-white hover:bg-red-500' : 'bg-blue-600 text-white hover:bg-blue-500' }
+      { label: confirmLabel || 'Confirm', value: true, cls: danger ? 'btn-modal-danger bg-red-600 text-white hover:bg-red-500' : 'btn-modal-primary bg-indigo-600 text-white hover:bg-indigo-500' }
     ] });
   }
 
@@ -5410,7 +5432,7 @@
       return false;
     };
     const body = `<div class="space-y-3"><div class="text-xs text-slate-600">${descriptionHtml}</div><div><label for="modalPromptInput" class="sr-only">Reason or note</label><textarea id="modalPromptInput" rows="3" aria-invalid="false" placeholder="${esc(placeholder || 'Enter reason…')}" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea><p id="modalPromptError" class="hidden mt-1.5 text-xs font-semibold text-red-600"></p></div></div>`;
-    const ok = await openModal({ title, body, buttons: [{ label: 'Cancel', value: false }, { label: confirmLabel || 'Submit', value: true, cls: 'bg-indigo-600 text-white hover:bg-indigo-500', validate }] });
+    const ok = await openModal({ title, body, buttons: [{ label: 'Cancel', value: false }, { label: confirmLabel || 'Submit', value: true, cls: 'btn-modal-primary bg-indigo-600 text-white hover:bg-indigo-500', validate }] });
     if (!ok) return null;
     const el = $('modalPromptInput');
     return el ? el.value.trim() : '';
@@ -5630,18 +5652,16 @@
   // ------------------------------------------------------------------ core UI event registrations
   registerActions({
     'modal-close': () => closeModal(false),
-    'dismiss-banner': () => $('statusBanner').classList.add('hidden')
-  }, { busySafe: true, noBusyDim: true });
-
-  registerActions({
+    'dismiss-banner': () => $('statusBanner').classList.add('hidden'),
     'modal-btn': btn => {
       if (!modalResolver) return;
       const b = modalResolver.buttons[parseInt(btn.dataset.index, 10)];
       if (b && typeof b.validate === 'function' && !b.validate()) return;
       closeModal(b ? b.value : false);
-    },
-    'switch-tab': btn => switchTab(btn.dataset.tab)
-  }, { busySafe: true });
+    }
+  }, { busySafe: true, noBusyDim: true });
+
+  registerActions({ 'switch-tab': btn => switchTab(btn.dataset.tab) }, { busySafe: true });
   registerInputHandlers({
     modalPromptInput: el => {
       if (!el.value.trim()) return;
@@ -6323,13 +6343,13 @@
           } else if (s.currentUser && (s.inRoster || RBAC.isAdmin()) && RBAC.can(PERMISSIONS.CLAIM_COVERAGE)) {
             actions.push(isPreviewMode
               ? `<button disabled title="Disabled while previewing another teacher&#39;s view" aria-label="Claim disabled in preview mode" class="bg-emerald-600/50 text-white px-3 py-1.5 rounded-md text-xs font-medium cursor-not-allowed opacity-60">Claim</button>`
-              : `<button data-action="claim" data-offer="${id}" aria-label="Claim ${esc(slotDesc)}" class="bg-emerald-600 text-white px-3 py-1.5 rounded-md text-xs font-medium hover:bg-emerald-500 shadow-2xs">Claim</button>`);
+              : `<button data-action="claim" data-offer="${id}" aria-label="Claim ${esc(slotDesc)}" class="btn-emerald bg-emerald-700 hover:bg-emerald-600 text-white px-3 py-1.5 rounded-md text-xs font-semibold shadow-2xs">Claim</button>`);
           }
           if (slot.canAssign && RBAC.can(PERMISSIONS.ASSIGN_COVERAGE)) {
             actions.push(`<button data-action="assign" data-offer="${id}" aria-label="Assign teacher to ${esc(slotDesc)}" class="bg-indigo-600 text-white px-3 py-1.5 rounded-md text-xs font-medium hover:bg-indigo-500 shadow-2xs">Assign…</button>`);
           }
           if (slot.canCancel && RBAC.can(PERMISSIONS.CANCEL_NEED)) {
-            actions.push(`<button data-action="cancel" data-offer="${id}" aria-label="Remove ${esc(slotDesc)}" class="text-slate-600 hover:text-red-600 hover:underline text-xs font-medium px-1.5 py-1">Remove</button>`);
+            actions.push(`<button data-action="cancel" data-offer="${id}" aria-label="Remove ${esc(slotDesc)}" class="bg-white hover:bg-red-50 text-slate-700 hover:text-red-700 border border-slate-300 px-2.5 py-1 rounded-md text-xs font-semibold">Remove</button>`);
           }
         }
       } else {
@@ -6399,14 +6419,14 @@
 
         if (!slotArchived) {
           if (RBAC.isAdmin() && slot.pendingRelease) {
-            actions.push(`<button data-action="approve-release" data-offer="${id}" aria-label="Approve release for ${esc(slotDesc)}" class="bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1 rounded-md text-xs font-semibold shadow-2xs">Approve</button>`);
+            actions.push(`<button data-action="approve-release" data-offer="${id}" aria-label="Approve release for ${esc(slotDesc)}" class="btn-emerald bg-emerald-700 hover:bg-emerald-600 text-white px-2.5 py-1 rounded-md text-xs font-semibold shadow-2xs">Approve</button>`);
             actions.push(`<button data-action="deny-release" data-offer="${id}" aria-label="Deny release for ${esc(slotDesc)}" class="bg-white hover:bg-red-50 text-red-700 border border-red-300 px-2.5 py-1 rounded-md text-xs font-semibold">Deny</button>`);
           }
           if ((slot.canAssign || slot.canRelease || RBAC.can(PERMISSIONS.ASSIGN_COVERAGE)) && RBAC.can(PERMISSIONS.ASSIGN_COVERAGE)) {
-            actions.push(`<button data-action="modify-slot" data-offer="${id}" aria-label="Modify or swap coverage for ${esc(slotDesc)}" class="text-indigo-700 hover:text-indigo-900 border border-indigo-200 bg-indigo-50/80 hover:bg-indigo-100 px-2.5 py-1 rounded-md text-xs font-semibold">⇄ Modify / Swap…</button>`);
+            actions.push(`<button data-action="modify-slot" data-offer="${id}" aria-label="Modify or swap coverage for ${esc(slotDesc)}" class="text-indigo-700 hover:text-indigo-900 border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1 rounded-md text-xs font-semibold">⇄ Modify / Swap…</button>`);
           }
           if (RBAC.can(PERMISSIONS.RELEASE_ANY) && !(RBAC.isAdmin() && slot.pendingRelease)) {
-            actions.push(`<button data-action="release" data-offer="${id}" aria-label="Release ${esc(slotDesc)}" class="text-red-600 hover:underline text-xs font-medium px-1.5 py-1">Release</button>`);
+            actions.push(`<button data-action="release" data-offer="${id}" aria-label="Release ${esc(slotDesc)}" class="bg-white hover:bg-red-50 text-red-700 border border-red-300 px-2.5 py-1 rounded-md text-xs font-semibold">Release</button>`);
           } else if (slot.isMine && !RBAC.can(PERMISSIONS.RELEASE_ANY)) {
             if (slot.pendingRelease) {
               actions.push(`<span class="text-xs text-amber-800 font-semibold px-2 py-1 bg-amber-100 rounded">Pending Admin</span>`);
@@ -6420,7 +6440,7 @@
             }
           }
           if (RBAC.can(PERMISSIONS.CANCEL_NEED)) {
-            actions.push(`<button data-action="cancel" data-offer="${id}" aria-label="Remove ${esc(slotDesc)}" class="text-slate-600 hover:text-red-600 hover:underline text-xs font-medium px-1.5 py-1">Remove</button>`);
+            actions.push(`<button data-action="cancel" data-offer="${id}" aria-label="Remove ${esc(slotDesc)}" class="bg-white hover:bg-red-50 text-slate-700 hover:text-red-700 border border-slate-300 px-2.5 py-1 rounded-md text-xs font-semibold">Remove</button>`);
           }
         }
       }
@@ -6564,7 +6584,7 @@
                 </div>
                 ${RBAC.isAdmin() ? `
                   <div class="flex flex-wrap items-center gap-2">
-                    <button data-action="approve-release" data-offer="${esc(pr.offerId)}" aria-label="Approve release request for ${esc(whoLabel)} on ${esc(pr.periodLabel)}" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1 rounded-md font-semibold shadow-2xs">
+                    <button data-action="approve-release" data-offer="${esc(pr.offerId)}" aria-label="Approve release request for ${esc(whoLabel)} on ${esc(pr.periodLabel)}" class="btn-emerald bg-emerald-700 hover:bg-emerald-600 text-white px-3 py-1 rounded-md font-semibold shadow-2xs">
                       Approve &amp; Re-open
                     </button>
                     <button data-action="deny-release" data-offer="${esc(pr.offerId)}" aria-label="Deny release request for ${esc(whoLabel)} on ${esc(pr.periodLabel)}" class="bg-white hover:bg-red-50 text-red-700 border border-red-300 px-3 py-1 rounded-md font-semibold">
@@ -6627,7 +6647,7 @@
             <button type="button" data-action="auto-schedule-all" class="h-7 bg-indigo-600 hover:bg-indigo-500 text-white px-3 rounded-lg font-semibold shadow-2xs inline-flex items-center gap-1 transition-colors">
               <span aria-hidden="true">🤖</span> Find Coverage for All
             </button>
-            <button type="button" data-action="open-emails" class="text-sky-800 hover:underline font-semibold">Sent Emails (${(s.recentNotifications || []).length})</button>
+            <button type="button" data-action="open-emails" class="bg-white hover:bg-sky-50 text-sky-900 border border-sky-300 px-2.5 py-0.5 rounded-md font-semibold">Sent Emails (${(s.recentNotifications || []).length})</button>
           </div>
         </div>
       `);
@@ -7123,7 +7143,7 @@
         </div>`,
       buttons: [
         { label: 'Cancel', value: false },
-        { label: '🔕 Silence Advisory', value: true, cls: 'bg-indigo-600 text-white hover:bg-indigo-500' }
+        { label: '🔕 Silence Advisory', value: true, cls: 'btn-modal-primary bg-indigo-600 text-white hover:bg-indigo-500' }
       ]
     });
     if (!ok) return;
@@ -7165,7 +7185,7 @@
         </div>`,
       buttons: [
         { label: 'Cancel', value: false },
-        { label: 'Save Details', value: true, cls: 'bg-indigo-600 text-white hover:bg-indigo-500' }
+        { label: 'Save Details', value: true, cls: 'btn-modal-primary bg-indigo-600 text-white hover:bg-indigo-500' }
       ]
     });
     if (!ok) return;
@@ -7710,7 +7730,7 @@
         : (needsOverride ? '⚠️ Override & Confirm Assignment' : '✓ Confirm Assignment');
       confirmBtn.innerHTML = `<span>${esc(label)}</span>`;
       confirmBtn.className = `px-4 py-2 text-white rounded-lg font-semibold shadow-2xs inline-flex items-center gap-1.5 ${
-        ev.hardBlock ? 'bg-red-600 hover:bg-red-500' : (needsOverride ? 'bg-amber-700 hover:bg-amber-600' : 'bg-indigo-600 hover:bg-indigo-500')
+        ev.hardBlock ? 'btn-modal-danger bg-red-600 hover:bg-red-500' : (needsOverride ? 'btn-modal-warn bg-amber-700 hover:bg-amber-600' : 'btn-modal-primary bg-indigo-600 hover:bg-indigo-500')
       }`;
     }
 
@@ -7826,7 +7846,7 @@
         openSlots.map(s => ({
           label: `${s.absentTeacher} (${s.location})`,
           value: s.offerId,
-          cls: 'bg-indigo-600 text-white hover:bg-indigo-500'
+          cls: 'btn-modal-primary bg-indigo-600 text-white hover:bg-indigo-500'
         }))
       );
       const chosenOfferId = await openModal({
