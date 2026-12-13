@@ -100,7 +100,7 @@
     if (!kpiEl) {
       kpiEl = document.createElement('div');
       kpiEl.id = 'printMasterKpiBar';
-      kpiEl.className = 'grid grid-cols-4 gap-3 mb-5';
+      kpiEl.className = 'grid grid-cols-2 sm:grid-cols-4 print:grid-cols-4 gap-3 mb-5';
       const tableEl = masterSheet.querySelector('table');
       if (tableEl && tableEl.parentNode === masterSheet) {
         masterSheet.insertBefore(kpiEl, tableEl);
@@ -111,8 +111,25 @@
     return kpiEl;
   }
 
+  function openPrintPreview_(mode, titleText) {
+    document.body.setAttribute('data-print-mode', mode);
+    document.body.setAttribute('data-print-preview', '1');
+    if ($('printPreviewTitle')) $('printPreviewTitle').textContent = titleText || 'Print Preview';
+    togglePrintMenu(true);
+    if (typeof window.scrollTo === 'function') window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function closePrintPreview() {
+    document.body.removeAttribute('data-print-preview');
+    document.body.removeAttribute('data-print-mode');
+  }
+
+  function triggerBrowserPrint() {
+    setTimeout(() => window.print(), 20);
+  }
+
   // Print Handlers
-  function printMasterSheet() {
+  function printMasterSheet(previewOnly) {
     const s = STATE;
     if (!s) return;
     const viewDate = selectedDate || s.today;
@@ -205,11 +222,15 @@
       `;
     }).join('') : '<tr><td colspan="6" class="p-4 text-center">No coverage recorded for this date.</td></tr>';
 
-    document.body.setAttribute('data-print-mode', 'master');
-    window.print();
+    if (previewOnly) {
+      openPrintPreview_('master', `Daily Coverage Master Sheet · ${fmtFullPrintDate(viewDate)}`);
+    } else {
+      document.body.setAttribute('data-print-mode', 'master');
+      window.print();
+    }
   }
 
-  function printSubSlips() {
+  function printSubSlips(previewOnly) {
     const s = STATE;
     if (!s) return;
     const viewDate = selectedDate || s.today;
@@ -252,7 +273,7 @@
 
       return `
         <div class="print-slip-card border-2 border-dashed border-slate-400 p-4 rounded-lg bg-white mb-5">
-          <div class="flex justify-between items-start border-b-2 border-slate-800 pb-2 mb-3">
+          <div class="flex flex-wrap justify-between items-start gap-2 border-b-2 border-slate-800 pb-2 mb-3">
             <div>
               <div class="text-[10px] font-bold uppercase tracking-widest text-slate-500">${esc(schoolName)} · Official Sub Slip #${esc(idx + 1)}</div>
               <h2 class="font-black text-base text-slate-900 uppercase tracking-wide">Class Coverage Assignment &amp; Verification</h2>
@@ -263,11 +284,11 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-2 gap-3 text-xs mb-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-3 text-xs mb-3">
             <div class="border border-slate-300 rounded p-2">
               <span class="text-slate-500 uppercase font-bold text-[10px] block">Covering Teacher &amp; Dept:</span>
               <div class="text-sm font-bold text-slate-900">${esc(sl.coveringName)}</div>
-              <div class="text-[11px] text-slate-600">${esc(ctx.department || 'Staff')} (${esc(sl.coveringEmail || 'Verified')})</div>
+              <div class="text-[11px] text-slate-600 break-words">${esc(ctx.department || 'Staff')} (${esc(sl.coveringEmail || 'Verified')})</div>
             </div>
             <div class="border border-slate-300 rounded p-2">
               <span class="text-slate-500 uppercase font-bold text-[10px] block">Absent Teacher &amp; Room / Course:</span>
@@ -279,7 +300,7 @@
 
           <div class="border border-slate-300 rounded p-2 mb-3 bg-slate-50 text-[11px]">
             <div class="font-bold uppercase text-[10px] text-slate-600 mb-1">Covering Teacher Schedule Transition Context (from Master_Schedule):</div>
-            <div class="grid grid-cols-3 gap-2">
+            <div class="grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-2">
               <div><span class="font-semibold text-slate-500">Previous:</span> <span class="font-medium text-slate-900">${esc(ctx.prevPeriod)}</span></div>
               <div><span class="font-semibold text-slate-500">This Period (${esc(periodShort(sl.period))}):</span> <span class="font-medium text-slate-900">${esc(ctx.currentSchedule)}</span></div>
               <div><span class="font-semibold text-slate-500">Next:</span> <span class="font-medium text-slate-900">${esc(ctx.nextPeriod)}</span></div>
@@ -291,12 +312,12 @@
             <div class="h-8 border-b border-dotted border-slate-300"></div>
           </div>
 
-          <div class="pt-2 border-t border-slate-300 flex justify-between items-end text-[10px] text-slate-600">
-            <div>
-              <div class="font-mono">Fencing Token: ${esc(sl.offerId)}</div>
+          <div class="pt-2 border-t border-slate-300 flex flex-wrap justify-between items-end gap-2 text-[10px] text-slate-600">
+            <div class="min-w-0">
+              <div class="font-mono break-all">Fencing Token: ${esc(sl.offerId)}</div>
               <div>Date: ${esc(sl.dateStr)} · Return signed slip to Main Office for payroll credit.</div>
             </div>
-            <div class="text-right space-x-4">
+            <div class="text-right flex flex-wrap gap-x-4 gap-y-1">
               <span>Covering Teacher Signature: _______________________</span>
               <span>Time: __________</span>
             </div>
@@ -305,8 +326,12 @@
       `;
     }).join('');
 
-    document.body.setAttribute('data-print-mode', 'slips');
-    window.print();
+    if (previewOnly) {
+      openPrintPreview_('slips', `Teacher Sub Slips (${covered.length}) · ${fmtFullPrintDate(viewDate)}`);
+    } else {
+      document.body.setAttribute('data-print-mode', 'slips');
+      window.print();
+    }
   }
 
   /**
@@ -369,18 +394,26 @@
   }
 
   // ------------------------------------------------------------------ UI event registrations
-  registerActions({
-    'print-master': () => printMasterSheet(),
-    'print-slips': () => printSubSlips(),
-    'export-csv': () => exportCoverageCsv()
-  });
+  registerActions({ 'export-csv': () => exportCoverageCsv() });
   // The document click dispatcher (ClientInit.html) auto-closes the print menu for every other action.
-  registerActions({ 'toggle-print-menu': () => togglePrintMenu(false) }, { busySafe: true, noBusyDim: true });
+  registerActions({
+    'print-master': () => printMasterSheet(true),
+    'print-slips': () => printSubSlips(true),
+    'toggle-print-menu': () => togglePrintMenu(false),
+    'close-print-preview': () => closePrintPreview(),
+    'trigger-browser-print': () => triggerBrowserPrint()
+  }, { busySafe: true, noBusyDim: true });
 
   registerEscapeHandler(() => {
-    if ($('printDropdown').classList.contains('hidden')) return false;
-    togglePrintMenu(true);
-    $('printMenuBtn').focus();
-    return true;
+    if ($('printDropdown') && !$('printDropdown').classList.contains('hidden')) {
+      togglePrintMenu(true);
+      if ($('printMenuBtn')) $('printMenuBtn').focus();
+      return true;
+    }
+    if (document.body.getAttribute('data-print-preview') === '1') {
+      closePrintPreview();
+      return true;
+    }
+    return false;
   }, 80);
 </script>

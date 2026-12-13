@@ -27,7 +27,7 @@
     <button type="button" role="tab" id="settingsSubtabBtn_email" aria-selected="true" aria-controls="settingsSubpanel_email" tabindex="0" data-action="settings-subtab" data-subtab="email" class="settings-subtab-btn px-3.5 py-2 rounded-lg bg-indigo-600 text-white shadow-2xs transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"><span aria-hidden="true">📧</span> <span>School, Bell &amp; Email</span></button>
     <button type="button" role="tab" id="settingsSubtabBtn_access" aria-selected="false" aria-controls="settingsSubpanel_access" tabindex="-1" data-action="settings-subtab" data-subtab="access" class="settings-subtab-btn px-3.5 py-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"><span aria-hidden="true">🔐</span> <span>Access, Sign-In &amp; Guests</span></button>
     <button type="button" role="tab" id="settingsSubtabBtn_chips" aria-selected="false" aria-controls="settingsSubpanel_chips" tabindex="-1" data-action="settings-subtab" data-subtab="chips" class="settings-subtab-btn px-3.5 py-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"><span aria-hidden="true">🎨</span> <span>Legend, Chips &amp; Rules</span></button>
-    <button type="button" role="tab" id="settingsSubtabBtn_outbox" aria-selected="false" aria-controls="settingsSubpanel_outbox" tabindex="-1" data-action="settings-subtab" data-subtab="outbox" class="settings-subtab-btn px-3.5 py-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"><span aria-hidden="true">📬</span> <span>Outbox &amp; Queue</span> <span id="settingsQueueBadge" class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">0 Queued</span></button>
+    <button type="button" role="tab" id="settingsSubtabBtn_outbox" aria-selected="false" aria-controls="settingsSubpanel_outbox" tabindex="-1" data-action="settings-subtab" data-subtab="outbox" class="settings-subtab-btn px-3.5 py-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"><span aria-hidden="true">📬</span> <span>Outbox &amp; Queue</span> <span id="settingsQueueBadge" class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 whitespace-nowrap shrink-0">0 Queued</span></button>
     <button type="button" role="tab" id="settingsSubtabBtn_health" aria-selected="false" aria-controls="settingsSubpanel_health" tabindex="-1" data-action="settings-subtab" data-subtab="health" class="settings-subtab-btn px-3.5 py-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"><span aria-hidden="true">🩺</span> <span>System Health &amp; Maintenance</span></button>
   </div>
 
@@ -380,14 +380,14 @@
   </div>
 
   <!-- SUBPANEL 3: Live Outbox & Queue Audit Log -->
-  <div id="settingsSubpanel_outbox" role="tabpanel" aria-labelledby="settingsSubtabBtn_outbox" class="space-y-5">
+  <div id="settingsSubpanel_outbox" role="tabpanel" aria-labelledby="settingsSubtabBtn_outbox" class="hidden space-y-5">
     <!-- SECTION 5: Live Pending Email Queue & Outbox Audit Log -->
     <div id="settingsOutboxSection" class="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
       <div class="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+          <h3 class="text-sm font-bold text-slate-900 flex flex-wrap items-center gap-2">
             <span>5. Live Pending Email Queue &amp; Outbox Audit Log</span>
-            <span id="settingsOutboxQueueBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-900">0 Queued</span>
+            <span id="settingsOutboxQueueBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-900 whitespace-nowrap shrink-0">0 Queued</span>
           </h3>
           <p class="text-xs text-slate-500 mt-0.5">
             Inspect pending debounced notifications and review every <code class="font-mono text-[11px]">DRY_RUN</code>, <code class="font-mono text-[11px]">QUEUED</code>, <code class="font-mono text-[11px]">SUPERSEDED</code>, and <code class="font-mono text-[11px]">SENT</code> message.
@@ -425,10 +425,10 @@
     <div id="settingsUpdateAssistantCard" class="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+          <h3 class="text-sm font-bold text-slate-900 flex flex-wrap items-center gap-2">
             <span>🚀 Portal Version &amp; Easy Update Assistant</span>
-            <span id="settingsInstalledVersionBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-900 border border-indigo-200">v1.1.0</span>
-            <span id="settingsSchemaSyncBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">✓ Schema Up-to-Date</span>
+            <span id="settingsInstalledVersionBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-900 border border-indigo-200 whitespace-nowrap shrink-0">v1.1.0</span>
+            <span id="settingsSchemaSyncBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 whitespace-nowrap shrink-0">✓ Schema Up-to-Date</span>
           </h3>
           <p class="text-xs text-slate-500 mt-0.5">Stay up-to-date with non-destructive, 1-click zero-data-loss releases.</p>
         </div>

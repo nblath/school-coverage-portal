@@ -112,7 +112,7 @@
     if (nonRosterBox) {
       if (nonRoster.length) {
         nonRosterBox.classList.remove('hidden');
-        nonRosterBox.innerHTML = `<div class="flex flex-wrap items-center gap-2 text-xs"><span class="font-bold text-slate-700">External / Non-Roster Admins (${nonRoster.length}):</span>${nonRoster.map(a => `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-950"><span class="font-semibold">${esc(a.name || a.email)}</span><span class="font-mono text-[11px] text-indigo-700">(${esc(a.email)})</span>${(a.adminSources || a.sources || []).map(src => `<span class="px-1.5 py-0.2 rounded bg-white text-slate-600 text-[10px] border border-slate-200">${esc(src)}</span>`).join('')}${(a.canRevokeAdmin || a.removable) ? `<button type="button" data-action="perm-revoke-admin" data-email="${esc(a.email)}" class="ml-1 text-red-600 hover:underline font-bold text-[11px]">Revoke</button>` : `<span class="ml-1 text-[10px] text-slate-400" ${a.revokeBlockedReason ? `data-tooltip="${esc(a.revokeBlockedReason)}"` : ''}>🔒</span>`}</span>`).join('')}</div>`;
+        nonRosterBox.innerHTML = `<div class="flex flex-wrap items-center gap-2 text-xs min-w-0"><span class="font-bold text-slate-700">External / Non-Roster Admins (${nonRoster.length}):</span>${nonRoster.map(a => `<span class="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-950 max-w-full min-w-0"><span class="font-semibold">${esc(a.name || a.email)}</span><span class="font-mono text-[11px] text-indigo-700 break-all">(${esc(a.email)})</span>${(a.adminSources || a.sources || []).map(src => `<span class="px-1.5 py-0.2 rounded bg-white text-slate-600 text-[10px] border border-slate-200 shrink-0">${esc(src)}</span>`).join('')}${(a.canRevokeAdmin || a.removable) ? `<button type="button" data-action="perm-revoke-admin" data-email="${esc(a.email)}" class="ml-1 text-red-600 hover:underline font-bold text-[11px] shrink-0">Revoke</button>` : `<span class="ml-1 text-[10px] text-slate-400 shrink-0" ${a.revokeBlockedReason ? `data-tooltip="${esc(a.revokeBlockedReason)}"` : ''}>🔒</span>`}</span>`).join('')}</div>`;
       } else {
         nonRosterBox.classList.add('hidden'); nonRosterBox.innerHTML = '';
       }
@@ -194,7 +194,7 @@
             <div class="flex items-start justify-between gap-2">
               <div>
                 <div class="font-bold text-slate-900 text-sm flex items-center gap-1.5"><span data-tooltip="${esc(staffRoleTooltip(row.email || row.name, row))}">${esc(row.name)}</span>${row.isCurrentUser ? '<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">You</span>' : ''}</div>
-                <div class="font-mono text-xs text-slate-500">${esc(typeof formatDisplayEmail === 'function' ? formatDisplayEmail(row.email) : row.email)} · ${esc(row.department)}</div>
+                <div class="font-mono text-xs text-slate-500 break-words">${esc(typeof formatDisplayEmail === 'function' ? formatDisplayEmail(row.email) : row.email)} · ${esc(row.department)}</div>
               </div>
               ${roleBadge(row)}
             </div>
@@ -290,7 +290,7 @@
       applyExemptPreset('7d');
     }
     syncExemptDayButtons();
-    drawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    drawer.scrollIntoView({ behavior: 'smooth', block: 'start' });
     if (!window.isTouchUi || !window.isTouchUi()) (email ? reasonEl : sel).focus();
   }
 

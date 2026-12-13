@@ -183,8 +183,9 @@ const ENGINE_CORE_JS = `    let demoBellCycleConfig = { mode: 'MON_FRI', anchorD
     }
 
     function demoAnalyzePacing(ctx, teacher, email, slot, sameDayOthers) {
+      const fmtP = k => (String(k) === 'HR' ? 'HR' : 'P' + k);
       if (!teacher || !slot || slot.period === 'HR') {
-        return { streakWithSlot: 1, streakRangeLabel: slot ? 'P' + slot.period : 'P1', maxConsecutiveActive: 1, remainingPreps: 1, remainingLunches: 1, createsLongStreak: false, losesLastPrep: false };
+        return { streakWithSlot: 1, streakRangeLabel: slot ? fmtP(slot.period) : 'P1', maxConsecutiveActive: 1, remainingPreps: 1, remainingLunches: 1, createsLongStreak: false, losesLastPrep: false };
       }
       const covered = {};
       (sameDayOthers || []).forEach(s => { if (!s.isOpen && s.coveringEmail === email && s.period !== 'HR') covered[String(s.period)] = true; });
@@ -215,7 +216,7 @@ const ENGINE_CORE_JS = `    let demoBellCycleConfig = { mode: 'MON_FRI', anchorD
       });
       const isSub = !!(teacher && (teacher.role === 'SUB' || (teacher.subSchedule && teacher.subSchedule.isSub)));
       return {
-        streakWithSlot, streakRangeLabel: streakStart === streakEnd ? 'P' + streakStart : 'P' + streakStart + '–P' + streakEnd,
+        streakWithSlot, streakRangeLabel: streakStart === streakEnd ? fmtP(streakStart) : fmtP(streakStart) + '–' + fmtP(streakEnd),
         maxConsecutiveActive, remainingPreps, remainingLunches,
         createsLongStreak: isSub ? streakWithSlot >= 5 : streakWithSlot >= 4,
         losesLastPrep: isSub ? false : remainingPreps === 0

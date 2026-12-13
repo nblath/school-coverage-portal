@@ -207,7 +207,11 @@ def run_journey_a(browser, base_url):
 
         p4_row_claimed.locator('button[data-action="request-release"]').click()
         page.locator("#modalPromptInput").wait_for(state="visible", timeout=5000)
+        page.locator("#modalFooter button").nth(1).click()
+        assert not page.locator("#modal").evaluate("el => el.classList.contains('hidden')"), "Empty release reason must keep modal open"
+        assert page.locator("#modalPromptInput").get_attribute("aria-invalid") == "true"
         page.fill("#modalPromptInput", "IEP meeting conflict during Period 4")
+        assert page.locator("#modalPromptInput").get_attribute("aria-invalid") == "false"
         page.locator("#modalFooter button").nth(1).click()
         page.locator("#modal.hidden").wait_for(state="attached", timeout=5000)
         p4_row_claimed.get_by_text("Pending Admin").wait_for(state="visible", timeout=5000)
@@ -285,6 +289,8 @@ def run_journey_a(browser, base_url):
 
         page.fill("#settingsTestEmailInput", "adoe@school.edu")
         page.click('[data-action="settings-send-test"]')
+        page.locator("#settingsQueueBadge").get_by_text("1 Queued").wait_for(state="visible", timeout=5000)
+        page.click("#settingsSubtabBtn_outbox")
         page.locator("#settingsOutboxQueueBadge").get_by_text("1 Queued").wait_for(state="visible", timeout=5000)
 
         page.click("#settingsFlushQueueBtn")
@@ -461,6 +467,7 @@ def run_journey_mobile(browser, demo_file_url):
         page.wait_for_function("() => !document.getElementById('adminPanels').classList.contains('mobile-collapsed')", timeout=5000)
         assert toggle_btn.get_attribute("aria-expanded") == "true"
         assert page.evaluate("() => getComputedStyle(document.getElementById('adminIntakeGrid')).display") != "none", "#adminIntakeGrid should expand when toggled"
+        assert page.locator('[data-action="absence-select"]').first.is_disabled(), "Absence quick-select buttons should start disabled"
         expanded_top = page.evaluate("() => document.getElementById('boardTitle').getBoundingClientRect().top")
         assert expanded_top - panels_state["boardTitleTop"] > 350, (
             f"Expected collapsing admin panels to save > 350px, delta={expanded_top - panels_state['boardTitleTop']}"
@@ -506,21 +513,49 @@ def run_journey_mobile(browser, demo_file_url):
         if print_btn.count() > 0:
             print_btn.click()
             page.wait_for_function("() => !document.getElementById('printDropdown').classList.contains('hidden')", timeout=5000)
-            dd_box = page.evaluate("() => { const r = document.getElementById('printDropdown').getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width }; }")
+            dd_box = page.evaluate("""() => {
+                const r = document.getElementById('printDropdown').getBoundingClientRect();
+                const b = document.getElementById('printMenuBtn').getBoundingClientRect();
+                return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, gap: r.top - b.bottom };
+            }""")
             assert dd_box and dd_box["width"] > 0 and dd_box["left"] >= -0.5 and dd_box["right"] <= 375.5 and dd_box["bottom"] <= 812.5, f"printDropdown out of viewport: {dd_box}"
+            assert -2 <= dd_box["gap"] <= 24, f"printDropdown should be anchored near #printMenuBtn, gap={dd_box['gap']}"
             assert_no_overflow("print-dropdown")
-            print_btn.click()
-            page.wait_for_function("() => document.getElementById('printDropdown').classList.contains('hidden')", timeout=5000)
+            page.locator('#printDropdown [data-action="print-master"]').click()
+            page.wait_for_function("() => document.body.getAttribute('data-print-preview') === '1'", timeout=5000)
+            assert page.locator("#printPreviewBar").is_visible(), "Print preview toolbar should be visible"
+            assert_no_overflow("print-preview-master")
+            page.locator('[data-action="close-print-preview"]').click()
+            page.wait_for_function("() => !document.body.getAttribute('data-print-preview')", timeout=5000)
 
         for tab_id in ["schedule", "analytics", "ledger", "permissions", "settings"]:
             btn = page.locator(f'.tab-btn[data-tab="{tab_id}"]')
             btn.click()
-            page.wait_for_timeout(150)
+            if tab_id == "analytics":
+                page.wait_for_function("() => document.querySelectorAll('#statsTableBody tr').length > 0", timeout=10000)
+                page.select_option("#statsMobileSort", "name:asc")
+                page.wait_for_function("() => /^Alice Doe$/i.test((document.querySelector('#statsTableBody tr td > div')?.textContent || '').trim())", timeout=5000)
+            elif tab_id == "permissions":
+                page.wait_for_function("() => document.querySelectorAll('#permissionsRoot > div').length > 0", timeout=10000)
+                assert_no_overflow(f"tab-{tab_id}")
+                page.locator(r'#permissionsRoot > div.md\:hidden button[data-action="perm-open-exempt"]').first.click()
+                page.wait_for_function("() => !document.getElementById('exemptDrawerCard').classList.contains('hidden')", timeout=5000)
+                page.wait_for_function("() => { const t = document.getElementById('exemptDrawerCard').getBoundingClientRect().top; return t >= -5 && t <= 280; }", timeout=5000)
+                page.locator('#exemptDrawerCard button[data-action="perm-close-exempt-drawer"]').first.click()
+                continue
+            elif tab_id == "settings":
+                page.wait_for_function("() => document.getElementById('settingsSubpanel_email') !== null", timeout=10000)
+                assert page.locator("#settingsSubpanel_outbox").evaluate("el => el.classList.contains('hidden')"), "Outbox panel must stay hidden when email subtab is active"
+            else:
+                page.wait_for_timeout(150)
             assert_no_overflow(f"tab-{tab_id}")
         for sub in ["access", "chips", "outbox", "health"]:
             sub_btn = page.locator(f'#settingsSubtabBtn_{sub}')
             if sub_btn.count() > 0 and sub_btn.is_visible():
                 sub_btn.click()
+                if sub == "outbox":
+                    assert not page.locator("#settingsSubpanel_outbox").evaluate("el => el.classList.contains('hidden')")
+                    assert page.locator("#settingsSubpanel_email").evaluate("el => el.classList.contains('hidden')")
                 page.wait_for_timeout(100)
                 assert_no_overflow(f"settings-{sub}")
 

@@ -201,10 +201,10 @@
 
   .tab-scroller {
     display: flex; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch;
-    scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding-inline: 1rem;
+    scrollbar-width: none; scroll-padding-inline: 1rem;
   }
   .tab-scroller::-webkit-scrollbar { display: none; }
-  .tab-scroller > * { flex-shrink: 0; scroll-snap-align: start; }
+  .tab-scroller > * { flex-shrink: 0; }
 
   @media (max-width: 1023px) {
     #adminPanels.mobile-collapsed > .admin-intake-grid { display: none; }
@@ -282,7 +282,7 @@
   @media (max-width: 640px) {
     select { max-width: 100%; text-overflow: ellipsis; }
     input:not([type="checkbox"]):not([type="radio"]):not(.date-seg), select, textarea { font-size: 16px; }
-    #tabViewSchedule th.sticky, #tabViewSchedule td.sticky { max-width: 9.25rem; }
+    #tabViewSchedule th.sticky, #tabViewSchedule td.sticky { max-width: 9.5rem; width: 9.5rem; overflow: hidden; }
     #adminViewAsSelect { max-width: none; }
     header .theme-mode-btn { padding-left: 0.45rem; padding-right: 0.45rem; }
     .tab-btn { white-space: nowrap; flex-shrink: 0; }
@@ -291,6 +291,22 @@
     html.kb-open .modal-sheet > div:first-child { padding-top: 0.5rem !important; padding-bottom: 0.5rem !important; }
     html.kb-open #assignFooterStep1 { display: none !important; }
     html.kb-open body:not(.modal-open) { padding-bottom: calc(var(--kb-inset, 0px) + 2.5rem) !important; }
+  }
+
+  @media screen {
+    body[data-print-preview="1"] nav,
+    body[data-print-preview="1"] #tabViewSchedule,
+    body[data-print-preview="1"] #tabViewAnalytics,
+    body[data-print-preview="1"] #tabViewLedger,
+    body[data-print-preview="1"] #tabViewPermissions,
+    body[data-print-preview="1"] #tabViewSettings,
+    body[data-print-preview="1"] #tabViewBoard > :not(#printPreviewBar):not(#printableMasterSheet):not(#printableSubSlips) {
+      display: none !important;
+    }
+    body[data-print-preview="1"] #tabViewBoard { display: block !important; }
+    body[data-print-preview="1"] #printPreviewBar { display: flex !important; }
+    body[data-print-preview="1"][data-print-mode="master"] #printableMasterSheet { display: block !important; }
+    body[data-print-preview="1"][data-print-mode="slips"] #printableSubSlips { display: block !important; }
   }
 
   @media print {
@@ -921,7 +937,7 @@
       <button data-action="toggle-print-menu" id="printMenuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="printDropdown" class="h-9 border border-slate-300 bg-white text-slate-700 px-2.5 sm:px-3 rounded-lg text-xs sm:text-sm font-medium hover:bg-slate-50 inline-flex items-center gap-1.5 shadow-2xs transition-colors whitespace-nowrap">
         <span aria-hidden="true">🖨️</span> <span class="hidden sm:inline">Print / Export</span><span class="sm:hidden">Print</span> <span aria-hidden="true" class="text-slate-400 text-xs">▾</span>
       </button>
-      <div id="printDropdown" role="menu" aria-labelledby="printMenuBtn" class="hidden fixed inset-x-3 bottom-3 safe-pb sm:inset-x-auto sm:bottom-auto sm:absolute sm:right-0 sm:mt-1.5 sm:w-56 bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-[45] sm:z-30 text-xs">
+      <div id="printDropdown" role="menu" aria-labelledby="printMenuBtn" class="hidden absolute right-0 mt-1.5 w-56 max-w-[calc(100vw-1.5rem)] bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-40 text-xs">
         <button role="menuitem" data-action="print-master" class="w-full text-left px-3.5 py-3 sm:py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700 font-medium">
           <span aria-hidden="true">📋</span> Print Daily Master Sheet
         </button>
@@ -1034,11 +1050,11 @@
         <button data-action="post-absence" id="postAbsenceBtn" disabled class="h-9 bg-indigo-600 text-white rounded-lg px-4 text-xs sm:text-sm font-semibold hover:bg-indigo-500 shadow-2xs transition-colors">
           Post Selected Periods
         </button>
-        <button type="button" id="absenceSelectAmBtn" data-action="absence-select" data-mode="am" data-tooltip="Select only morning classes up to the configured Half-Day cutoff" class="px-2 py-1 rounded bg-amber-50 text-amber-900 border border-amber-200 text-xs font-semibold hover:bg-amber-100">🌅 AM Half (HR–P4)</button>
-        <button type="button" id="absenceSelectPmBtn" data-action="absence-select" data-mode="pm" data-tooltip="Select only afternoon classes after the configured Half-Day cutoff" class="px-2 py-1 rounded bg-indigo-50 text-indigo-900 border border-indigo-200 text-xs font-semibold hover:bg-indigo-100">🌇 PM Half (P5–P9)</button>
-        <button data-action="absence-select" data-mode="classes" class="text-xs text-slate-600 hover:text-slate-900 font-medium hover:underline">Select classes only</button>
-        <button data-action="absence-select" data-mode="none" class="text-xs text-slate-600 hover:text-slate-900 font-medium hover:underline">Clear selection</button>
-        <button data-action="cancel-absence" class="text-xs text-red-600 hover:underline font-medium ml-auto">Cancel</button>
+        <button type="button" id="absenceSelectAmBtn" data-action="absence-select" data-mode="am" disabled data-tooltip="Select only morning classes up to the configured Half-Day cutoff" class="px-2 py-1 rounded bg-amber-50 text-amber-900 border border-amber-200 text-xs font-semibold hover:bg-amber-100">🌅 AM Half (HR–P4)</button>
+        <button type="button" id="absenceSelectPmBtn" data-action="absence-select" data-mode="pm" disabled data-tooltip="Select only afternoon classes after the configured Half-Day cutoff" class="px-2 py-1 rounded bg-indigo-50 text-indigo-900 border border-indigo-200 text-xs font-semibold hover:bg-indigo-100">🌇 PM Half (P5–P9)</button>
+        <button type="button" data-action="absence-select" data-mode="classes" disabled class="text-xs text-slate-600 hover:text-slate-900 font-medium hover:underline">Select classes only</button>
+        <button type="button" data-action="absence-select" data-mode="none" disabled class="text-xs text-slate-600 hover:text-slate-900 font-medium hover:underline">Clear selection</button>
+        <button type="button" data-action="cancel-absence" class="text-xs text-red-600 hover:underline font-medium ml-auto">Cancel</button>
       </div>
     </div>
 
@@ -1128,11 +1144,12 @@
       <div class="flex flex-wrap items-center gap-2">
         <span id="bulkSelectedCount" class="font-bold text-indigo-950">0 selected</span>
         <span class="text-slate-300">|</span>
+        <button type="button" data-action="bulk-select-filter" data-filter="all" class="text-indigo-700 hover:underline font-semibold">Select All</button>
         <button type="button" data-action="bulk-select-filter" data-filter="open" class="text-indigo-700 hover:underline font-semibold">Select Open</button>
         <button type="button" data-action="bulk-select-filter" data-filter="covered" class="text-indigo-700 hover:underline font-semibold">Select Covered</button>
         <button type="button" data-action="bulk-select-filter" data-filter="none" class="text-slate-600 hover:underline font-medium">Clear</button>
       </div>
-      <div id="bulkActionButtons" class="hidden sm:flex flex-wrap items-center gap-2 w-full sm:w-auto">
+      <div id="bulkActionButtons" class="hidden flex flex-wrap items-center gap-2 w-full sm:w-auto">
         <button type="button" id="bulkAutoScheduleBtn" data-action="bulk-auto-schedule" class="h-8 sm:h-7 bg-indigo-600 text-white px-2.5 rounded-md font-semibold hover:bg-indigo-500 shadow-2xs inline-flex items-center gap-1">
           <span aria-hidden="true">🤖</span> Auto-Schedule Selected
         </button>
@@ -1174,10 +1191,22 @@
     </div>
   </div>
 
+  <!-- On-Screen Print Preview Controls -->
+  <div id="printPreviewBar" role="region" aria-label="Print Preview Controls" class="no-print hidden bg-slate-900 text-white px-3.5 sm:px-5 py-3 rounded-xl shadow-md flex flex-wrap items-center justify-between gap-2.5">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="px-2 py-0.5 rounded bg-indigo-500/30 border border-indigo-400/40 text-[10px] font-bold uppercase tracking-wider shrink-0">Print Preview</span>
+      <span id="printPreviewTitle" class="text-xs sm:text-sm font-bold truncate">Daily Coverage Master Sheet</span>
+    </div>
+    <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+      <button type="button" data-action="close-print-preview" class="h-9 px-3 rounded-lg border border-slate-600 bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold">← Back to Portal</button>
+      <button type="button" data-action="trigger-browser-print" class="h-9 px-3.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-2xs">🖨️ Send to Printer / PDF</button>
+    </div>
+  </div>
+
   <!-- Hidden Printable Daily Master Sheet -->
-  <div id="printableMasterSheet" class="print-only hidden p-8">
+  <div id="printableMasterSheet" class="print-only hidden p-4 sm:p-8 bg-white rounded-xl border border-slate-200 shadow-xs overflow-x-auto">
     <div class="border-b-2 border-slate-900 pb-4 mb-6">
-      <div class="flex justify-between items-end">
+      <div class="flex flex-wrap justify-between items-end gap-3">
         <div>
           <div id="printMasterSchoolName" class="text-xs font-bold uppercase tracking-widest text-slate-500">School Coverage Portal</div>
           <h2 class="text-2xl font-black uppercase tracking-wider text-slate-900">Daily Coverage Master Sheet</h2>
@@ -1202,14 +1231,14 @@
       </thead>
       <tbody id="printTableBody"></tbody>
     </table>
-    <div class="mt-8 pt-4 border-t border-slate-300 flex justify-between text-xs text-slate-500">
+    <div class="mt-8 pt-4 border-t border-slate-300 flex flex-wrap justify-between gap-2 text-xs text-slate-500">
       <span id="printMasterFooterSchool">School Coverage Portal · Event-Sourced &amp; Verified</span>
       <span>Administrative Copy</span>
     </div>
   </div>
 
   <!-- Hidden Printable Teacher Sub Slips -->
-  <div id="printableSubSlips" class="print-only hidden p-4">
+  <div id="printableSubSlips" class="print-only hidden p-3 sm:p-4">
     <div id="slipsContainer" class="space-y-6"></div>
   </div>
 </div>
@@ -1298,9 +1327,9 @@
 
       <div tabindex="0" role="region" aria-labelledby="scheduleTitle" class="overflow-x-auto border border-slate-200 rounded-xl shadow-2xs">
         <table class="w-full text-left text-xs whitespace-nowrap" aria-labelledby="scheduleTitle">
-          <thead class="bg-slate-100/90 text-slate-600 text-[11px] uppercase font-bold tracking-wider border-b border-slate-200">
+          <thead class="bg-slate-100 text-slate-600 text-[11px] uppercase font-bold tracking-wider border-b border-slate-200">
             <tr>
-              <th scope="col" class="px-3.5 py-2.5 sticky left-0 bg-slate-100 z-10 border-r border-slate-200 sticky-col-shadow">Teacher</th>
+              <th scope="col" class="px-3.5 py-2.5 sticky left-0 bg-slate-100 z-20 border-r border-slate-200 sticky-col-shadow">Teacher</th>
               <th scope="col" class="px-3 py-2.5 border-r border-slate-200">Dept</th>
               <th scope="col" data-period-col="HR" class="px-2.5 py-2.5 border-r border-slate-200 text-center">HR</th>
               <th scope="col" data-period-col="1" class="px-3 py-2.5 border-r border-slate-200">Period 1</th>
@@ -1380,7 +1409,7 @@
         <h2 id="analyticsTitle" class="font-semibold text-slate-800">YTD Coverage Statistics (Admin View)</h2>
         <p id="analyticsRange" class="text-xs text-slate-500">Objective workload data only — absences are never counted against anyone.</p>
       </div>
-      <button data-action="refresh-analytics" class="text-sm text-slate-600 hover:underline">Reload stats</button>
+      <button data-action="refresh-analytics" class="h-8 px-3 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 shadow-2xs transition-colors">↻ Reload stats</button>
     </div>
     <div id="analyticsSummary" class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 p-3.5 sm:p-5 border-b border-slate-200"></div>
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 p-3.5 sm:p-5 border-b border-slate-200">
@@ -1396,7 +1425,7 @@
         </div>
       </div>
       <div>
-        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-600 mb-2">Coverage Needs by Period</h3>
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-600 mb-2">Coverage Needs by Period <span class="font-normal normal-case text-slate-400">(bar: volume · text: filled/needs)</span></h3>
         <div id="periodBars" class="space-y-1.5"></div>
       </div>
     </div>
@@ -1409,6 +1438,17 @@
         <label for="statsDept" class="sr-only">Filter analytics by department</label>
         <select id="statsDept" aria-label="Filter analytics by department" class="w-full sm:w-auto border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
           <option value="">All departments</option>
+        </select>
+      </div>
+      <div class="w-full sm:w-auto md:hidden">
+        <label for="statsMobileSort" class="sr-only">Sort teachers by</label>
+        <select id="statsMobileSort" aria-label="Sort teachers by" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+          <option value="total:desc">Sort: Coverages YTD (High → Low)</option>
+          <option value="total:asc">Sort: Coverages YTD (Low → High)</option>
+          <option value="last30:desc">Sort: Last 30 Days (High → Low)</option>
+          <option value="name:asc">Sort: Teacher Name (A → Z)</option>
+          <option value="department:asc">Sort: Department (A → Z)</option>
+          <option value="lastDate:desc">Sort: Most Recent Coverage</option>
         </select>
       </div>
       <label for="statsHideZero" class="text-sm text-slate-600 flex items-center gap-2">
@@ -1728,7 +1768,7 @@
     <button type="button" role="tab" id="settingsSubtabBtn_email" aria-selected="true" aria-controls="settingsSubpanel_email" tabindex="0" data-action="settings-subtab" data-subtab="email" class="settings-subtab-btn px-3.5 py-2 rounded-lg bg-indigo-600 text-white shadow-2xs transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"><span aria-hidden="true">📧</span> <span>School, Bell &amp; Email</span></button>
     <button type="button" role="tab" id="settingsSubtabBtn_access" aria-selected="false" aria-controls="settingsSubpanel_access" tabindex="-1" data-action="settings-subtab" data-subtab="access" class="settings-subtab-btn px-3.5 py-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"><span aria-hidden="true">🔐</span> <span>Access, Sign-In &amp; Guests</span></button>
     <button type="button" role="tab" id="settingsSubtabBtn_chips" aria-selected="false" aria-controls="settingsSubpanel_chips" tabindex="-1" data-action="settings-subtab" data-subtab="chips" class="settings-subtab-btn px-3.5 py-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"><span aria-hidden="true">🎨</span> <span>Legend, Chips &amp; Rules</span></button>
-    <button type="button" role="tab" id="settingsSubtabBtn_outbox" aria-selected="false" aria-controls="settingsSubpanel_outbox" tabindex="-1" data-action="settings-subtab" data-subtab="outbox" class="settings-subtab-btn px-3.5 py-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"><span aria-hidden="true">📬</span> <span>Outbox &amp; Queue</span> <span id="settingsQueueBadge" class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">0 Queued</span></button>
+    <button type="button" role="tab" id="settingsSubtabBtn_outbox" aria-selected="false" aria-controls="settingsSubpanel_outbox" tabindex="-1" data-action="settings-subtab" data-subtab="outbox" class="settings-subtab-btn px-3.5 py-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"><span aria-hidden="true">📬</span> <span>Outbox &amp; Queue</span> <span id="settingsQueueBadge" class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 whitespace-nowrap shrink-0">0 Queued</span></button>
     <button type="button" role="tab" id="settingsSubtabBtn_health" aria-selected="false" aria-controls="settingsSubpanel_health" tabindex="-1" data-action="settings-subtab" data-subtab="health" class="settings-subtab-btn px-3.5 py-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"><span aria-hidden="true">🩺</span> <span>System Health &amp; Maintenance</span></button>
   </div>
 
@@ -2081,14 +2121,14 @@
   </div>
 
   <!-- SUBPANEL 3: Live Outbox & Queue Audit Log -->
-  <div id="settingsSubpanel_outbox" role="tabpanel" aria-labelledby="settingsSubtabBtn_outbox" class="space-y-5">
+  <div id="settingsSubpanel_outbox" role="tabpanel" aria-labelledby="settingsSubtabBtn_outbox" class="hidden space-y-5">
     <!-- SECTION 5: Live Pending Email Queue & Outbox Audit Log -->
     <div id="settingsOutboxSection" class="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
       <div class="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+          <h3 class="text-sm font-bold text-slate-900 flex flex-wrap items-center gap-2">
             <span>5. Live Pending Email Queue &amp; Outbox Audit Log</span>
-            <span id="settingsOutboxQueueBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-900">0 Queued</span>
+            <span id="settingsOutboxQueueBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-900 whitespace-nowrap shrink-0">0 Queued</span>
           </h3>
           <p class="text-xs text-slate-500 mt-0.5">
             Inspect pending debounced notifications and review every <code class="font-mono text-[11px]">DRY_RUN</code>, <code class="font-mono text-[11px]">QUEUED</code>, <code class="font-mono text-[11px]">SUPERSEDED</code>, and <code class="font-mono text-[11px]">SENT</code> message.
@@ -2126,10 +2166,10 @@
     <div id="settingsUpdateAssistantCard" class="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+          <h3 class="text-sm font-bold text-slate-900 flex flex-wrap items-center gap-2">
             <span>🚀 Portal Version &amp; Easy Update Assistant</span>
-            <span id="settingsInstalledVersionBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-900 border border-indigo-200">v1.1.0</span>
-            <span id="settingsSchemaSyncBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">✓ Schema Up-to-Date</span>
+            <span id="settingsInstalledVersionBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-900 border border-indigo-200 whitespace-nowrap shrink-0">v1.1.0</span>
+            <span id="settingsSchemaSyncBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 whitespace-nowrap shrink-0">✓ Schema Up-to-Date</span>
           </h3>
           <p class="text-xs text-slate-500 mt-0.5">Stay up-to-date with non-destructive, 1-click zero-data-loss releases.</p>
         </div>
@@ -2631,7 +2671,7 @@
           </select>
         </div>
 
-        <div id="importDiffContainer" class="space-y-3 max-h-72 overflow-y-auto pr-1"></div>
+        <div id="importDiffContainer" class="space-y-3"></div>
       </div>
     </div>
 
@@ -3026,32 +3066,25 @@
   }
 
   function askConfirm(title, html, confirmLabel, danger) {
-    return openModal({
-      title, body: html,
-      buttons: [
-        { label: 'Cancel', value: false },
-        { label: confirmLabel || 'Confirm', value: true, cls: danger ? 'bg-red-600 text-white hover:bg-red-500' : 'bg-blue-600 text-white hover:bg-blue-500' }
-      ]
-    });
+    return openModal({ title, body: html, buttons: [
+      { label: 'Cancel', value: false },
+      { label: confirmLabel || 'Confirm', value: true, cls: danger ? 'bg-red-600 text-white hover:bg-red-500' : 'bg-blue-600 text-white hover:bg-blue-500' }
+    ] });
   }
 
-  async function askPrompt(title, descriptionHtml, placeholder, confirmLabel) {
-    const ok = await openModal({
-      title,
-      body: `
-        <div class="space-y-3">
-          <div class="text-xs text-slate-600">${descriptionHtml}</div>
-          <div>
-            <label for="modalPromptInput" class="sr-only">Reason or note</label>
-            <textarea id="modalPromptInput" rows="3" placeholder="${esc(placeholder || 'Enter reason…')}" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
-          </div>
-        </div>
-      `,
-      buttons: [
-        { label: 'Cancel', value: false },
-        { label: confirmLabel || 'Submit', value: true, cls: 'bg-indigo-600 text-white hover:bg-indigo-500' }
-      ]
-    });
+  async function askPrompt(title, descriptionHtml, placeholder, confirmLabel, opts) {
+    const validate = () => {
+      if (!(opts && opts.required)) return true;
+      const el = $('modalPromptInput'), err = $('modalPromptError');
+      if (el && el.value.trim()) return true;
+      const msg = (opts && opts.requiredMessage) || 'Please enter a reason.';
+      if (err) { err.textContent = '⚠️ ' + msg; err.classList.remove('hidden'); }
+      if (el) { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', 'modalPromptError'); el.classList.add('border-red-500', 'ring-2', 'ring-red-500/40'); el.focus(); }
+      showBanner(msg, 'warn');
+      return false;
+    };
+    const body = `<div class="space-y-3"><div class="text-xs text-slate-600">${descriptionHtml}</div><div><label for="modalPromptInput" class="sr-only">Reason or note</label><textarea id="modalPromptInput" rows="3" aria-invalid="false" placeholder="${esc(placeholder || 'Enter reason…')}" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea><p id="modalPromptError" class="hidden mt-1.5 text-xs font-semibold text-red-600"></p></div></div>`;
+    const ok = await openModal({ title, body, buttons: [{ label: 'Cancel', value: false }, { label: confirmLabel || 'Submit', value: true, cls: 'bg-indigo-600 text-white hover:bg-indigo-500', validate }] });
     if (!ok) return null;
     const el = $('modalPromptInput');
     return el ? el.value.trim() : '';
@@ -3059,6 +3092,7 @@
 
   // ------------------------------------------------------------------ tabs & nav
   function switchTab(tabId) {
+    if (document.body && document.body.removeAttribute) document.body.removeAttribute('data-print-preview');
     if (!RBAC.canViewTab(tabId)) {
       showBanner('Access Denied: You do not have permission to access that section.', 'error');
       return;
@@ -3275,14 +3309,21 @@
 
   registerActions({
     'modal-btn': btn => {
-      if (modalResolver) {
-        const idx = parseInt(btn.dataset.index, 10);
-        const val = modalResolver.buttons[idx] ? modalResolver.buttons[idx].value : false;
-        closeModal(val);
-      }
+      if (!modalResolver) return;
+      const b = modalResolver.buttons[parseInt(btn.dataset.index, 10)];
+      if (b && typeof b.validate === 'function' && !b.validate()) return;
+      closeModal(b ? b.value : false);
     },
     'switch-tab': btn => switchTab(btn.dataset.tab)
   }, { busySafe: true });
+  registerInputHandlers({
+    modalPromptInput: el => {
+      if (!el.value.trim()) return;
+      el.setAttribute('aria-invalid', 'false'); el.removeAttribute('aria-describedby');
+      el.classList.remove('border-red-500', 'ring-2', 'ring-red-500/40');
+      if ($('modalPromptError')) $('modalPromptError').classList.add('hidden');
+    }
+  });
 
   registerEscapeHandler(() => {
     if ($('modal').classList.contains('hidden')) return false;
@@ -4584,13 +4625,10 @@
       'Request Coverage Release (Admin Approval Required)',
       `You are currently scheduled to cover <b>${esc(slot.absentTeacher)}&#39;s ${esc(slot.periodLabel)}</b> (${esc(slot.location)}) on ${esc(fmtDate(slot.dateStr))}.<br/><br/>Please enter the reason you need to be released so an administrator can review and re-assign the class:`,
       'e.g. Emergency IEP parent meeting, medical appointment, schedule conflict…',
-      'Submit Release Request'
+      'Submit Release Request',
+      { required: true, requiredMessage: 'Please enter a reason to request a coverage release.' }
     );
-    if (reason === null) return;
-    if (!reason) {
-      showBanner('Please enter a reason to request a coverage release.', 'warn');
-      return;
-    }
+    if (!reason) return;
     withBusy(async () => {
       handleResult(await run('requestSlotRelease', offerId, reason));
     });
@@ -5675,7 +5713,7 @@
                 return `<tr id="autoPlanRow_${idx}" class="bg-amber-50/40">
                   <td data-label="Apply" class="px-3 py-2.5 text-center"><input type="checkbox" disabled aria-label="No candidates available for ${esc(it.periodLabel)} (${esc(it.absentTeacher)})" class="rounded border-slate-300" /></td>
                   <td data-label="Period" class="px-3 py-2.5 font-bold text-slate-800">${esc(it.periodLabel)}</td>
-                  <td data-label="Absent Teacher" class="px-3 py-2.5"><div class="font-semibold text-slate-800" data-tooltip="${esc(staffRoleTooltip(it.absentTeacher))}">${esc(it.absentTeacher)}</div><div class="text-[11px] text-slate-500">${esc(it.location)}</div></td>
+                  <td data-label="Absent Teacher" data-stack="full" class="px-3 py-2.5"><div class="font-semibold text-slate-800" data-tooltip="${esc(staffRoleTooltip(it.absentTeacher))}">${esc(it.absentTeacher)}</div><div class="text-[11px] text-slate-500">${esc(it.location)}</div></td>
                   <td colspan="2" data-label="Status" data-stack="full" class="px-3 py-2.5 text-amber-800 font-medium">No conflict-free staff available during ${esc(it.periodLabel)} — use manual Assign… for double-book override.</td>
                 </tr>`;
               }
@@ -5687,7 +5725,7 @@
                   <input type="checkbox" class="auto-plan-check rounded border-slate-300 text-indigo-600" data-index="${idx}" data-offer="${esc(it.offerId)}" aria-label="Include ${esc(it.periodLabel)} (${esc(it.absentTeacher)}) in auto-schedule plan" ${isChecked ? 'checked' : ''} />
                 </td>
                 <td data-label="Period" class="px-3 py-2.5 align-middle font-bold text-slate-800 whitespace-nowrap">${esc(it.periodLabel)}</td>
-                <td data-label="Absent Teacher" class="px-3 py-2.5 align-middle">
+                <td data-label="Absent Teacher" data-stack="full" class="px-3 py-2.5 align-middle">
                   <div class="font-semibold text-slate-900" data-tooltip="${esc(staffRoleTooltip(it.absentTeacher))}">${esc(it.absentTeacher)}</div>
                   <div class="text-[11px] text-slate-500">${esc(it.location)}</div>
                 </td>
@@ -5736,7 +5774,7 @@
     const chosenRun = runWithTarget.length ? runWithTarget : maxRun;
     return {
       streakLen: chosenRun.length,
-      rangeLabel: chosenRun.length ? `P${chosenRun[0]}–P${chosenRun[chosenRun.length - 1]}` : ''
+      rangeLabel: chosenRun.length ? `${periodShort(chosenRun[0])}–${periodShort(chosenRun[chosenRun.length - 1])}` : ''
     };
   }
 
@@ -6062,8 +6100,8 @@
 
     if (!email) {
       box.innerHTML = absencePlaceholderText(dateStr);
-      postBtn.disabled = true;
       ABSENCE = null;
+      updatePostAbsenceBtn();
       return;
     }
 
@@ -6126,8 +6164,8 @@
     $('absenceTeacher').value = '';
     if ($('absenceCoverageNote')) $('absenceCoverageNote').value = '';
     $('absencePeriods').innerHTML = absencePlaceholderText();
-    $('postAbsenceBtn').disabled = true;
     ABSENCE = null;
+    updatePostAbsenceBtn();
     if (!silent) showBanner('Absence reporting form reset.', 'info');
   }
 
@@ -6165,7 +6203,7 @@
         <span class="text-xs font-semibold uppercase text-slate-600">Select periods needing coverage on ${esc(fmtDate(data.dateStr))}:</span>
         ${wkDay ? `<span class="chip bg-amber-100 text-amber-900 text-[10px] font-semibold">📅 Weekend (${esc(wkDay)})</span>` : ''}
       </div>
-      <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+      <div class="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-5 gap-2">
         ${data.periods.map(p => {
           const disabled = p.alreadyPosted;
           const checked = p.defaultSelected;
@@ -6193,7 +6231,8 @@
 
   function updatePostAbsenceBtn() {
     const checks = document.querySelectorAll('.absence-check:checked');
-    $('postAbsenceBtn').disabled = checks.length === 0;
+    $('postAbsenceBtn').disabled = !ABSENCE || checks.length === 0;
+    document.querySelectorAll('[data-action="absence-select"]').forEach(btn => { btn.disabled = !ABSENCE; });
   }
 
   async function postTeacherAbsence() {
@@ -6714,14 +6753,14 @@
     const activeNumbered = Array.from({ length: maxP }, (_, i) => String(i + 1));
     const colSpan = (canManage ? 1 : 0) + 2 + (bCycle.includeHomeroom ? 1 : 0) + maxP;
     $('schedMatrixBody').innerHTML = filtered.length ? filtered.map(t => `<tr class="group hover:bg-slate-50/80 transition-colors">
-      <td class="px-3.5 py-2.5 align-middle font-medium sticky left-0 bg-white group-hover:bg-slate-50 z-10 border-r border-slate-200 sticky-col-shadow">
-        <div class="flex flex-wrap items-center gap-1.5">
-          <span class="text-slate-900 font-semibold" data-tooltip="${esc(staffRoleTooltip(t.email || t.name, t))}">${esc(t.name)}</span>
+      <td class="px-3.5 py-2.5 align-middle font-medium sticky left-0 bg-white group-hover:bg-slate-50 z-10 border-r border-slate-200 sticky-col-shadow overflow-hidden">
+        <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+          <span class="text-slate-900 font-semibold truncate max-w-full" data-tooltip="${esc(staffRoleTooltip(t.email || t.name, t))}">${esc(t.name)}</span>
           ${(t.role === 'SUB' || t.subSchedule) ? `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 text-[9px] font-bold uppercase" data-tooltip="${esc('Substitute — In building: ' + (t.subSchedule ? t.subSchedule.daysLabel : 'Mon–Fri') + (t.subSchedule && t.subSchedule.note ? ' (' + t.subSchedule.note + ')' : ''))}">Sub · ${esc(t.subSchedule ? t.subSchedule.daysLabel : 'Mon–Fri')}</span>` : ''}
           ${t.role === 'ADMIN' ? '<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[9px] font-bold uppercase">Admin</span>' : ''}
           ${t.exemption && t.exemption.state === 'ACTIVE' ? `<span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[9px] font-bold uppercase" data-tooltip="${esc(t.exemption.label + (t.exemption.reason ? ': ' + t.exemption.reason : ''))}">Exempt</span>` : ''}
         </div>
-        <div class="text-[10px] text-slate-500 font-mono">${esc(typeof formatDisplayEmail === 'function' ? formatDisplayEmail(t.email) : t.email)}</div>
+        <div class="text-[10px] text-slate-500 font-mono truncate">${esc(typeof formatDisplayEmail === 'function' ? formatDisplayEmail(t.email) : t.email)}</div>
       </td>
       <td class="px-3 py-2.5 align-middle text-slate-600 font-medium border-r border-slate-100">${esc(t.department)}</td>
       ${bCycle.includeHomeroom ? `<td class="px-2.5 py-2.5 align-middle text-center border-r border-slate-100 ${t.homeroom ? 'bg-slate-50/90 font-semibold text-slate-800' : 'text-slate-300'}">${t.homeroom ? esc(t.homeroom) : '—'}</td>` : ''}
@@ -7327,12 +7366,12 @@
       const pct = Math.round((p.needs / maxPeriod) * 100);
       const fillPct = p.needs ? Math.round((p.filled / p.needs) * 100) : 0;
       return `
-        <div class="flex items-center gap-2 text-xs">
+        <div class="flex items-center gap-2 text-xs" data-tooltip="${esc(p.label)}: ${p.needs} total needs (${p.filled} filled, ${fillPct}%) vs peak ${maxPeriod} needs">
           <span class="w-16 font-medium text-slate-600 truncate">${esc(p.label)}</span>
           <div class="flex-1 bg-slate-100 rounded-full h-3 overflow-hidden">
             <div class="bg-indigo-600 h-3 rounded-full" style="width:${pct}%"></div>
           </div>
-          <span class="w-20 text-right text-slate-500 text-[11px]">${p.filled}/${p.needs} (${fillPct}%)</span>
+          <span class="w-24 text-right text-slate-500 text-[11px] whitespace-nowrap">${p.filled}/${p.needs} (${fillPct}%)</span>
         </div>
       `;
     }).join('');
@@ -7396,14 +7435,7 @@
       : '<tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">No matching teachers.</td></tr>';
   }
 
-  function handleSortStats(sortKey) {
-    if (!sortKey) return;
-    if (statsSort.key === sortKey) {
-      statsSort.dir = statsSort.dir === 'asc' ? 'desc' : 'asc';
-    } else {
-      statsSort.key = sortKey;
-      statsSort.dir = (sortKey === 'name' || sortKey === 'department') ? 'asc' : 'desc';
-    }
+  function syncSortUiIndicators() {
     document.querySelectorAll('[data-action="sort-stats"]').forEach(b => {
       const th = b.closest('th');
       const icon = b.querySelector('[aria-hidden="true"]');
@@ -7415,6 +7447,23 @@
         if (icon) icon.textContent = '↕';
       }
     });
+    const mob = $('statsMobileSort');
+    const val = `${statsSort.key}:${statsSort.dir}`;
+    if (mob && Array.from(mob.options).some(o => o.value === val)) mob.value = val;
+  }
+
+  function handleSortStats(sortKey, explicitDir) {
+    if (!sortKey) return;
+    if (explicitDir) {
+      statsSort.key = sortKey;
+      statsSort.dir = explicitDir;
+    } else if (statsSort.key === sortKey) {
+      statsSort.dir = statsSort.dir === 'asc' ? 'desc' : 'asc';
+    } else {
+      statsSort.key = sortKey;
+      statsSort.dir = (sortKey === 'name' || sortKey === 'department') ? 'asc' : 'desc';
+    }
+    syncSortUiIndicators();
     renderAnalyticsTeachers();
   }
 
@@ -7424,7 +7473,11 @@
 
   registerChangeHandlers({
     statsDept: () => renderAnalyticsTeachers(),
-    statsHideZero: () => renderAnalyticsTeachers()
+    statsHideZero: () => renderAnalyticsTeachers(),
+    statsMobileSort: target => {
+      const parts = String(target.value || '').split(':');
+      if (parts[0]) handleSortStats(parts[0], parts[1] || 'desc');
+    }
   });
 
   registerInputHandlers({
@@ -7513,7 +7566,7 @@
         <td data-label="Target" class="px-4 py-2.5 font-sans font-medium text-slate-800"><span data-tooltip="${esc(staffRoleTooltip(ev.absentTeacher))}">${esc(ev.absentTeacher)}</span></td>
         <td data-label="Details" data-stack="full" class="px-4 py-2.5 font-sans text-slate-600">${esc(ev.location)}</td>
         <td data-label="Action" class="px-4 py-2.5 font-sans"><span class="px-2 py-0.5 rounded border text-[10px] font-bold tracking-wide whitespace-nowrap inline-block ${meta.cls}">${esc(meta.label || ev.action)}</span></td>
-        <td data-label="Actor" class="px-4 py-2.5 font-sans"><span class="font-medium" data-tooltip="${esc(staffRoleTooltip(ev.actorEmail || ev.actorName))}">${esc(ev.actorName)}</span> <span class="text-slate-500">(${esc(ev.actorEmail)})</span></td>
+        <td data-label="Actor" data-stack="full" class="px-4 py-2.5 font-sans"><span class="font-medium" data-tooltip="${esc(staffRoleTooltip(ev.actorEmail || ev.actorName))}">${esc(ev.actorName)}</span> <span class="text-slate-500 text-xs font-mono break-all">(${esc(ev.actorEmail)})</span></td>
         <td data-label="Offer ID" class="px-4 py-2.5 text-slate-500 truncate sm:max-w-[140px]" title="${esc(ev.offerId)}">${esc(ev.offerId)}</td>
       </tr>`;
     }).join('') : '<tr><td colspan="8" class="px-4 py-6 text-center text-slate-500 font-sans">No matching events in this category.</td></tr>';
@@ -8120,7 +8173,7 @@
     if (!kpiEl) {
       kpiEl = document.createElement('div');
       kpiEl.id = 'printMasterKpiBar';
-      kpiEl.className = 'grid grid-cols-4 gap-3 mb-5';
+      kpiEl.className = 'grid grid-cols-2 sm:grid-cols-4 print:grid-cols-4 gap-3 mb-5';
       const tableEl = masterSheet.querySelector('table');
       if (tableEl && tableEl.parentNode === masterSheet) {
         masterSheet.insertBefore(kpiEl, tableEl);
@@ -8131,8 +8184,25 @@
     return kpiEl;
   }
 
+  function openPrintPreview_(mode, titleText) {
+    document.body.setAttribute('data-print-mode', mode);
+    document.body.setAttribute('data-print-preview', '1');
+    if ($('printPreviewTitle')) $('printPreviewTitle').textContent = titleText || 'Print Preview';
+    togglePrintMenu(true);
+    if (typeof window.scrollTo === 'function') window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function closePrintPreview() {
+    document.body.removeAttribute('data-print-preview');
+    document.body.removeAttribute('data-print-mode');
+  }
+
+  function triggerBrowserPrint() {
+    setTimeout(() => window.print(), 20);
+  }
+
   // Print Handlers
-  function printMasterSheet() {
+  function printMasterSheet(previewOnly) {
     const s = STATE;
     if (!s) return;
     const viewDate = selectedDate || s.today;
@@ -8225,11 +8295,15 @@
       `;
     }).join('') : '<tr><td colspan="6" class="p-4 text-center">No coverage recorded for this date.</td></tr>';
 
-    document.body.setAttribute('data-print-mode', 'master');
-    window.print();
+    if (previewOnly) {
+      openPrintPreview_('master', `Daily Coverage Master Sheet · ${fmtFullPrintDate(viewDate)}`);
+    } else {
+      document.body.setAttribute('data-print-mode', 'master');
+      window.print();
+    }
   }
 
-  function printSubSlips() {
+  function printSubSlips(previewOnly) {
     const s = STATE;
     if (!s) return;
     const viewDate = selectedDate || s.today;
@@ -8272,7 +8346,7 @@
 
       return `
         <div class="print-slip-card border-2 border-dashed border-slate-400 p-4 rounded-lg bg-white mb-5">
-          <div class="flex justify-between items-start border-b-2 border-slate-800 pb-2 mb-3">
+          <div class="flex flex-wrap justify-between items-start gap-2 border-b-2 border-slate-800 pb-2 mb-3">
             <div>
               <div class="text-[10px] font-bold uppercase tracking-widest text-slate-500">${esc(schoolName)} · Official Sub Slip #${esc(idx + 1)}</div>
               <h2 class="font-black text-base text-slate-900 uppercase tracking-wide">Class Coverage Assignment &amp; Verification</h2>
@@ -8283,11 +8357,11 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-2 gap-3 text-xs mb-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-3 text-xs mb-3">
             <div class="border border-slate-300 rounded p-2">
               <span class="text-slate-500 uppercase font-bold text-[10px] block">Covering Teacher &amp; Dept:</span>
               <div class="text-sm font-bold text-slate-900">${esc(sl.coveringName)}</div>
-              <div class="text-[11px] text-slate-600">${esc(ctx.department || 'Staff')} (${esc(sl.coveringEmail || 'Verified')})</div>
+              <div class="text-[11px] text-slate-600 break-words">${esc(ctx.department || 'Staff')} (${esc(sl.coveringEmail || 'Verified')})</div>
             </div>
             <div class="border border-slate-300 rounded p-2">
               <span class="text-slate-500 uppercase font-bold text-[10px] block">Absent Teacher &amp; Room / Course:</span>
@@ -8299,7 +8373,7 @@
 
           <div class="border border-slate-300 rounded p-2 mb-3 bg-slate-50 text-[11px]">
             <div class="font-bold uppercase text-[10px] text-slate-600 mb-1">Covering Teacher Schedule Transition Context (from Master_Schedule):</div>
-            <div class="grid grid-cols-3 gap-2">
+            <div class="grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-2">
               <div><span class="font-semibold text-slate-500">Previous:</span> <span class="font-medium text-slate-900">${esc(ctx.prevPeriod)}</span></div>
               <div><span class="font-semibold text-slate-500">This Period (${esc(periodShort(sl.period))}):</span> <span class="font-medium text-slate-900">${esc(ctx.currentSchedule)}</span></div>
               <div><span class="font-semibold text-slate-500">Next:</span> <span class="font-medium text-slate-900">${esc(ctx.nextPeriod)}</span></div>
@@ -8311,12 +8385,12 @@
             <div class="h-8 border-b border-dotted border-slate-300"></div>
           </div>
 
-          <div class="pt-2 border-t border-slate-300 flex justify-between items-end text-[10px] text-slate-600">
-            <div>
-              <div class="font-mono">Fencing Token: ${esc(sl.offerId)}</div>
+          <div class="pt-2 border-t border-slate-300 flex flex-wrap justify-between items-end gap-2 text-[10px] text-slate-600">
+            <div class="min-w-0">
+              <div class="font-mono break-all">Fencing Token: ${esc(sl.offerId)}</div>
               <div>Date: ${esc(sl.dateStr)} · Return signed slip to Main Office for payroll credit.</div>
             </div>
-            <div class="text-right space-x-4">
+            <div class="text-right flex flex-wrap gap-x-4 gap-y-1">
               <span>Covering Teacher Signature: _______________________</span>
               <span>Time: __________</span>
             </div>
@@ -8325,8 +8399,12 @@
       `;
     }).join('');
 
-    document.body.setAttribute('data-print-mode', 'slips');
-    window.print();
+    if (previewOnly) {
+      openPrintPreview_('slips', `Teacher Sub Slips (${covered.length}) · ${fmtFullPrintDate(viewDate)}`);
+    } else {
+      document.body.setAttribute('data-print-mode', 'slips');
+      window.print();
+    }
   }
 
   /**
@@ -8389,19 +8467,27 @@
   }
 
   // ------------------------------------------------------------------ UI event registrations
-  registerActions({
-    'print-master': () => printMasterSheet(),
-    'print-slips': () => printSubSlips(),
-    'export-csv': () => exportCoverageCsv()
-  });
+  registerActions({ 'export-csv': () => exportCoverageCsv() });
   // The document click dispatcher (ClientInit.html) auto-closes the print menu for every other action.
-  registerActions({ 'toggle-print-menu': () => togglePrintMenu(false) }, { busySafe: true, noBusyDim: true });
+  registerActions({
+    'print-master': () => printMasterSheet(true),
+    'print-slips': () => printSubSlips(true),
+    'toggle-print-menu': () => togglePrintMenu(false),
+    'close-print-preview': () => closePrintPreview(),
+    'trigger-browser-print': () => triggerBrowserPrint()
+  }, { busySafe: true, noBusyDim: true });
 
   registerEscapeHandler(() => {
-    if ($('printDropdown').classList.contains('hidden')) return false;
-    togglePrintMenu(true);
-    $('printMenuBtn').focus();
-    return true;
+    if ($('printDropdown') && !$('printDropdown').classList.contains('hidden')) {
+      togglePrintMenu(true);
+      if ($('printMenuBtn')) $('printMenuBtn').focus();
+      return true;
+    }
+    if (document.body.getAttribute('data-print-preview') === '1') {
+      closePrintPreview();
+      return true;
+    }
+    return false;
   }, 80);
 </script>
 
@@ -8520,7 +8606,7 @@
     if (nonRosterBox) {
       if (nonRoster.length) {
         nonRosterBox.classList.remove('hidden');
-        nonRosterBox.innerHTML = `<div class="flex flex-wrap items-center gap-2 text-xs"><span class="font-bold text-slate-700">External / Non-Roster Admins (${nonRoster.length}):</span>${nonRoster.map(a => `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-950"><span class="font-semibold">${esc(a.name || a.email)}</span><span class="font-mono text-[11px] text-indigo-700">(${esc(a.email)})</span>${(a.adminSources || a.sources || []).map(src => `<span class="px-1.5 py-0.2 rounded bg-white text-slate-600 text-[10px] border border-slate-200">${esc(src)}</span>`).join('')}${(a.canRevokeAdmin || a.removable) ? `<button type="button" data-action="perm-revoke-admin" data-email="${esc(a.email)}" class="ml-1 text-red-600 hover:underline font-bold text-[11px]">Revoke</button>` : `<span class="ml-1 text-[10px] text-slate-400" ${a.revokeBlockedReason ? `data-tooltip="${esc(a.revokeBlockedReason)}"` : ''}>🔒</span>`}</span>`).join('')}</div>`;
+        nonRosterBox.innerHTML = `<div class="flex flex-wrap items-center gap-2 text-xs min-w-0"><span class="font-bold text-slate-700">External / Non-Roster Admins (${nonRoster.length}):</span>${nonRoster.map(a => `<span class="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-950 max-w-full min-w-0"><span class="font-semibold">${esc(a.name || a.email)}</span><span class="font-mono text-[11px] text-indigo-700 break-all">(${esc(a.email)})</span>${(a.adminSources || a.sources || []).map(src => `<span class="px-1.5 py-0.2 rounded bg-white text-slate-600 text-[10px] border border-slate-200 shrink-0">${esc(src)}</span>`).join('')}${(a.canRevokeAdmin || a.removable) ? `<button type="button" data-action="perm-revoke-admin" data-email="${esc(a.email)}" class="ml-1 text-red-600 hover:underline font-bold text-[11px] shrink-0">Revoke</button>` : `<span class="ml-1 text-[10px] text-slate-400 shrink-0" ${a.revokeBlockedReason ? `data-tooltip="${esc(a.revokeBlockedReason)}"` : ''}>🔒</span>`}</span>`).join('')}</div>`;
       } else {
         nonRosterBox.classList.add('hidden'); nonRosterBox.innerHTML = '';
       }
@@ -8602,7 +8688,7 @@
             <div class="flex items-start justify-between gap-2">
               <div>
                 <div class="font-bold text-slate-900 text-sm flex items-center gap-1.5"><span data-tooltip="${esc(staffRoleTooltip(row.email || row.name, row))}">${esc(row.name)}</span>${row.isCurrentUser ? '<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">You</span>' : ''}</div>
-                <div class="font-mono text-xs text-slate-500">${esc(typeof formatDisplayEmail === 'function' ? formatDisplayEmail(row.email) : row.email)} · ${esc(row.department)}</div>
+                <div class="font-mono text-xs text-slate-500 break-words">${esc(typeof formatDisplayEmail === 'function' ? formatDisplayEmail(row.email) : row.email)} · ${esc(row.department)}</div>
               </div>
               ${roleBadge(row)}
             </div>
@@ -8698,7 +8784,7 @@
       applyExemptPreset('7d');
     }
     syncExemptDayButtons();
-    drawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    drawer.scrollIntoView({ behavior: 'smooth', block: 'start' });
     if (!window.isTouchUi || !window.isTouchUi()) (email ? reasonEl : sel).focus();
   }
 
@@ -8845,7 +8931,7 @@
     ACTIVE_SETTINGS_SUBTAB = subtab || 'email';
     ['email', 'access', 'chips', 'outbox', 'health'].forEach(name => {
       const panel = $('settingsSubpanel_' + name);
-      if (panel) panel.classList.toggle('hidden', name !== ACTIVE_SETTINGS_SUBTAB && !(name === 'outbox' && ACTIVE_SETTINGS_SUBTAB === 'email'));
+      if (panel) panel.classList.toggle('hidden', name !== ACTIVE_SETTINGS_SUBTAB);
       const btn = $('settingsSubtabBtn_' + name);
       if (btn) {
         const isActive = name === ACTIVE_SETTINGS_SUBTAB;

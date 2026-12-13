@@ -163,7 +163,7 @@
                 return `<tr id="autoPlanRow_${idx}" class="bg-amber-50/40">
                   <td data-label="Apply" class="px-3 py-2.5 text-center"><input type="checkbox" disabled aria-label="No candidates available for ${esc(it.periodLabel)} (${esc(it.absentTeacher)})" class="rounded border-slate-300" /></td>
                   <td data-label="Period" class="px-3 py-2.5 font-bold text-slate-800">${esc(it.periodLabel)}</td>
-                  <td data-label="Absent Teacher" class="px-3 py-2.5"><div class="font-semibold text-slate-800" data-tooltip="${esc(staffRoleTooltip(it.absentTeacher))}">${esc(it.absentTeacher)}</div><div class="text-[11px] text-slate-500">${esc(it.location)}</div></td>
+                  <td data-label="Absent Teacher" data-stack="full" class="px-3 py-2.5"><div class="font-semibold text-slate-800" data-tooltip="${esc(staffRoleTooltip(it.absentTeacher))}">${esc(it.absentTeacher)}</div><div class="text-[11px] text-slate-500">${esc(it.location)}</div></td>
                   <td colspan="2" data-label="Status" data-stack="full" class="px-3 py-2.5 text-amber-800 font-medium">No conflict-free staff available during ${esc(it.periodLabel)} — use manual Assign… for double-book override.</td>
                 </tr>`;
               }
@@ -175,7 +175,7 @@
                   <input type="checkbox" class="auto-plan-check rounded border-slate-300 text-indigo-600" data-index="${idx}" data-offer="${esc(it.offerId)}" aria-label="Include ${esc(it.periodLabel)} (${esc(it.absentTeacher)}) in auto-schedule plan" ${isChecked ? 'checked' : ''} />
                 </td>
                 <td data-label="Period" class="px-3 py-2.5 align-middle font-bold text-slate-800 whitespace-nowrap">${esc(it.periodLabel)}</td>
-                <td data-label="Absent Teacher" class="px-3 py-2.5 align-middle">
+                <td data-label="Absent Teacher" data-stack="full" class="px-3 py-2.5 align-middle">
                   <div class="font-semibold text-slate-900" data-tooltip="${esc(staffRoleTooltip(it.absentTeacher))}">${esc(it.absentTeacher)}</div>
                   <div class="text-[11px] text-slate-500">${esc(it.location)}</div>
                 </td>
@@ -224,7 +224,7 @@
     const chosenRun = runWithTarget.length ? runWithTarget : maxRun;
     return {
       streakLen: chosenRun.length,
-      rangeLabel: chosenRun.length ? `P${chosenRun[0]}–P${chosenRun[chosenRun.length - 1]}` : ''
+      rangeLabel: chosenRun.length ? `${periodShort(chosenRun[0])}–${periodShort(chosenRun[chosenRun.length - 1])}` : ''
     };
   }
 

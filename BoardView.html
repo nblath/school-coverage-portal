@@ -55,11 +55,11 @@
         <button data-action="post-absence" id="postAbsenceBtn" disabled class="h-9 bg-indigo-600 text-white rounded-lg px-4 text-xs sm:text-sm font-semibold hover:bg-indigo-500 shadow-2xs transition-colors">
           Post Selected Periods
         </button>
-        <button type="button" id="absenceSelectAmBtn" data-action="absence-select" data-mode="am" data-tooltip="Select only morning classes up to the configured Half-Day cutoff" class="px-2 py-1 rounded bg-amber-50 text-amber-900 border border-amber-200 text-xs font-semibold hover:bg-amber-100">🌅 AM Half (HR–P4)</button>
-        <button type="button" id="absenceSelectPmBtn" data-action="absence-select" data-mode="pm" data-tooltip="Select only afternoon classes after the configured Half-Day cutoff" class="px-2 py-1 rounded bg-indigo-50 text-indigo-900 border border-indigo-200 text-xs font-semibold hover:bg-indigo-100">🌇 PM Half (P5–P9)</button>
-        <button data-action="absence-select" data-mode="classes" class="text-xs text-slate-600 hover:text-slate-900 font-medium hover:underline">Select classes only</button>
-        <button data-action="absence-select" data-mode="none" class="text-xs text-slate-600 hover:text-slate-900 font-medium hover:underline">Clear selection</button>
-        <button data-action="cancel-absence" class="text-xs text-red-600 hover:underline font-medium ml-auto">Cancel</button>
+        <button type="button" id="absenceSelectAmBtn" data-action="absence-select" data-mode="am" disabled data-tooltip="Select only morning classes up to the configured Half-Day cutoff" class="px-2 py-1 rounded bg-amber-50 text-amber-900 border border-amber-200 text-xs font-semibold hover:bg-amber-100">🌅 AM Half (HR–P4)</button>
+        <button type="button" id="absenceSelectPmBtn" data-action="absence-select" data-mode="pm" disabled data-tooltip="Select only afternoon classes after the configured Half-Day cutoff" class="px-2 py-1 rounded bg-indigo-50 text-indigo-900 border border-indigo-200 text-xs font-semibold hover:bg-indigo-100">🌇 PM Half (P5–P9)</button>
+        <button type="button" data-action="absence-select" data-mode="classes" disabled class="text-xs text-slate-600 hover:text-slate-900 font-medium hover:underline">Select classes only</button>
+        <button type="button" data-action="absence-select" data-mode="none" disabled class="text-xs text-slate-600 hover:text-slate-900 font-medium hover:underline">Clear selection</button>
+        <button type="button" data-action="cancel-absence" class="text-xs text-red-600 hover:underline font-medium ml-auto">Cancel</button>
       </div>
     </div>
 
@@ -149,11 +149,12 @@
       <div class="flex flex-wrap items-center gap-2">
         <span id="bulkSelectedCount" class="font-bold text-indigo-950">0 selected</span>
         <span class="text-slate-300">|</span>
+        <button type="button" data-action="bulk-select-filter" data-filter="all" class="text-indigo-700 hover:underline font-semibold">Select All</button>
         <button type="button" data-action="bulk-select-filter" data-filter="open" class="text-indigo-700 hover:underline font-semibold">Select Open</button>
         <button type="button" data-action="bulk-select-filter" data-filter="covered" class="text-indigo-700 hover:underline font-semibold">Select Covered</button>
         <button type="button" data-action="bulk-select-filter" data-filter="none" class="text-slate-600 hover:underline font-medium">Clear</button>
       </div>
-      <div id="bulkActionButtons" class="hidden sm:flex flex-wrap items-center gap-2 w-full sm:w-auto">
+      <div id="bulkActionButtons" class="hidden flex flex-wrap items-center gap-2 w-full sm:w-auto">
         <button type="button" id="bulkAutoScheduleBtn" data-action="bulk-auto-schedule" class="h-8 sm:h-7 bg-indigo-600 text-white px-2.5 rounded-md font-semibold hover:bg-indigo-500 shadow-2xs inline-flex items-center gap-1">
           <span aria-hidden="true">🤖</span> Auto-Schedule Selected
         </button>
@@ -195,10 +196,22 @@
     </div>
   </div>
 
+  <!-- On-Screen Print Preview Controls -->
+  <div id="printPreviewBar" role="region" aria-label="Print Preview Controls" class="no-print hidden bg-slate-900 text-white px-3.5 sm:px-5 py-3 rounded-xl shadow-md flex flex-wrap items-center justify-between gap-2.5">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="px-2 py-0.5 rounded bg-indigo-500/30 border border-indigo-400/40 text-[10px] font-bold uppercase tracking-wider shrink-0">Print Preview</span>
+      <span id="printPreviewTitle" class="text-xs sm:text-sm font-bold truncate">Daily Coverage Master Sheet</span>
+    </div>
+    <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+      <button type="button" data-action="close-print-preview" class="h-9 px-3 rounded-lg border border-slate-600 bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold">← Back to Portal</button>
+      <button type="button" data-action="trigger-browser-print" class="h-9 px-3.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-2xs">🖨️ Send to Printer / PDF</button>
+    </div>
+  </div>
+
   <!-- Hidden Printable Daily Master Sheet -->
-  <div id="printableMasterSheet" class="print-only hidden p-8">
+  <div id="printableMasterSheet" class="print-only hidden p-4 sm:p-8 bg-white rounded-xl border border-slate-200 shadow-xs overflow-x-auto">
     <div class="border-b-2 border-slate-900 pb-4 mb-6">
-      <div class="flex justify-between items-end">
+      <div class="flex flex-wrap justify-between items-end gap-3">
         <div>
           <div id="printMasterSchoolName" class="text-xs font-bold uppercase tracking-widest text-slate-500">School Coverage Portal</div>
           <h2 class="text-2xl font-black uppercase tracking-wider text-slate-900">Daily Coverage Master Sheet</h2>
@@ -223,14 +236,14 @@
       </thead>
       <tbody id="printTableBody"></tbody>
     </table>
-    <div class="mt-8 pt-4 border-t border-slate-300 flex justify-between text-xs text-slate-500">
+    <div class="mt-8 pt-4 border-t border-slate-300 flex flex-wrap justify-between gap-2 text-xs text-slate-500">
       <span id="printMasterFooterSchool">School Coverage Portal · Event-Sourced &amp; Verified</span>
       <span>Administrative Copy</span>
     </div>
   </div>
 
   <!-- Hidden Printable Teacher Sub Slips -->
-  <div id="printableSubSlips" class="print-only hidden p-4">
+  <div id="printableSubSlips" class="print-only hidden p-3 sm:p-4">
     <div id="slipsContainer" class="space-y-6"></div>
   </div>
 </div>

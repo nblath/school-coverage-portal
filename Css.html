@@ -192,10 +192,10 @@
 
   .tab-scroller {
     display: flex; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch;
-    scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding-inline: 1rem;
+    scrollbar-width: none; scroll-padding-inline: 1rem;
   }
   .tab-scroller::-webkit-scrollbar { display: none; }
-  .tab-scroller > * { flex-shrink: 0; scroll-snap-align: start; }
+  .tab-scroller > * { flex-shrink: 0; }
 
   @media (max-width: 1023px) {
     #adminPanels.mobile-collapsed > .admin-intake-grid { display: none; }
@@ -273,7 +273,7 @@
   @media (max-width: 640px) {
     select { max-width: 100%; text-overflow: ellipsis; }
     input:not([type="checkbox"]):not([type="radio"]):not(.date-seg), select, textarea { font-size: 16px; }
-    #tabViewSchedule th.sticky, #tabViewSchedule td.sticky { max-width: 9.25rem; }
+    #tabViewSchedule th.sticky, #tabViewSchedule td.sticky { max-width: 9.5rem; width: 9.5rem; overflow: hidden; }
     #adminViewAsSelect { max-width: none; }
     header .theme-mode-btn { padding-left: 0.45rem; padding-right: 0.45rem; }
     .tab-btn { white-space: nowrap; flex-shrink: 0; }
@@ -282,6 +282,22 @@
     html.kb-open .modal-sheet > div:first-child { padding-top: 0.5rem !important; padding-bottom: 0.5rem !important; }
     html.kb-open #assignFooterStep1 { display: none !important; }
     html.kb-open body:not(.modal-open) { padding-bottom: calc(var(--kb-inset, 0px) + 2.5rem) !important; }
+  }
+
+  @media screen {
+    body[data-print-preview="1"] nav,
+    body[data-print-preview="1"] #tabViewSchedule,
+    body[data-print-preview="1"] #tabViewAnalytics,
+    body[data-print-preview="1"] #tabViewLedger,
+    body[data-print-preview="1"] #tabViewPermissions,
+    body[data-print-preview="1"] #tabViewSettings,
+    body[data-print-preview="1"] #tabViewBoard > :not(#printPreviewBar):not(#printableMasterSheet):not(#printableSubSlips) {
+      display: none !important;
+    }
+    body[data-print-preview="1"] #tabViewBoard { display: block !important; }
+    body[data-print-preview="1"] #printPreviewBar { display: flex !important; }
+    body[data-print-preview="1"][data-print-mode="master"] #printableMasterSheet { display: block !important; }
+    body[data-print-preview="1"][data-print-mode="slips"] #printableSubSlips { display: block !important; }
   }
 
   @media print {

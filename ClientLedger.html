@@ -77,7 +77,7 @@
         <td data-label="Target" class="px-4 py-2.5 font-sans font-medium text-slate-800"><span data-tooltip="${esc(staffRoleTooltip(ev.absentTeacher))}">${esc(ev.absentTeacher)}</span></td>
         <td data-label="Details" data-stack="full" class="px-4 py-2.5 font-sans text-slate-600">${esc(ev.location)}</td>
         <td data-label="Action" class="px-4 py-2.5 font-sans"><span class="px-2 py-0.5 rounded border text-[10px] font-bold tracking-wide whitespace-nowrap inline-block ${meta.cls}">${esc(meta.label || ev.action)}</span></td>
-        <td data-label="Actor" class="px-4 py-2.5 font-sans"><span class="font-medium" data-tooltip="${esc(staffRoleTooltip(ev.actorEmail || ev.actorName))}">${esc(ev.actorName)}</span> <span class="text-slate-500">(${esc(ev.actorEmail)})</span></td>
+        <td data-label="Actor" data-stack="full" class="px-4 py-2.5 font-sans"><span class="font-medium" data-tooltip="${esc(staffRoleTooltip(ev.actorEmail || ev.actorName))}">${esc(ev.actorName)}</span> <span class="text-slate-500 text-xs font-mono break-all">(${esc(ev.actorEmail)})</span></td>
         <td data-label="Offer ID" class="px-4 py-2.5 text-slate-500 truncate sm:max-w-[140px]" title="${esc(ev.offerId)}">${esc(ev.offerId)}</td>
       </tr>`;
     }).join('') : '<tr><td colspan="8" class="px-4 py-6 text-center text-slate-500 font-sans">No matching events in this category.</td></tr>';

@@ -10,7 +10,7 @@
     ACTIVE_SETTINGS_SUBTAB = subtab || 'email';
     ['email', 'access', 'chips', 'outbox', 'health'].forEach(name => {
       const panel = $('settingsSubpanel_' + name);
-      if (panel) panel.classList.toggle('hidden', name !== ACTIVE_SETTINGS_SUBTAB && !(name === 'outbox' && ACTIVE_SETTINGS_SUBTAB === 'email'));
+      if (panel) panel.classList.toggle('hidden', name !== ACTIVE_SETTINGS_SUBTAB);
       const btn = $('settingsSubtabBtn_' + name);
       if (btn) {
         const isActive = name === ACTIVE_SETTINGS_SUBTAB;

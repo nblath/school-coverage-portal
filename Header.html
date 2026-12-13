@@ -74,7 +74,7 @@
       <button data-action="toggle-print-menu" id="printMenuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="printDropdown" class="h-9 border border-slate-300 bg-white text-slate-700 px-2.5 sm:px-3 rounded-lg text-xs sm:text-sm font-medium hover:bg-slate-50 inline-flex items-center gap-1.5 shadow-2xs transition-colors whitespace-nowrap">
         <span aria-hidden="true">🖨️</span> <span class="hidden sm:inline">Print / Export</span><span class="sm:hidden">Print</span> <span aria-hidden="true" class="text-slate-400 text-xs">▾</span>
       </button>
-      <div id="printDropdown" role="menu" aria-labelledby="printMenuBtn" class="hidden fixed inset-x-3 bottom-3 safe-pb sm:inset-x-auto sm:bottom-auto sm:absolute sm:right-0 sm:mt-1.5 sm:w-56 bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-[45] sm:z-30 text-xs">
+      <div id="printDropdown" role="menu" aria-labelledby="printMenuBtn" class="hidden absolute right-0 mt-1.5 w-56 max-w-[calc(100vw-1.5rem)] bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-40 text-xs">
         <button role="menuitem" data-action="print-master" class="w-full text-left px-3.5 py-3 sm:py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700 font-medium">
           <span aria-hidden="true">📋</span> Print Daily Master Sheet
         </button>

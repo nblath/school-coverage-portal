@@ -58,12 +58,12 @@
       const pct = Math.round((p.needs / maxPeriod) * 100);
       const fillPct = p.needs ? Math.round((p.filled / p.needs) * 100) : 0;
       return `
-        <div class="flex items-center gap-2 text-xs">
+        <div class="flex items-center gap-2 text-xs" data-tooltip="${esc(p.label)}: ${p.needs} total needs (${p.filled} filled, ${fillPct}%) vs peak ${maxPeriod} needs">
           <span class="w-16 font-medium text-slate-600 truncate">${esc(p.label)}</span>
           <div class="flex-1 bg-slate-100 rounded-full h-3 overflow-hidden">
             <div class="bg-indigo-600 h-3 rounded-full" style="width:${pct}%"></div>
           </div>
-          <span class="w-20 text-right text-slate-500 text-[11px]">${p.filled}/${p.needs} (${fillPct}%)</span>
+          <span class="w-24 text-right text-slate-500 text-[11px] whitespace-nowrap">${p.filled}/${p.needs} (${fillPct}%)</span>
         </div>
       `;
     }).join('');
@@ -127,14 +127,7 @@
       : '<tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">No matching teachers.</td></tr>';
   }
 
-  function handleSortStats(sortKey) {
-    if (!sortKey) return;
-    if (statsSort.key === sortKey) {
-      statsSort.dir = statsSort.dir === 'asc' ? 'desc' : 'asc';
-    } else {
-      statsSort.key = sortKey;
-      statsSort.dir = (sortKey === 'name' || sortKey === 'department') ? 'asc' : 'desc';
-    }
+  function syncSortUiIndicators() {
     document.querySelectorAll('[data-action="sort-stats"]').forEach(b => {
       const th = b.closest('th');
       const icon = b.querySelector('[aria-hidden="true"]');
@@ -146,6 +139,23 @@
         if (icon) icon.textContent = '↕';
       }
     });
+    const mob = $('statsMobileSort');
+    const val = `${statsSort.key}:${statsSort.dir}`;
+    if (mob && Array.from(mob.options).some(o => o.value === val)) mob.value = val;
+  }
+
+  function handleSortStats(sortKey, explicitDir) {
+    if (!sortKey) return;
+    if (explicitDir) {
+      statsSort.key = sortKey;
+      statsSort.dir = explicitDir;
+    } else if (statsSort.key === sortKey) {
+      statsSort.dir = statsSort.dir === 'asc' ? 'desc' : 'asc';
+    } else {
+      statsSort.key = sortKey;
+      statsSort.dir = (sortKey === 'name' || sortKey === 'department') ? 'asc' : 'desc';
+    }
+    syncSortUiIndicators();
     renderAnalyticsTeachers();
   }
 
@@ -155,7 +165,11 @@
 
   registerChangeHandlers({
     statsDept: () => renderAnalyticsTeachers(),
-    statsHideZero: () => renderAnalyticsTeachers()
+    statsHideZero: () => renderAnalyticsTeachers(),
+    statsMobileSort: target => {
+      const parts = String(target.value || '').split(':');
+      if (parts[0]) handleSortStats(parts[0], parts[1] || 'desc');
+    }
   });
 
   registerInputHandlers({

@@ -355,6 +355,12 @@ test('[BUG-26] printSubSlips blocks anonymous guests and print views resolve lab
   assert.strictEqual(rtAdmin.prints[1], 'master');
   const masterText = rtAdmin.doc.getElementById('printTableBody').textContent;
   assert.ok(masterText.includes('Robotics Lab - Rm 305') && masterText.includes('AP Bio Lab - Rm 110'), 'Master sheet also resolves transitions');
+
+  rtAdmin.ctx.printMasterSheet(true);
+  assert.strictEqual(rtAdmin.prints.length, 2, 'Preview mode opens toolbar without blocking synchronous window.print()');
+  assert.strictEqual(rtAdmin.doc.body.getAttribute('data-print-preview'), '1');
+  rtAdmin.ctx.closePrintPreview();
+  assert.strictEqual(rtAdmin.doc.body.getAttribute('data-print-preview'), null);
 });
 
 test('[BUG-45] parseClientPeriodRules and resolveClientTeacherPeriod match BellCycle.gs aliases and PREP default', () => {

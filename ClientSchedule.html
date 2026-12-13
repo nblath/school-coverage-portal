@@ -315,14 +315,14 @@
     const activeNumbered = Array.from({ length: maxP }, (_, i) => String(i + 1));
     const colSpan = (canManage ? 1 : 0) + 2 + (bCycle.includeHomeroom ? 1 : 0) + maxP;
     $('schedMatrixBody').innerHTML = filtered.length ? filtered.map(t => `<tr class="group hover:bg-slate-50/80 transition-colors">
-      <td class="px-3.5 py-2.5 align-middle font-medium sticky left-0 bg-white group-hover:bg-slate-50 z-10 border-r border-slate-200 sticky-col-shadow">
-        <div class="flex flex-wrap items-center gap-1.5">
-          <span class="text-slate-900 font-semibold" data-tooltip="${esc(staffRoleTooltip(t.email || t.name, t))}">${esc(t.name)}</span>
+      <td class="px-3.5 py-2.5 align-middle font-medium sticky left-0 bg-white group-hover:bg-slate-50 z-10 border-r border-slate-200 sticky-col-shadow overflow-hidden">
+        <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+          <span class="text-slate-900 font-semibold truncate max-w-full" data-tooltip="${esc(staffRoleTooltip(t.email || t.name, t))}">${esc(t.name)}</span>
           ${(t.role === 'SUB' || t.subSchedule) ? `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 text-[9px] font-bold uppercase" data-tooltip="${esc('Substitute — In building: ' + (t.subSchedule ? t.subSchedule.daysLabel : 'Mon–Fri') + (t.subSchedule && t.subSchedule.note ? ' (' + t.subSchedule.note + ')' : ''))}">Sub · ${esc(t.subSchedule ? t.subSchedule.daysLabel : 'Mon–Fri')}</span>` : ''}
           ${t.role === 'ADMIN' ? '<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[9px] font-bold uppercase">Admin</span>' : ''}
           ${t.exemption && t.exemption.state === 'ACTIVE' ? `<span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[9px] font-bold uppercase" data-tooltip="${esc(t.exemption.label + (t.exemption.reason ? ': ' + t.exemption.reason : ''))}">Exempt</span>` : ''}
         </div>
-        <div class="text-[10px] text-slate-500 font-mono">${esc(typeof formatDisplayEmail === 'function' ? formatDisplayEmail(t.email) : t.email)}</div>
+        <div class="text-[10px] text-slate-500 font-mono truncate">${esc(typeof formatDisplayEmail === 'function' ? formatDisplayEmail(t.email) : t.email)}</div>
       </td>
       <td class="px-3 py-2.5 align-middle text-slate-600 font-medium border-r border-slate-100">${esc(t.department)}</td>
       ${bCycle.includeHomeroom ? `<td class="px-2.5 py-2.5 align-middle text-center border-r border-slate-100 ${t.homeroom ? 'bg-slate-50/90 font-semibold text-slate-800' : 'text-slate-300'}">${t.homeroom ? esc(t.homeroom) : '—'}</td>` : ''}

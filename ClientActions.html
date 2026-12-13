@@ -65,13 +65,10 @@
       'Request Coverage Release (Admin Approval Required)',
       `You are currently scheduled to cover <b>${esc(slot.absentTeacher)}&#39;s ${esc(slot.periodLabel)}</b> (${esc(slot.location)}) on ${esc(fmtDate(slot.dateStr))}.<br/><br/>Please enter the reason you need to be released so an administrator can review and re-assign the class:`,
       'e.g. Emergency IEP parent meeting, medical appointment, schedule conflict…',
-      'Submit Release Request'
+      'Submit Release Request',
+      { required: true, requiredMessage: 'Please enter a reason to request a coverage release.' }
     );
-    if (reason === null) return;
-    if (!reason) {
-      showBanner('Please enter a reason to request a coverage release.', 'warn');
-      return;
-    }
+    if (!reason) return;
     withBusy(async () => {
       handleResult(await run('requestSlotRelease', offerId, reason));
     });
