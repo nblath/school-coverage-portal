@@ -59,18 +59,21 @@
     return Boolean(row && ((row.exemption && row.exemption.isSubOffDay) || row.role === 'SUB' || row.rosterRole === 'SUB'));
   }
 
+  let PERM_REQ_SEQ = 0;
   async function loadPermissionsTab(silent) {
     if (!RBAC.can(PERMISSIONS.MANAGE_ADMINS)) return;
     const root = $('permissionsRoot');
     if (root && !STAFF_ACCESS_DATA && !silent) {
       root.innerHTML = '<div class="p-8 text-center text-slate-500 text-xs"><span class="spinner mr-2" aria-hidden="true"></span>Loading faculty permissions &amp; coverage exemptions…</div>';
     }
+    const seq = ++PERM_REQ_SEQ;
     const task = async () => {
       try {
         const res = await run('getStaffAccessData');
-        if (res) { STAFF_ACCESS_DATA = res; renderPermissionsWorkspace(); }
+        const drawerOpen = Boolean(silent && $('exemptDrawerCard') && !$('exemptDrawerCard').classList.contains('hidden'));
+        if (res && seq === PERM_REQ_SEQ) { STAFF_ACCESS_DATA = res; if (!drawerOpen) renderPermissionsWorkspace(); }
       } catch (err) {
-        if (root) root.innerHTML = `<div class="p-6 text-center text-red-700 bg-red-50 text-xs font-medium">${esc((err && err.message) || String(err))}</div>`;
+        if (root && !silent) root.innerHTML = `<div class="p-6 text-center text-red-700 bg-red-50 text-xs font-medium">${esc((err && err.message) || String(err))}</div>`;
       }
     };
     return silent ? task() : withBusy(task);
@@ -290,7 +293,7 @@
       applyExemptPreset('7d');
     }
     syncExemptDayButtons();
-    drawer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    drawer.scrollIntoView({ block: 'start' });
     if (!window.isTouchUi || !window.isTouchUi()) (email ? reasonEl : sel).focus();
   }
 

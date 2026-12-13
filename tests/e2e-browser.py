@@ -386,10 +386,19 @@ def run_journey_b(browser, demo_file_url):
 
         # BUG-15: Enable allowGuestBoardView, switch to Guest, verify GUEST lacks VIEW_MASTER_SCHEDULE / VIEW_AVAILABILITY_FINDER
         page.click("#tabBtnSettings")
+        page.wait_for_function(
+            "() => document.getElementById('settingsDeployingEmail')?.textContent.includes('@')",
+            timeout=10000,
+        )
         page.click("#settingsSubtabBtn_access")
         page.check("#settingsAllowGuestBoard")
+        assert page.locator("#settingsAllowGuestBoard").is_checked(), "Expected #settingsAllowGuestBoard checked"
         page.click('#settingsSubpanel_access [data-action="settings-save"]')
         wait_banner_contains(page, "Portal settings saved")
+        page.wait_for_function(
+            "() => Boolean(STATE && STATE.portalSettings && STATE.portalSettings.allowGuestBoardView === true)",
+            timeout=10000,
+        )
 
         page.select_option("#demoUserSelect", "")
         page.wait_for_function("() => typeof RBAC !== 'undefined' && RBAC.role === 'GUEST'", timeout=10000)
@@ -537,10 +546,11 @@ def run_journey_mobile(browser, demo_file_url):
                 page.wait_for_function("() => /^Alice Doe$/i.test((document.querySelector('#statsTableBody tr td > div')?.textContent || '').trim())", timeout=5000)
             elif tab_id == "permissions":
                 page.wait_for_function("() => document.querySelectorAll('#permissionsRoot > div').length > 0", timeout=10000)
+                page.wait_for_timeout(250)
                 assert_no_overflow(f"tab-{tab_id}")
                 page.locator(r'#permissionsRoot > div.md\:hidden button[data-action="perm-open-exempt"]').first.click()
-                page.wait_for_function("() => !document.getElementById('exemptDrawerCard').classList.contains('hidden')", timeout=5000)
-                page.wait_for_function("() => { const t = document.getElementById('exemptDrawerCard').getBoundingClientRect().top; return t >= -5 && t <= 280; }", timeout=5000)
+                page.wait_for_function("() => !document.getElementById('exemptDrawerCard').classList.contains('hidden')", timeout=10000)
+                page.wait_for_function("() => { const t = document.getElementById('exemptDrawerCard').getBoundingClientRect().top; return t >= -5 && t <= 280; }", timeout=10000)
                 page.locator('#exemptDrawerCard button[data-action="perm-close-exempt-drawer"]').first.click()
                 continue
             elif tab_id == "settings":

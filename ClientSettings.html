@@ -4,7 +4,7 @@
    */
   let PORTAL_SETTINGS_DATA = null;
   let SELECTED_EMAIL_MODE = 'DRY_RUN';
-  let ACTIVE_SETTINGS_SUBTAB = 'email';
+  let ACTIVE_SETTINGS_SUBTAB = 'email', SETTINGS_REQ_SEQ = 0, SETTINGS_DIRTY = false;
 
   function switchSettingsSubtab(subtab) {
     ACTIVE_SETTINGS_SUBTAB = subtab || 'email';
@@ -65,11 +65,13 @@
 
   async function loadSettingsTab(silent) {
     if (!RBAC.can(PERMISSIONS.SYSTEM_MAINTENANCE)) return;
-    if (PORTAL_SETTINGS_DATA && silent) renderSettingsWorkspace();
+    if (!silent) SETTINGS_DIRTY = false;
+    if (PORTAL_SETTINGS_DATA && silent && !SETTINGS_DIRTY) renderSettingsWorkspace();
+    const seq = ++SETTINGS_REQ_SEQ;
     const task = async () => {
       try {
         const res = await run('getPortalSettingsData');
-        if (res) { PORTAL_SETTINGS_DATA = res; renderSettingsWorkspace(); }
+        if (res && seq === SETTINGS_REQ_SEQ) { PORTAL_SETTINGS_DATA = res; if (!silent || !SETTINGS_DIRTY) renderSettingsWorkspace(); }
       } catch (err) {
         if (!silent) showBanner((err && err.message) || String(err), 'error');
       }
@@ -324,12 +326,12 @@
   }
 
   async function applySettingsAction(apiFn, arg, defaultMsg, bannerType = 'success') {
-    await withBusy(async () => {
+    await withBusy(async () => { ++SETTINGS_REQ_SEQ;
       const res = await run(apiFn, arg);
       PORTAL_SETTINGS_DATA = (res && res.settingsData) || await run('getPortalSettingsData');
       if (STATE && PORTAL_SETTINGS_DATA && PORTAL_SETTINGS_DATA.settings) STATE.portalSettings = Object.assign({}, STATE.portalSettings || {}, PORTAL_SETTINGS_DATA.settings);
       if (STATE && PORTAL_SETTINGS_DATA && PORTAL_SETTINGS_DATA.bellCycleConfig) STATE.bellCycleConfig = PORTAL_SETTINGS_DATA.bellCycleConfig;
-      renderSettingsWorkspace();
+      SETTINGS_DIRTY = false; renderSettingsWorkspace();
       const tone = (res && res.ok === false) ? 'error' : ((res && (res.skippedNoEmail || (res.outcome && res.outcome.skippedNoEmail))) ? 'warn' : bannerType);
       const msg = (res && res.message) || defaultMsg;
       if (msg) showBanner(msg, tone);
@@ -476,8 +478,7 @@
     'settings-refresh': () => withBusy(() => loadSettingsTab()), 'settings-save': () => savePortalSettingsAction(),
     'settings-sync-google-jwks': () => syncGoogleSigningKeysAction(false), 'settings-send-test': () => sendTestPortalEmailAction(),
     'settings-flush-queue': () => flushEmailQueueNowAction(), 'settings-cancel-queued': btn => cancelQueuedEmailAction(btn.dataset.id),
-    'settings-clear-queue': () => clearEmailQueueAction(), 'settings-select-palette': btn => selectPalettePreset(btn.dataset.palette || 'default'),
-    'settings-reset-colors': () => resetColorsAndLabelsToDefault(),
+    'settings-clear-queue': () => clearEmailQueueAction(), 'settings-select-palette': btn => selectPalettePreset(btn.dataset.palette || 'default'), 'settings-reset-colors': () => resetColorsAndLabelsToDefault(),
     'select-email-mode': (btn, e) => { if (e && e.target && e.target.id === 'settingsEmailDelayMinutes') return; applyEmailModeCardStyles(btn.dataset.mode || 'DRY_RUN'); },
     'check-github-update': () => withBusy(() => checkGitHubForUpdates()), 'copy-release-file': btn => withBusy(() => copyReleaseBundleFile(btn.dataset.file)),
     'admin-generate-signin-code': btn => handleAdminGenerateSignInCode(btn.dataset.email), 'admin-reset-signin-lockout': btn => handleAdminResetSignInLockout(btn.dataset.email)
@@ -492,4 +493,5 @@
     '.chip-custom-color-select': () => syncChipCustomizerFromDom(), '.chip-custom-label-input': () => syncChipCustomizerFromDom()
   });
   registerInputHandlers({ settingsMaxPeriods: () => updateBellPeriodSettingHints(), settingsHalfDayMaxPeriod: () => updateBellPeriodSettingHints(), settingsSubMaxClasses: () => updateBellPeriodSettingHints(), settingsReplyTo: target => target.setAttribute('aria-invalid', 'false') });
+  const markSettingsDirty_ = e => { if (e && e.target && e.target.closest && e.target.closest('#tabViewSettings') && e.target.id !== 'settingsTestEmailInput') SETTINGS_DIRTY = true; }; document.addEventListener('change', markSettingsDirty_); document.addEventListener('input', markSettingsDirty_);
 </script>

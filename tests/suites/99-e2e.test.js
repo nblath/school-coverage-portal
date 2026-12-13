@@ -76,7 +76,9 @@ test('e2e-browser: headless Chromium Playwright Journey A (demo-server) & Journe
     });
     assert.ok(/e2e-browser: PASSED/.test(out), `Unexpected e2e-browser output: ${out}`);
   } catch (err) {
-    const stderrTail = String((err && err.stderr) || '').trim().split('\n').filter(Boolean).slice(-4).join(' || ');
+    const stderrLines = String((err && err.stderr) || '').trim().split('\n').filter(Boolean);
+    const pyFrames = stderrLines.filter(l => /e2e-browser\.py/.test(l)).slice(-2);
+    const stderrTail = pyFrames.concat(stderrLines.slice(-4)).join(' || ');
     const detail = (err && (err.stdout || err.stderr)) ? `\n${err.stdout || ''}\n${err.stderr || ''}` : '';
     assert.fail(`e2e-browser.py failed [${stderrTail}]: ${err && err.message}${detail}`);
   }
