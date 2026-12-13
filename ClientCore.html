@@ -213,10 +213,10 @@
       `<button data-action="modal-btn" data-index="${i}" class="px-4 py-2 rounded-lg text-sm font-medium ${b.cls || 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">${esc(b.label)}</button>`
     ).join('');
     $('modal').classList.remove('hidden');
+    const touchUi = typeof window.isTouchUi === 'function' && window.isTouchUi();
     const inputEl = $('modalBody').querySelector('input, textarea');
-    if (inputEl) {
-      inputEl.focus();
-    } else {
+    if (inputEl && !touchUi) inputEl.focus();
+    else if (!touchUi) {
       const btns = $('modalFooter').querySelectorAll('button');
       if (btns.length) btns[btns.length - 1].focus();
     }
@@ -226,8 +226,8 @@
   function closeModal(value) {
     $('modal').classList.add('hidden');
     if (modalResolver) { const r = modalResolver; modalResolver = null; r.resolve(value); }
-    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') {
-      lastFocusedEl.focus();
+    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function' && !(typeof window.isTouchUi === 'function' && window.isTouchUi() && /^(INPUT|TEXTAREA|SELECT)$/.test(lastFocusedEl.tagName))) {
+      lastFocusedEl.focus({ preventScroll: true });
     }
   }
 

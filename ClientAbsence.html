@@ -412,7 +412,7 @@
       populateLabBuilderFromPeriod(p);
       syncPeriodPreviews();
       const focusTarget = LAB_BUILDER_MODE === 'ab' ? $('labBuilderCourseA') : $('labBuilderCourse');
-      if (focusTarget) focusTarget.focus();
+      if (focusTarget && (!window.isTouchUi || !window.isTouchUi())) focusTarget.focus();
     },
     'set-lab-builder-mode': btn => setLabBuilderMode(btn.dataset.mode),
     'apply-lab-rule': () => {
@@ -426,14 +426,14 @@
         ruleStr = `${($('labBuilderTrigger') && $('labBuilderTrigger').value) || 'THU'}: ${course} / ${($('labBuilderFallback') && $('labBuilderFallback').value.trim()) || 'PREP'}`;
       }
       const targetInput = $('editPeriod' + p);
-      if (targetInput) { targetInput.value = ruleStr; targetInput.focus(); }
+      if (targetInput) { targetInput.value = ruleStr; if (!window.isTouchUi || !window.isTouchUi()) targetInput.focus(); }
       syncPeriodPreviews();
       showBanner(`Applied rule to Period ${p}: ${ruleStr}`, 'success');
     },
     'clear-lab-rule': () => {
       const p = ($('labBuilderPeriod') && $('labBuilderPeriod').value) || '1';
       const targetInput = $('editPeriod' + p);
-      if (targetInput) { targetInput.value = 'PREP'; targetInput.focus(); }
+      if (targetInput) { targetInput.value = 'PREP'; if (!window.isTouchUi || !window.isTouchUi()) targetInput.focus(); }
       syncPeriodPreviews();
       populateLabBuilderFromPeriod(p);
       showBanner(`Cleared rule on Period ${p} (set to PREP)`, 'info');

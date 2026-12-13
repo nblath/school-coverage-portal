@@ -404,9 +404,9 @@
           </div>
           <div id="extSignInCodeBox" class="p-2.5 rounded-lg border border-slate-200 bg-slate-50/80 space-y-1.5">
             <label for="extSignInCodeInput" class="block font-bold text-slate-700">Step 2: 6-Digit Verification Code <span class="font-normal text-slate-500">(from Admin in person or Email)</span></label>
-            <div class="flex items-center gap-2">
-              <input id="extSignInCodeInput" type="text" maxlength="6" inputmode="numeric" placeholder="6-digit code (e.g. 482910)" class="flex-1 h-9 px-3 border border-slate-300 rounded-lg text-sm font-mono tracking-widest bg-white text-slate-800" />
-              <button type="button" id="extVerifyCodeBtn" data-action="verify-ext-signin-code" class="h-9 px-4 rounded-lg bg-indigo-600 text-white font-bold hover:bg-indigo-500 shrink-0 shadow-2xs">Verify &amp; Sign In</button>
+            <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+              <input id="extSignInCodeInput" type="text" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code (e.g. 482910)" class="flex-1 min-w-[140px] h-9 px-3 border border-slate-300 rounded-lg text-sm font-mono tracking-widest bg-white text-slate-800" />
+              <button type="button" id="extVerifyCodeBtn" data-action="verify-ext-signin-code" class="w-full sm:w-auto h-9 px-4 rounded-lg bg-indigo-600 text-white font-bold hover:bg-indigo-500 shrink-0 shadow-2xs">Verify &amp; Sign In</button>
             </div>
             <div id="extSignInStatusMsg" class="text-[11px] text-slate-600 leading-snug">${allowSelfEmail ? 'Already have a code from an admin? Enter your email + code above and click "Verify & Sign In" (no email needed). Otherwise click "Email Me a Code" (1 per 15m).' : 'Ask a portal administrator to generate a 6-digit in-person code for your email in ⚙️ Settings → Access, Sign-In & Guests.'}</div>
           </div>
@@ -415,7 +415,7 @@
       buttons: [{ label: 'Close', value: false }]
     });
     if (clientId) ensureGoogleGsiLoaded_(clientId, nonce);
-    setTimeout(() => { if ($('extSignInEmailInput')) $('extSignInEmailInput').focus(); }, 30);
+    if (!window.isTouchUi || !window.isTouchUi()) setTimeout(() => { if ($('extSignInEmailInput')) $('extSignInEmailInput').focus(); }, 30);
   }
   window.openExternalSignInModal = openExternalSignInModal;
 
@@ -469,7 +469,7 @@
   }
 
   registerActions({
-    'quick-silence-reason': btn => { const input = $('silenceReasonInput'); if (input) { input.value = btn.dataset.reason || ''; input.focus(); } },
+    'quick-silence-reason': btn => { const input = $('silenceReasonInput'); if (input) { input.value = btn.dataset.reason || ''; if (!window.isTouchUi || !window.isTouchUi()) input.focus(); } },
     'open-external-signin': () => openExternalSignInModal()
   }, { busySafe: true });
 

@@ -291,7 +291,7 @@
     }
     syncExemptDayButtons();
     drawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    (email ? reasonEl : sel).focus();
+    if (!window.isTouchUi || !window.isTouchUi()) (email ? reasonEl : sel).focus();
   }
 
   function closeExemptDrawer() {
@@ -398,7 +398,7 @@
       applyExemptPreset(weeks === 4 ? '28d' : '7d');
       syncExemptDayButtons();
     },
-    'exempt-quick-reason': btn => { if ($('exemptReasonInput')) { $('exemptReasonInput').value = btn.dataset.reason || ''; $('exemptReasonInput').focus(); } },
+    'exempt-quick-reason': btn => { if ($('exemptReasonInput')) { $('exemptReasonInput').value = btn.dataset.reason || ''; if (!window.isTouchUi || !window.isTouchUi()) $('exemptReasonInput').focus(); } },
     'perm-filter': btn => { PERM_FILTER = btn.dataset.filter || 'all'; renderPermissionsWorkspace(); },
     'perm-grant-admin': btn => grantPortalAdminFromPermissions(btn.dataset.email),
     'perm-revoke-admin': btn => revokePortalAdminFromPermissions(btn.dataset.email),

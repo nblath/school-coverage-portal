@@ -3,7 +3,7 @@
 <head>
   <base target="_top">
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
   <title>School Coverage Portal — Live Interactive Demo</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%234f46e5'/%3E%3Cpath d='M32 14L12 24l20 10 16.36-8.18V38H52V24L32 14zm-12 17.64V42c0 4.42 5.37 8 12 8s12-3.58 12-8V31.64L32 37.64l-12-6z' fill='%23ffffff'/%3E%3C/svg%3E">
   <script src="https://cdn.tailwindcss.com"></script>
@@ -161,9 +161,38 @@
   }
 
   /* Mobile Responsiveness, Touch Ergonomics, Scrollable Tabs & Card-Stacked Tables */
+  html { scroll-padding-top: 1rem; scroll-padding-bottom: calc(var(--kb-inset, 0px) + 5rem); }
   body { overflow-wrap: break-word; }
   :where(a, code) { overflow-wrap: anywhere; }
-  body.modal-open { overflow: hidden; }
+  body.modal-open { overscroll-behavior: none; }
+  #modal, #assignModal, #autoScheduleModal, #teacherModal, #importScheduleModal, #healthModal, #emailModal {
+    overscroll-behavior: contain;
+    margin: 0 !important;
+  }
+  html.kb-open #modal,
+  html.kb-open #assignModal,
+  html.kb-open #autoScheduleModal,
+  html.kb-open #teacherModal,
+  html.kb-open #importScheduleModal,
+  html.kb-open #healthModal,
+  html.kb-open #emailModal {
+    top: var(--vv-top, 0px) !important;
+    bottom: auto !important;
+    height: var(--vv-height, 100dvh) !important;
+    align-items: flex-start !important;
+    padding-top: max(0.25rem, env(safe-area-inset-top, 0px)) !important;
+    padding-bottom: 0.25rem !important;
+  }
+  html.kb-open .modal-sheet {
+    max-height: calc(var(--vv-height, 100dvh) - 0.5rem) !important;
+    border-radius: 1rem !important;
+  }
+  html.kb-open .modal-sheet .safe-pb { padding-bottom: 0.5rem !important; }
+  html.kb-open #notifCenterPanel {
+    top: calc(var(--vv-top, 0px) + 0.25rem) !important;
+    max-height: calc(var(--vv-height, 100dvh) - 0.5rem) !important;
+  }
+  html.kb-open #statusBanner { bottom: calc(var(--kb-inset, 0px) + 0.5rem) !important; }
   .modal-sheet { max-height: 92vh; max-height: 92dvh; }
   .modal-scroll { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
   .safe-pb { padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0px)); }
@@ -259,6 +288,9 @@
     .tab-btn { white-space: nowrap; flex-shrink: 0; }
     .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
     input.date-seg { max-width: none; min-width: 0; font-size: 14px; }
+    html.kb-open .modal-sheet > div:first-child { padding-top: 0.5rem !important; padding-bottom: 0.5rem !important; }
+    html.kb-open #assignFooterStep1 { display: none !important; }
+    html.kb-open body:not(.modal-open) { padding-bottom: calc(var(--kb-inset, 0px) + 2.5rem) !important; }
   }
 
   @media print {
@@ -1249,7 +1281,7 @@
       <div class="flex flex-wrap items-center gap-3">
         <div class="w-full sm:w-auto">
           <label for="schedSearch" class="sr-only">Search teacher, room, or course</label>
-          <input id="schedSearch" type="search" aria-label="Search teacher, room, or course" placeholder="Search teacher, room, or course…" class="h-9 border border-slate-300 rounded-lg px-3 text-sm w-full sm:w-72 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
+          <input id="schedSearch" type="search" enterkeyhint="search" autocorrect="off" autocapitalize="none" spellcheck="false" aria-label="Search teacher, room, or course" placeholder="Search teacher, room, or course…" class="h-9 border border-slate-300 rounded-lg px-3 text-sm w-full sm:w-72 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
         </div>
         <div class="w-full sm:w-auto">
           <label for="schedDeptFilter" class="sr-only">Filter by department</label>
@@ -1387,7 +1419,7 @@
     <div class="px-3.5 sm:px-5 py-4 flex flex-wrap items-center gap-3 border-b border-slate-200">
       <div class="w-full sm:w-auto">
         <label for="statsSearch" class="sr-only">Search teacher by name or email</label>
-        <input id="statsSearch" type="search" aria-label="Search teacher by name or email" placeholder="Search name or email…" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
+        <input id="statsSearch" type="search" enterkeyhint="search" autocorrect="off" autocapitalize="none" spellcheck="false" aria-label="Search teacher by name or email" placeholder="Search name or email…" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
       </div>
       <div class="w-full sm:w-auto">
         <label for="statsDept" class="sr-only">Filter analytics by department</label>
@@ -1644,7 +1676,7 @@
       <div class="flex flex-wrap items-center gap-2 flex-1">
         <div class="relative flex-1 min-w-[220px] max-w-sm">
           <label for="permSearchInput" class="sr-only">Search faculty by name, email, or department</label>
-          <input id="permSearchInput" type="search" placeholder="Search name, email, or department…" class="w-full h-9 border border-slate-300 rounded-lg pl-3 pr-3 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <input id="permSearchInput" type="search" enterkeyhint="search" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Search name, email, or department…" class="w-full h-9 border border-slate-300 rounded-lg pl-3 pr-3 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
         </div>
         <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter staff list">
           <button type="button" data-action="perm-filter" data-filter="all" aria-pressed="true" class="perm-filter-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white">All Staff</button>
@@ -2181,7 +2213,7 @@
     <div id="assignStep1" class="flex-1 flex flex-col min-h-0 overflow-hidden">
       <div class="p-3.5 sm:p-4 border-b border-slate-100 flex items-center gap-2">
         <label for="assignSearch" class="sr-only">Search teacher by name or department</label>
-        <input id="assignSearch" type="search" aria-label="Search teacher by name or department" placeholder="Search teacher by name, department, or email…" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm" />
+        <input id="assignSearch" type="search" enterkeyhint="search" autocorrect="off" autocapitalize="none" spellcheck="false" aria-label="Search teacher by name or department" placeholder="Search teacher by name, department, or email…" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm" />
       </div>
       <div class="flex-1 overflow-y-auto modal-scroll divide-y divide-slate-100">
         <div id="assignRecommendations" class="hidden bg-indigo-50/70 border-b border-indigo-100 p-3.5 space-y-2"></div>
@@ -5300,10 +5332,10 @@
       `<button data-action="modal-btn" data-index="${i}" class="px-4 py-2 rounded-lg text-sm font-medium ${b.cls || 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">${esc(b.label)}</button>`
     ).join('');
     $('modal').classList.remove('hidden');
+    const touchUi = typeof window.isTouchUi === 'function' && window.isTouchUi();
     const inputEl = $('modalBody').querySelector('input, textarea');
-    if (inputEl) {
-      inputEl.focus();
-    } else {
+    if (inputEl && !touchUi) inputEl.focus();
+    else if (!touchUi) {
       const btns = $('modalFooter').querySelectorAll('button');
       if (btns.length) btns[btns.length - 1].focus();
     }
@@ -5313,8 +5345,8 @@
   function closeModal(value) {
     $('modal').classList.add('hidden');
     if (modalResolver) { const r = modalResolver; modalResolver = null; r.resolve(value); }
-    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') {
-      lastFocusedEl.focus();
+    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function' && !(typeof window.isTouchUi === 'function' && window.isTouchUi() && /^(INPUT|TEXTAREA|SELECT)$/.test(lastFocusedEl.tagName))) {
+      lastFocusedEl.focus({ preventScroll: true });
     }
   }
 
@@ -7216,9 +7248,9 @@
           </div>
           <div id="extSignInCodeBox" class="p-2.5 rounded-lg border border-slate-200 bg-slate-50/80 space-y-1.5">
             <label for="extSignInCodeInput" class="block font-bold text-slate-700">Step 2: 6-Digit Verification Code <span class="font-normal text-slate-500">(from Admin in person or Email)</span></label>
-            <div class="flex items-center gap-2">
-              <input id="extSignInCodeInput" type="text" maxlength="6" inputmode="numeric" placeholder="6-digit code (e.g. 482910)" class="flex-1 h-9 px-3 border border-slate-300 rounded-lg text-sm font-mono tracking-widest bg-white text-slate-800" />
-              <button type="button" id="extVerifyCodeBtn" data-action="verify-ext-signin-code" class="h-9 px-4 rounded-lg bg-indigo-600 text-white font-bold hover:bg-indigo-500 shrink-0 shadow-2xs">Verify &amp; Sign In</button>
+            <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+              <input id="extSignInCodeInput" type="text" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code (e.g. 482910)" class="flex-1 min-w-[140px] h-9 px-3 border border-slate-300 rounded-lg text-sm font-mono tracking-widest bg-white text-slate-800" />
+              <button type="button" id="extVerifyCodeBtn" data-action="verify-ext-signin-code" class="w-full sm:w-auto h-9 px-4 rounded-lg bg-indigo-600 text-white font-bold hover:bg-indigo-500 shrink-0 shadow-2xs">Verify &amp; Sign In</button>
             </div>
             <div id="extSignInStatusMsg" class="text-[11px] text-slate-600 leading-snug">${allowSelfEmail ? 'Already have a code from an admin? Enter your email + code above and click "Verify & Sign In" (no email needed). Otherwise click "Email Me a Code" (1 per 15m).' : 'Ask a portal administrator to generate a 6-digit in-person code for your email in ⚙️ Settings → Access, Sign-In & Guests.'}</div>
           </div>
@@ -7227,7 +7259,7 @@
       buttons: [{ label: 'Close', value: false }]
     });
     if (clientId) ensureGoogleGsiLoaded_(clientId, nonce);
-    setTimeout(() => { if ($('extSignInEmailInput')) $('extSignInEmailInput').focus(); }, 30);
+    if (!window.isTouchUi || !window.isTouchUi()) setTimeout(() => { if ($('extSignInEmailInput')) $('extSignInEmailInput').focus(); }, 30);
   }
   window.openExternalSignInModal = openExternalSignInModal;
 
@@ -7281,7 +7313,7 @@
   }
 
   registerActions({
-    'quick-silence-reason': btn => { const input = $('silenceReasonInput'); if (input) { input.value = btn.dataset.reason || ''; input.focus(); } },
+    'quick-silence-reason': btn => { const input = $('silenceReasonInput'); if (input) { input.value = btn.dataset.reason || ''; if (!window.isTouchUi || !window.isTouchUi()) input.focus(); } },
     'open-external-signin': () => openExternalSignInModal()
   }, { busySafe: true });
 
@@ -7347,7 +7379,7 @@
     if ($('assignRecommendations')) $('assignRecommendations').classList.add('hidden');
     $('assignSearch').value = '';
     $('assignModal').classList.remove('hidden');
-    $('assignSearch').focus();
+    if (!window.isTouchUi || !window.isTouchUi()) $('assignSearch').focus();
 
     await withBusy(async () => {
       try {
@@ -7373,7 +7405,7 @@
   function closeAssignModal() {
     $('assignModal').classList.add('hidden');
     assignSelectedCandidate = null;
-    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') lastFocusedEl.focus();
+    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function' && !(window.isTouchUi && window.isTouchUi() && /^(INPUT|TEXTAREA|SELECT)$/.test(lastFocusedEl.tagName))) lastFocusedEl.focus({ preventScroll: true });
   }
 
   function showAssignStep1(reRender) {
@@ -8622,7 +8654,7 @@
       populateLabBuilderFromPeriod(p);
       syncPeriodPreviews();
       const focusTarget = LAB_BUILDER_MODE === 'ab' ? $('labBuilderCourseA') : $('labBuilderCourse');
-      if (focusTarget) focusTarget.focus();
+      if (focusTarget && (!window.isTouchUi || !window.isTouchUi())) focusTarget.focus();
     },
     'set-lab-builder-mode': btn => setLabBuilderMode(btn.dataset.mode),
     'apply-lab-rule': () => {
@@ -8636,14 +8668,14 @@
         ruleStr = `${($('labBuilderTrigger') && $('labBuilderTrigger').value) || 'THU'}: ${course} / ${($('labBuilderFallback') && $('labBuilderFallback').value.trim()) || 'PREP'}`;
       }
       const targetInput = $('editPeriod' + p);
-      if (targetInput) { targetInput.value = ruleStr; targetInput.focus(); }
+      if (targetInput) { targetInput.value = ruleStr; if (!window.isTouchUi || !window.isTouchUi()) targetInput.focus(); }
       syncPeriodPreviews();
       showBanner(`Applied rule to Period ${p}: ${ruleStr}`, 'success');
     },
     'clear-lab-rule': () => {
       const p = ($('labBuilderPeriod') && $('labBuilderPeriod').value) || '1';
       const targetInput = $('editPeriod' + p);
-      if (targetInput) { targetInput.value = 'PREP'; targetInput.focus(); }
+      if (targetInput) { targetInput.value = 'PREP'; if (!window.isTouchUi || !window.isTouchUi()) targetInput.focus(); }
       syncPeriodPreviews();
       populateLabBuilderFromPeriod(p);
       showBanner(`Cleared rule on Period ${p} (set to PREP)`, 'info');
@@ -9248,13 +9280,15 @@
     if ($('deleteTeacherBtn')) $('deleteTeacherBtn').classList.toggle('hidden', !teacher);
     LAST_FOCUSED_PERIOD_INPUT = $('editPeriod1');
     $('teacherModal').classList.remove('hidden');
-    ((teacher || asSub) ? $('editTeacherName') : $('editTeacherEmail')).focus();
+    if (!window.isTouchUi || !window.isTouchUi()) ((teacher || asSub) ? $('editTeacherName') : $('editTeacherEmail')).focus();
     if (typeof window.syncPeriodPreviews === 'function') window.syncPeriodPreviews();
   }
 
   function closeTeacherModal() {
     $('teacherModal').classList.add('hidden');
-    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') lastFocusedEl.focus();
+    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function' && !(window.isTouchUi && window.isTouchUi() && /^(INPUT|TEXTAREA|SELECT)$/.test(lastFocusedEl.tagName))) {
+      lastFocusedEl.focus({ preventScroll: true });
+    }
   }
 
   async function saveTeacherRow() {
@@ -9353,12 +9387,12 @@
     if ($('importMergeMode')) $('importMergeMode').value = 'MERGE_UPDATE';
     ['importStep2', 'importBackBtn', 'applyImportScheduleBtn'].forEach(id => $(id) && $(id).classList.add('hidden'));
     ['importStep1', 'importScheduleModal'].forEach(id => $(id) && $(id).classList.remove('hidden'));
-    $('importCsvTextarea').focus();
+    if (!window.isTouchUi || !window.isTouchUi()) $('importCsvTextarea').focus();
   }
 
   function closeImportScheduleModal() {
     $('importScheduleModal').classList.add('hidden');
-    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') lastFocusedEl.focus();
+    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function' && !(window.isTouchUi && window.isTouchUi() && /^(INPUT|TEXTAREA|SELECT)$/.test(lastFocusedEl.tagName))) lastFocusedEl.focus({ preventScroll: true });
   }
 
   function loadSampleImportDiff() {
@@ -9501,8 +9535,8 @@
       if (typeof window.syncPeriodPreviews === 'function') window.syncPeriodPreviews();
       showBanner(`Set periods 1–${maxP} to PREP (Lunch P5).`, 'info');
     },
-    'pick-teacher-dept': btn => { if ($('editTeacherDept')) { $('editTeacherDept').value = btn.dataset.dept || ''; $('editTeacherDept').focus(); } },
-    'quick-fill-period': btn => { if (LAST_FOCUSED_PERIOD_INPUT) { LAST_FOCUSED_PERIOD_INPUT.value = btn.dataset.val || ''; LAST_FOCUSED_PERIOD_INPUT.focus(); if (typeof window.syncPeriodPreviews === 'function') window.syncPeriodPreviews(); } },
+    'pick-teacher-dept': btn => { if ($('editTeacherDept')) { $('editTeacherDept').value = btn.dataset.dept || ''; if (!window.isTouchUi || !window.isTouchUi()) $('editTeacherDept').focus(); } },
+    'quick-fill-period': btn => { if (LAST_FOCUSED_PERIOD_INPUT) { LAST_FOCUSED_PERIOD_INPUT.value = btn.dataset.val || ''; if (!window.isTouchUi || !window.isTouchUi()) LAST_FOCUSED_PERIOD_INPUT.focus(); if (typeof window.syncPeriodPreviews === 'function') window.syncPeriodPreviews(); } },
     'save-teacher-row': () => saveTeacherRow(),
     'delete-teacher-row': () => deleteTeacherRow(),
     'export-schedule-csv': () => exportMasterScheduleCsv(),
@@ -10979,7 +11013,7 @@
     }
     syncExemptDayButtons();
     drawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    (email ? reasonEl : sel).focus();
+    if (!window.isTouchUi || !window.isTouchUi()) (email ? reasonEl : sel).focus();
   }
 
   function closeExemptDrawer() {
@@ -11086,7 +11120,7 @@
       applyExemptPreset(weeks === 4 ? '28d' : '7d');
       syncExemptDayButtons();
     },
-    'exempt-quick-reason': btn => { if ($('exemptReasonInput')) { $('exemptReasonInput').value = btn.dataset.reason || ''; $('exemptReasonInput').focus(); } },
+    'exempt-quick-reason': btn => { if ($('exemptReasonInput')) { $('exemptReasonInput').value = btn.dataset.reason || ''; if (!window.isTouchUi || !window.isTouchUi()) $('exemptReasonInput').focus(); } },
     'perm-filter': btn => { PERM_FILTER = btn.dataset.filter || 'all'; renderPermissionsWorkspace(); },
     'perm-grant-admin': btn => grantPortalAdminFromPermissions(btn.dataset.email),
     'perm-revoke-admin': btn => revokePortalAdminFromPermissions(btn.dataset.email),
@@ -11616,10 +11650,27 @@
    * then boots the tooltip portal and the first board refresh on DOMContentLoaded.
    */
 
+  window.isTouchUi = function() {
+    return Boolean((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || (window.__lastTouchTs && (Date.now() - window.__lastTouchTs) < 10000));
+  };
+
+  function isTextEntryEl_(el) {
+    if (!el || !el.tagName) return false;
+    if (el.tagName === 'TEXTAREA') return !el.readOnly && !el.disabled;
+    if (el.tagName === 'INPUT') {
+      const t = String(el.type || 'text').toLowerCase();
+      return !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'range', 'color', 'hidden'].includes(t) && !el.readOnly && !el.disabled;
+    }
+    return Boolean(el.isContentEditable);
+  }
+
   // Event Delegation: one document-level click listener dispatching via ACTION_HANDLERS.
   document.addEventListener('click', e => {
     const targetEl = (e.target && typeof e.target.closest === 'function') ? e.target : (e.target && e.target.parentElement ? e.target.parentElement : null);
     const btn = targetEl ? targetEl.closest('[data-action]') : null;
+    if (window.isTouchUi() && isTextEntryEl_(document.activeElement) && (!targetEl || !targetEl.closest('input, textarea, select, label, [contenteditable]'))) {
+      document.activeElement.blur();
+    }
     if (!btn) {
       if ($('printDropdown') && !$('printDropdown').classList.contains('hidden') && (!targetEl || !targetEl.closest('#printMenuBtn'))) {
         togglePrintMenu(true);
@@ -11669,6 +11720,12 @@
           return;
         }
       }
+    }
+    if (e.key === 'Enter' && !e.isComposing && e.target && e.target.tagName === 'INPUT' && String(e.target.type || '').toLowerCase() === 'search') {
+      e.preventDefault();
+      e.target.blur();
+      if (typeof window.syncVirtualKeyboard_ === 'function') window.syncVirtualKeyboard_();
+      return;
     }
 
     const tabBtn = e.target.closest('[role="tab"]');
@@ -11824,6 +11881,89 @@
     window.addEventListener('scroll', hide, { passive: true, capture: true });
   }
 
+  function initVirtualKeyboard_() {
+    if (window.__virtualKeyboardReady) return;
+    window.__virtualKeyboardReady = true;
+    let maxIdleHeight = window.innerHeight || 0;
+    let wasKbOpen = false;
+    let kbFocusTimer = null;
+    let kbTouchStartY = 0;
+
+    function keepFocusedInputVisible_() {
+      const el = document.activeElement;
+      if (!isTextEntryEl_(el)) return;
+      const vv = window.visualViewport;
+      const vvTop = vv ? Math.max(0, vv.offsetTop) : 0;
+      const vvHeight = vv ? vv.height : (window.innerHeight || 0);
+      const elRect = el.getBoundingClientRect();
+      const scroller = el.closest && el.closest('.modal-scroll');
+      if (scroller) {
+        const scRect = scroller.getBoundingClientRect();
+        if (elRect.bottom > scRect.bottom - 12 || elRect.top < scRect.top + 8) {
+          scroller.scrollTop += (elRect.top - scRect.top) - Math.max(12, Math.round((scRect.height - elRect.height) * 0.25));
+        }
+      } else if (elRect.bottom > vvTop + vvHeight - 20 || elRect.top < vvTop + 12) {
+        if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+    }
+
+    function syncVirtualKeyboard_() {
+      const vv = window.visualViewport;
+      const ih = window.innerHeight || document.documentElement.clientHeight || 0;
+      const vvh = vv ? vv.height : ih;
+      const vvt = vv ? Math.max(0, vv.offsetTop) : 0;
+      const scale = vv ? (vv.scale || 1) : 1;
+      const activeText = isTextEntryEl_(document.activeElement);
+      if (!activeText && scale <= 1.05 && ih > maxIdleHeight) maxIdleHeight = ih;
+      const kbInset = scale <= 1.05 ? Math.max(0, Math.round(ih - vvh - vvt)) : 0;
+      const shrunkVisual = scale <= 1.05 && (ih - vvh) > 110;
+      const shrunkLayout = activeText && window.isTouchUi() && (maxIdleHeight - vvh) > 110;
+      const kbOpen = Boolean(activeText && (shrunkVisual || shrunkLayout));
+      const rootStyle = document.documentElement.style;
+      rootStyle.setProperty('--vv-height', `${Math.round(vvh)}px`);
+      rootStyle.setProperty('--vv-top', `${Math.round(vvt)}px`);
+      rootStyle.setProperty('--kb-inset', `${kbOpen ? kbInset : 0}px`);
+      document.documentElement.classList.toggle('kb-open', kbOpen);
+      if (kbOpen && typeof requestAnimationFrame === 'function') requestAnimationFrame(keepFocusedInputVisible_);
+      if (wasKbOpen && !kbOpen && isAnyModalOpen() && vvt > 0) window.scrollTo(window.scrollX, window.scrollY);
+      wasKbOpen = kbOpen;
+    }
+
+    window.syncVirtualKeyboard_ = syncVirtualKeyboard_;
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncVirtualKeyboard_);
+      window.visualViewport.addEventListener('scroll', syncVirtualKeyboard_);
+    }
+    window.addEventListener('resize', syncVirtualKeyboard_);
+    window.addEventListener('orientationchange', () => {
+      maxIdleHeight = 0;
+      setTimeout(syncVirtualKeyboard_, 150);
+    });
+    document.addEventListener('focusin', e => {
+      if (isTextEntryEl_(e.target)) {
+        clearTimeout(kbFocusTimer);
+        syncVirtualKeyboard_();
+        kbFocusTimer = setTimeout(syncVirtualKeyboard_, 280);
+      }
+    });
+    document.addEventListener('focusout', () => {
+      clearTimeout(kbFocusTimer);
+      kbFocusTimer = setTimeout(syncVirtualKeyboard_, 80);
+    });
+    document.addEventListener('touchstart', e => {
+      if (e.touches && e.touches[0]) kbTouchStartY = e.touches[0].clientY;
+    }, { passive: true });
+    document.addEventListener('touchmove', e => {
+      const ae = document.activeElement;
+      if (!ae || ae.tagName !== 'INPUT' || String(ae.type || '').toLowerCase() !== 'search') return;
+      const t = (e.target && typeof e.target.closest === 'function') ? e.target : null;
+      if (t && t.closest('input, textarea')) return;
+      const y = (e.touches && e.touches[0]) ? e.touches[0].clientY : kbTouchStartY;
+      if (Math.abs(y - kbTouchStartY) > 14) ae.blur();
+    }, { passive: true });
+    syncVirtualKeyboard_();
+  }
+
   registerActions({
     'toggle-mobile-admin-panels': btn => {
       const panels = $('adminPanels');
@@ -11944,6 +12084,7 @@
   window.addEventListener('DOMContentLoaded', () => {
     initTooltipPortal();
     initTouchTooltips_();
+    initVirtualKeyboard_();
     observeModalBodyLock();
     refreshBoard();
     setInterval(() => checkRemoteBoardRevision(false), AUTO_REFRESH_INTERVAL_MS);

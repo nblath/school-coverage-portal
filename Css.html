@@ -152,9 +152,38 @@
   }
 
   /* Mobile Responsiveness, Touch Ergonomics, Scrollable Tabs & Card-Stacked Tables */
+  html { scroll-padding-top: 1rem; scroll-padding-bottom: calc(var(--kb-inset, 0px) + 5rem); }
   body { overflow-wrap: break-word; }
   :where(a, code) { overflow-wrap: anywhere; }
-  body.modal-open { overflow: hidden; }
+  body.modal-open { overscroll-behavior: none; }
+  #modal, #assignModal, #autoScheduleModal, #teacherModal, #importScheduleModal, #healthModal, #emailModal {
+    overscroll-behavior: contain;
+    margin: 0 !important;
+  }
+  html.kb-open #modal,
+  html.kb-open #assignModal,
+  html.kb-open #autoScheduleModal,
+  html.kb-open #teacherModal,
+  html.kb-open #importScheduleModal,
+  html.kb-open #healthModal,
+  html.kb-open #emailModal {
+    top: var(--vv-top, 0px) !important;
+    bottom: auto !important;
+    height: var(--vv-height, 100dvh) !important;
+    align-items: flex-start !important;
+    padding-top: max(0.25rem, env(safe-area-inset-top, 0px)) !important;
+    padding-bottom: 0.25rem !important;
+  }
+  html.kb-open .modal-sheet {
+    max-height: calc(var(--vv-height, 100dvh) - 0.5rem) !important;
+    border-radius: 1rem !important;
+  }
+  html.kb-open .modal-sheet .safe-pb { padding-bottom: 0.5rem !important; }
+  html.kb-open #notifCenterPanel {
+    top: calc(var(--vv-top, 0px) + 0.25rem) !important;
+    max-height: calc(var(--vv-height, 100dvh) - 0.5rem) !important;
+  }
+  html.kb-open #statusBanner { bottom: calc(var(--kb-inset, 0px) + 0.5rem) !important; }
   .modal-sheet { max-height: 92vh; max-height: 92dvh; }
   .modal-scroll { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
   .safe-pb { padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0px)); }
@@ -250,6 +279,9 @@
     .tab-btn { white-space: nowrap; flex-shrink: 0; }
     .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
     input.date-seg { max-width: none; min-width: 0; font-size: 14px; }
+    html.kb-open .modal-sheet > div:first-child { padding-top: 0.5rem !important; padding-bottom: 0.5rem !important; }
+    html.kb-open #assignFooterStep1 { display: none !important; }
+    html.kb-open body:not(.modal-open) { padding-bottom: calc(var(--kb-inset, 0px) + 2.5rem) !important; }
   }
 
   @media print {

@@ -7,10 +7,27 @@
    * then boots the tooltip portal and the first board refresh on DOMContentLoaded.
    */
 
+  window.isTouchUi = function() {
+    return Boolean((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || (window.__lastTouchTs && (Date.now() - window.__lastTouchTs) < 10000));
+  };
+
+  function isTextEntryEl_(el) {
+    if (!el || !el.tagName) return false;
+    if (el.tagName === 'TEXTAREA') return !el.readOnly && !el.disabled;
+    if (el.tagName === 'INPUT') {
+      const t = String(el.type || 'text').toLowerCase();
+      return !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'range', 'color', 'hidden'].includes(t) && !el.readOnly && !el.disabled;
+    }
+    return Boolean(el.isContentEditable);
+  }
+
   // Event Delegation: one document-level click listener dispatching via ACTION_HANDLERS.
   document.addEventListener('click', e => {
     const targetEl = (e.target && typeof e.target.closest === 'function') ? e.target : (e.target && e.target.parentElement ? e.target.parentElement : null);
     const btn = targetEl ? targetEl.closest('[data-action]') : null;
+    if (window.isTouchUi() && isTextEntryEl_(document.activeElement) && (!targetEl || !targetEl.closest('input, textarea, select, label, [contenteditable]'))) {
+      document.activeElement.blur();
+    }
     if (!btn) {
       if ($('printDropdown') && !$('printDropdown').classList.contains('hidden') && (!targetEl || !targetEl.closest('#printMenuBtn'))) {
         togglePrintMenu(true);
@@ -60,6 +77,12 @@
           return;
         }
       }
+    }
+    if (e.key === 'Enter' && !e.isComposing && e.target && e.target.tagName === 'INPUT' && String(e.target.type || '').toLowerCase() === 'search') {
+      e.preventDefault();
+      e.target.blur();
+      if (typeof window.syncVirtualKeyboard_ === 'function') window.syncVirtualKeyboard_();
+      return;
     }
 
     const tabBtn = e.target.closest('[role="tab"]');
@@ -215,6 +238,89 @@
     window.addEventListener('scroll', hide, { passive: true, capture: true });
   }
 
+  function initVirtualKeyboard_() {
+    if (window.__virtualKeyboardReady) return;
+    window.__virtualKeyboardReady = true;
+    let maxIdleHeight = window.innerHeight || 0;
+    let wasKbOpen = false;
+    let kbFocusTimer = null;
+    let kbTouchStartY = 0;
+
+    function keepFocusedInputVisible_() {
+      const el = document.activeElement;
+      if (!isTextEntryEl_(el)) return;
+      const vv = window.visualViewport;
+      const vvTop = vv ? Math.max(0, vv.offsetTop) : 0;
+      const vvHeight = vv ? vv.height : (window.innerHeight || 0);
+      const elRect = el.getBoundingClientRect();
+      const scroller = el.closest && el.closest('.modal-scroll');
+      if (scroller) {
+        const scRect = scroller.getBoundingClientRect();
+        if (elRect.bottom > scRect.bottom - 12 || elRect.top < scRect.top + 8) {
+          scroller.scrollTop += (elRect.top - scRect.top) - Math.max(12, Math.round((scRect.height - elRect.height) * 0.25));
+        }
+      } else if (elRect.bottom > vvTop + vvHeight - 20 || elRect.top < vvTop + 12) {
+        if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+    }
+
+    function syncVirtualKeyboard_() {
+      const vv = window.visualViewport;
+      const ih = window.innerHeight || document.documentElement.clientHeight || 0;
+      const vvh = vv ? vv.height : ih;
+      const vvt = vv ? Math.max(0, vv.offsetTop) : 0;
+      const scale = vv ? (vv.scale || 1) : 1;
+      const activeText = isTextEntryEl_(document.activeElement);
+      if (!activeText && scale <= 1.05 && ih > maxIdleHeight) maxIdleHeight = ih;
+      const kbInset = scale <= 1.05 ? Math.max(0, Math.round(ih - vvh - vvt)) : 0;
+      const shrunkVisual = scale <= 1.05 && (ih - vvh) > 110;
+      const shrunkLayout = activeText && window.isTouchUi() && (maxIdleHeight - vvh) > 110;
+      const kbOpen = Boolean(activeText && (shrunkVisual || shrunkLayout));
+      const rootStyle = document.documentElement.style;
+      rootStyle.setProperty('--vv-height', `${Math.round(vvh)}px`);
+      rootStyle.setProperty('--vv-top', `${Math.round(vvt)}px`);
+      rootStyle.setProperty('--kb-inset', `${kbOpen ? kbInset : 0}px`);
+      document.documentElement.classList.toggle('kb-open', kbOpen);
+      if (kbOpen && typeof requestAnimationFrame === 'function') requestAnimationFrame(keepFocusedInputVisible_);
+      if (wasKbOpen && !kbOpen && isAnyModalOpen() && vvt > 0) window.scrollTo(window.scrollX, window.scrollY);
+      wasKbOpen = kbOpen;
+    }
+
+    window.syncVirtualKeyboard_ = syncVirtualKeyboard_;
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncVirtualKeyboard_);
+      window.visualViewport.addEventListener('scroll', syncVirtualKeyboard_);
+    }
+    window.addEventListener('resize', syncVirtualKeyboard_);
+    window.addEventListener('orientationchange', () => {
+      maxIdleHeight = 0;
+      setTimeout(syncVirtualKeyboard_, 150);
+    });
+    document.addEventListener('focusin', e => {
+      if (isTextEntryEl_(e.target)) {
+        clearTimeout(kbFocusTimer);
+        syncVirtualKeyboard_();
+        kbFocusTimer = setTimeout(syncVirtualKeyboard_, 280);
+      }
+    });
+    document.addEventListener('focusout', () => {
+      clearTimeout(kbFocusTimer);
+      kbFocusTimer = setTimeout(syncVirtualKeyboard_, 80);
+    });
+    document.addEventListener('touchstart', e => {
+      if (e.touches && e.touches[0]) kbTouchStartY = e.touches[0].clientY;
+    }, { passive: true });
+    document.addEventListener('touchmove', e => {
+      const ae = document.activeElement;
+      if (!ae || ae.tagName !== 'INPUT' || String(ae.type || '').toLowerCase() !== 'search') return;
+      const t = (e.target && typeof e.target.closest === 'function') ? e.target : null;
+      if (t && t.closest('input, textarea')) return;
+      const y = (e.touches && e.touches[0]) ? e.touches[0].clientY : kbTouchStartY;
+      if (Math.abs(y - kbTouchStartY) > 14) ae.blur();
+    }, { passive: true });
+    syncVirtualKeyboard_();
+  }
+
   registerActions({
     'toggle-mobile-admin-panels': btn => {
       const panels = $('adminPanels');
@@ -335,6 +441,7 @@
   window.addEventListener('DOMContentLoaded', () => {
     initTooltipPortal();
     initTouchTooltips_();
+    initVirtualKeyboard_();
     observeModalBodyLock();
     refreshBoard();
     setInterval(() => checkRemoteBoardRevision(false), AUTO_REFRESH_INTERVAL_MS);

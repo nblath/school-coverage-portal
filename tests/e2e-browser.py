@@ -477,6 +477,27 @@ def run_journey_mobile(browser, demo_file_url):
         close_box = close_btn.bounding_box()
         assert close_box and close_box["width"] >= 43.5 and close_box["height"] >= 43.5, f"Assign modal close button < 44px: {close_box}"
         assert_no_overflow("assign-modal")
+        assert page.evaluate("() => document.activeElement && document.activeElement.id") != "assignSearch", "Touch open must not auto-focus search input"
+
+        page.locator("#assignSearch").tap()
+        page.set_viewport_size({"width": 375, "height": 430})
+        page.wait_for_function("() => document.documentElement.classList.contains('kb-open')", timeout=5000)
+        kb_rect = page.evaluate("""() => {
+            const sheet = document.querySelector('#assignModal .modal-sheet').getBoundingClientRect();
+            const f1 = document.getElementById('assignFooterStep1');
+            return {
+                top: sheet.top,
+                bottom: sheet.bottom,
+                footerDisplay: f1 ? getComputedStyle(f1).display : null,
+            };
+        }""")
+        assert kb_rect["top"] >= -0.5 and kb_rect["bottom"] <= 430.5, f"Assign modal occluded by keyboard: {kb_rect}"
+        assert kb_rect["footerDisplay"] == "none", f"Expected compact Assign footer hidden on kb-open, got {kb_rect['footerDisplay']}"
+        page.keyboard.press("Enter")
+        assert page.evaluate("() => document.activeElement && document.activeElement.id") != "assignSearch", "Enter on search should blur on mobile"
+        page.set_viewport_size({"width": 375, "height": 812})
+        page.wait_for_function("() => !document.documentElement.classList.contains('kb-open')", timeout=5000)
+
         close_btn.click()
         page.wait_for_function("() => document.getElementById('assignModal').classList.contains('hidden')", timeout=5000)
         assert not page.evaluate("() => document.body.classList.contains('modal-open')"), "body.modal-open must clear when modal closes"
