@@ -3,19 +3,19 @@
 <!-- =================================================================== -->
 <div id="tabViewAnalytics" role="tabpanel" aria-labelledby="tabBtnAnalytics" data-permission="view_admin_analytics" class="hidden space-y-6">
   <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-    <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+    <div class="px-3.5 sm:px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 id="analyticsTitle" class="font-semibold text-slate-800">YTD Coverage Statistics (Admin View)</h2>
         <p id="analyticsRange" class="text-xs text-slate-500">Objective workload data only — absences are never counted against anyone.</p>
       </div>
-      <button data-action="refresh-analytics" class="text-sm text-slate-600 hover:underline">Reload stats</button>
+      <button data-action="refresh-analytics" class="h-8 px-3 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 shadow-2xs transition-colors">↻ Reload stats</button>
     </div>
-    <div id="analyticsSummary" class="grid grid-cols-2 md:grid-cols-4 gap-4 p-5 border-b border-slate-200"></div>
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 p-5 border-b border-slate-200">
+    <div id="analyticsSummary" class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 p-3.5 sm:p-5 border-b border-slate-200"></div>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 p-3.5 sm:p-5 border-b border-slate-200">
       <div>
         <h3 id="deptLoadHeading" class="text-xs font-semibold uppercase tracking-wider text-slate-600 mb-2">Department Load</h3>
         <div class="overflow-x-auto">
-          <table class="w-full text-left text-sm" aria-labelledby="deptLoadHeading">
+          <table class="stack-cards w-full text-left text-sm" aria-labelledby="deptLoadHeading">
             <thead class="text-slate-600 text-xs uppercase"><tr>
               <th scope="col" class="py-1">Department</th><th scope="col" class="py-1 text-right">Teachers</th><th scope="col" class="py-1 text-right">Coverages YTD</th><th scope="col" class="py-1 text-right">Avg / Teacher</th><th scope="col" class="py-1 text-right">Last 30 Days</th>
             </tr></thead>
@@ -24,19 +24,30 @@
         </div>
       </div>
       <div>
-        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-600 mb-2">Coverage Needs by Period</h3>
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-600 mb-2">Coverage Needs by Period <span class="font-normal normal-case text-slate-400">(bar: volume · text: filled/needs)</span></h3>
         <div id="periodBars" class="space-y-1.5"></div>
       </div>
     </div>
-    <div class="px-5 py-4 flex flex-wrap items-center gap-3 border-b border-slate-200">
+    <div class="px-3.5 sm:px-5 py-4 flex flex-wrap items-center gap-3 border-b border-slate-200">
       <div class="w-full sm:w-auto">
         <label for="statsSearch" class="sr-only">Search teacher by name or email</label>
-        <input id="statsSearch" type="search" aria-label="Search teacher by name or email" placeholder="Search name or email…" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
+        <input id="statsSearch" type="search" enterkeyhint="search" autocorrect="off" autocapitalize="none" spellcheck="false" aria-label="Search teacher by name or email" placeholder="Search name or email…" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
       </div>
       <div class="w-full sm:w-auto">
         <label for="statsDept" class="sr-only">Filter analytics by department</label>
         <select id="statsDept" aria-label="Filter analytics by department" class="w-full sm:w-auto border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
           <option value="">All departments</option>
+        </select>
+      </div>
+      <div class="w-full sm:w-auto md:hidden">
+        <label for="statsMobileSort" class="sr-only">Sort teachers by</label>
+        <select id="statsMobileSort" aria-label="Sort teachers by" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+          <option value="total:desc">Sort: Coverages YTD (High → Low)</option>
+          <option value="total:asc">Sort: Coverages YTD (Low → High)</option>
+          <option value="last30:desc">Sort: Last 30 Days (High → Low)</option>
+          <option value="name:asc">Sort: Teacher Name (A → Z)</option>
+          <option value="department:asc">Sort: Department (A → Z)</option>
+          <option value="lastDate:desc">Sort: Most Recent Coverage</option>
         </select>
       </div>
       <label for="statsHideZero" class="text-sm text-slate-600 flex items-center gap-2">
@@ -45,7 +56,7 @@
       <span id="statsMatchCount" role="status" aria-live="polite" class="text-xs text-slate-500 ml-auto"></span>
     </div>
     <div class="overflow-x-auto">
-      <table class="w-full text-left text-sm" aria-labelledby="analyticsTitle">
+      <table class="stack-cards w-full text-left text-sm" aria-labelledby="analyticsTitle">
         <thead class="bg-slate-50 text-slate-600 text-xs uppercase">
           <tr>
             <th scope="col" class="px-4 py-3" aria-sort="none">

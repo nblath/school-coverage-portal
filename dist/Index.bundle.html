@@ -3,7 +3,7 @@
 <head>
   <base target="_top">
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
   <title>School Coverage Portal</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%234f46e5'/%3E%3Cpath d='M32 14L12 24l20 10 16.36-8.18V38H52V24L32 14zm-12 17.64V42c0 4.42 5.37 8 12 8s12-3.58 12-8V31.64L32 37.64l-12-6z' fill='%23ffffff'/%3E%3C/svg%3E">
   <script src="https://cdn.tailwindcss.com"></script>
@@ -131,6 +131,16 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   button[disabled] { opacity: 0.45; cursor: not-allowed; }
   [data-action][data-busy] { opacity: 0.55; cursor: wait !important; pointer-events: none; }
+  .btn-modal-secondary { background-color: #ffffff; color: #1e293b; border: 1.5px solid #64748b; font-weight: 600; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08); }
+  .btn-modal-secondary:hover { background-color: #f1f5f9; border-color: #475569; color: #0f172a; }
+  .btn-modal-primary { background-color: #4f46e5; color: #ffffff; border: 1px solid #4338ca; font-weight: 600; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14); }
+  .btn-modal-primary:hover { background-color: #4338ca; }
+  .btn-modal-danger { background-color: #dc2626; color: #ffffff; border: 1px solid #b91c1c; font-weight: 600; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14); }
+  .btn-modal-danger:hover { background-color: #b91c1c; }
+  .btn-modal-warn { background-color: #b45309; color: #ffffff; border: 1px solid #92400e; font-weight: 600; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14); }
+  .btn-modal-warn:hover { background-color: #92400e; }
+  .btn-emerald { background-color: #047857; color: #ffffff; border: 1px solid #065f46; }
+  .btn-emerald:hover { background-color: #059669; }
 
   /* Custom aligned dropdown chevron for all <select> elements */
   select {
@@ -160,35 +170,153 @@
     box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.08);
   }
 
-  /* Mobile Responsiveness & Touch Ergonomics */
-  .overflow-x-auto {
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: thin;
+  /* Mobile Responsiveness, Touch Ergonomics, Scrollable Tabs & Card-Stacked Tables */
+  html { scroll-padding-top: 1rem; scroll-padding-bottom: calc(var(--kb-inset, 0px) + 5rem); }
+  body { overflow-wrap: break-word; }
+  :where(a, code) { overflow-wrap: anywhere; }
+  body.modal-open { overscroll-behavior: none; }
+  #modal, #assignModal, #autoScheduleModal, #teacherModal, #importScheduleModal, #healthModal, #emailModal {
+    overscroll-behavior: contain;
+    margin: 0 !important;
   }
+  html.kb-open #modal,
+  html.kb-open #assignModal,
+  html.kb-open #autoScheduleModal,
+  html.kb-open #teacherModal,
+  html.kb-open #importScheduleModal,
+  html.kb-open #healthModal,
+  html.kb-open #emailModal {
+    top: var(--vv-top, 0px) !important;
+    bottom: auto !important;
+    height: var(--vv-height, 100dvh) !important;
+    align-items: flex-start !important;
+    padding-top: max(0.25rem, env(safe-area-inset-top, 0px)) !important;
+    padding-bottom: 0.25rem !important;
+  }
+  html.kb-open .modal-sheet {
+    max-height: calc(var(--vv-height, 100dvh) - 0.5rem) !important;
+    border-radius: 1rem !important;
+  }
+  html.kb-open .modal-sheet .safe-pb { padding-bottom: 0.5rem !important; }
+  html.kb-open #notifCenterPanel {
+    top: calc(var(--vv-top, 0px) + 0.25rem) !important;
+    max-height: calc(var(--vv-height, 100dvh) - 0.5rem) !important;
+  }
+  html.kb-open #statusBanner { bottom: calc(var(--kb-inset, 0px) + 0.5rem) !important; }
+  .modal-sheet { max-height: 92vh; max-height: 92dvh; }
+  .modal-scroll { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .safe-pb { padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0px)); }
+  #statusBanner { bottom: max(1rem, env(safe-area-inset-bottom, 0px)); }
+  .overflow-x-auto { -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+
+  .tab-scroller {
+    display: flex; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch;
+    scrollbar-width: none; scroll-padding-inline: 1rem;
+  }
+  .tab-scroller::-webkit-scrollbar { display: none; }
+  .tab-scroller > * { flex-shrink: 0; }
+
+  @media (max-width: 1023px) {
+    #adminPanels.mobile-collapsed > .admin-intake-grid { display: none; }
+    #adminPanels:not(.mobile-collapsed) #mobileAdminPanelsChevron { transform: rotate(180deg); }
+  }
+
+  @media (max-width: 640px), (pointer: coarse) {
+    .tab-btn, .settings-subtab-btn, .modal-close-btn { min-height: 44px; }
+    .modal-close-btn { min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
+    #boardBody td[data-col="action"] button,
+    table.stack-cards td[data-col="action"] button {
+      min-height: 40px; padding: 0.45rem 0.8rem; font-size: 0.8125rem;
+    }
+  }
+
+  @media (max-width: 767px) {
+    #boardBody > tr:hover > td { filter: none; }
+    table.board-cards thead { display: none; }
+    table.board-cards, table.board-cards tbody { display: block; width: 100%; }
+    table.board-cards tbody {
+      display: flex; flex-direction: column; gap: 0.75rem; padding: 0.75rem; background: #f8fafc;
+    }
+    :where(table.board-cards tbody tr.board-slot-row) { background-color: #ffffff; border-left-color: #cbd5e1; }
+    table.board-cards tbody tr.board-slot-row {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0.5rem;
+      padding: 0.875rem; border-radius: 0.75rem;
+      border-top: 1px solid #cbd5e1; border-right: 1px solid #cbd5e1; border-bottom: 1px solid #cbd5e1;
+      border-left-width: 4px; border-left-style: solid;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+    }
+    table.board-cards tbody tr:not(.board-slot-row) { display: block; width: 100%; }
+    table.board-cards tbody tr:not(.board-slot-row) > td { display: block; width: 100%; border: none !important; }
+    table.board-cards tbody tr.board-slot-row > td { border-bottom: none !important; padding: 0 !important; }
+    table.board-cards tbody tr.board-slot-row > td[data-col="select"] { order: 1; width: auto; }
+    table.board-cards tbody tr.board-slot-row > td[data-col="period"] { order: 2; width: auto; }
+    table.board-cards tbody tr.board-slot-row > td[data-col="teacher"] { order: 3; flex: 1 1 auto; min-width: 0; white-space: normal !important; }
+    table.board-cards tbody tr.board-slot-row > td[data-col="location"] { order: 4; flex: 1 0 100%; padding-top: 0.25rem !important; font-size: 0.8125rem; }
+    table.board-cards tbody tr.board-slot-row > td[data-col="status"] { order: 5; flex: 1 0 100%; padding-top: 0.125rem !important; }
+    table.board-cards tbody tr.board-slot-row > td[data-col="check"] { order: 6; flex: 1 0 100%; padding-top: 0.125rem !important; }
+    table.board-cards tbody tr.board-slot-row > td[data-col="action"] {
+      order: 7; flex: 1 0 100%; padding-top: 0.625rem !important; margin-top: 0.25rem;
+      border-top: 1px solid #e2e8f0 !important; text-align: left !important;
+    }
+    table.board-cards tbody tr.board-slot-row > td[data-col="action"] > div { justify-content: flex-start !important; gap: 0.5rem; }
+    table.board-cards tbody tr.board-slot-row > td[data-col="action"]:has(> div:empty) { display: none; }
+
+    table.stack-cards thead { display: none; }
+    table.stack-cards, table.stack-cards tbody { display: block; width: 100%; }
+    table.stack-cards tbody {
+      display: flex; flex-direction: column; gap: 0.625rem; padding: 0.625rem; background: #f8fafc;
+    }
+    :where(table.stack-cards tbody tr) { background-color: #ffffff; }
+    table.stack-cards tbody tr {
+      display: flex; flex-direction: column; gap: 0.375rem; padding: 0.75rem;
+      border: 1px solid #e2e8f0; border-radius: 0.75rem; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    table.stack-cards tbody tr:has(> td[colspan]) { border: none; background: transparent !important; box-shadow: none; padding: 0.5rem; }
+    table.stack-cards tbody tr > td[data-label] {
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem;
+      padding: 0 !important; text-align: right; white-space: normal !important; max-width: none !important; border: none !important;
+    }
+    table.stack-cards tbody tr > td[data-label]::before {
+      content: attr(data-label); font-size: 0.6875rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.04em; color: #64748b; text-align: left; flex-shrink: 0; padding-top: 0.125rem;
+    }
+    table.stack-cards tbody tr > td[data-stack="full"] {
+      flex-direction: column; align-items: stretch; text-align: left; gap: 0.25rem;
+    }
+    table.stack-cards tbody tr > td[data-col="action"] {
+      padding-top: 0.5rem !important; margin-top: 0.25rem;
+      border-top: 1px solid #e2e8f0 !important; justify-content: flex-end; align-items: center;
+    }
+  }
+
   @media (max-width: 640px) {
-    select {
-      max-width: 100%;
-      text-overflow: ellipsis;
+    select { max-width: 100%; text-overflow: ellipsis; }
+    input:not([type="checkbox"]):not([type="radio"]):not(.date-seg), select, textarea { font-size: 16px; }
+    #tabViewSchedule th.sticky, #tabViewSchedule td.sticky { max-width: 9.5rem; width: 9.5rem; overflow: hidden; }
+    #adminViewAsSelect { max-width: none; }
+    header .theme-mode-btn { padding-left: 0.45rem; padding-right: 0.45rem; }
+    .tab-btn { white-space: nowrap; flex-shrink: 0; }
+    .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+    input.date-seg { max-width: none; min-width: 0; font-size: 14px; }
+    html.kb-open .modal-sheet > div:first-child { padding-top: 0.5rem !important; padding-bottom: 0.5rem !important; }
+    html.kb-open #assignFooterStep1 { display: none !important; }
+    html.kb-open body:not(.modal-open) { padding-bottom: calc(var(--kb-inset, 0px) + 2.5rem) !important; }
+  }
+
+  @media screen {
+    body[data-print-preview="1"] nav,
+    body[data-print-preview="1"] #tabViewSchedule,
+    body[data-print-preview="1"] #tabViewAnalytics,
+    body[data-print-preview="1"] #tabViewLedger,
+    body[data-print-preview="1"] #tabViewPermissions,
+    body[data-print-preview="1"] #tabViewSettings,
+    body[data-print-preview="1"] #tabViewBoard > :not(#printPreviewBar):not(#printableMasterSheet):not(#printableSubSlips) {
+      display: none !important;
     }
-    #adminViewAsSelect {
-      max-width: 11.5rem;
-    }
-    header .theme-mode-btn {
-      padding-left: 0.45rem;
-      padding-right: 0.45rem;
-    }
-    .tab-btn {
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
-    .chip {
-      max-width: 100%;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    input.date-seg {
-      max-width: 8.25rem;
-    }
+    body[data-print-preview="1"] #tabViewBoard { display: block !important; }
+    body[data-print-preview="1"] #printPreviewBar { display: flex !important; }
+    body[data-print-preview="1"][data-print-mode="master"] #printableMasterSheet { display: block !important; }
+    body[data-print-preview="1"][data-print-mode="slips"] #printableSubSlips { display: block !important; }
   }
 
   @media print {
@@ -335,6 +463,26 @@
   html.dark button.bg-slate-800:hover {
     background-color: #475569 !important;
   }
+  html.dark .btn-modal-secondary { background-color: #334155 !important; border-color: #94a3b8 !important; color: #f8fafc !important; }
+  html.dark .btn-modal-secondary:hover { background-color: #475569 !important; border-color: #cbd5e1 !important; color: #ffffff !important; }
+  html.dark .btn-modal-primary { background-color: #4f46e5 !important; border-color: #818cf8 !important; color: #ffffff !important; }
+  html.dark .btn-modal-primary:hover { background-color: #4338ca !important; }
+  html.dark .btn-modal-danger { background-color: #dc2626 !important; border-color: #f87171 !important; color: #ffffff !important; }
+  html.dark .btn-modal-danger:hover { background-color: #b91c1c !important; }
+  html.dark .btn-modal-warn { background-color: #b45309 !important; border-color: #fbbf24 !important; color: #ffffff !important; }
+  html.dark .btn-modal-warn:hover { background-color: #92400e !important; }
+  html.dark .btn-emerald { background-color: #047857 !important; border-color: #34d399 !important; color: #ffffff !important; }
+  html.dark .btn-emerald:hover { background-color: #059669 !important; }
+  html.dark button.bg-white:not(.theme-mode-btn):not(#btnSchedMatrix):not(#btnSchedFinder):not([aria-pressed="true"]):not(.btn-modal-secondary) {
+    background-color: #1e293b !important; border-color: #64748b !important; color: #f1f5f9 !important;
+  }
+  html.dark button.bg-white:not(.theme-mode-btn):not(#btnSchedMatrix):not(#btnSchedFinder):not([aria-pressed="true"]):not(.btn-modal-secondary):hover {
+    background-color: #334155 !important; border-color: #94a3b8 !important; color: #ffffff !important;
+  }
+  html.dark button.bg-white.text-red-700 { border-color: rgba(248, 113, 113, 0.65) !important; color: #fca5a5 !important; }
+  html.dark button.bg-white.text-sky-900 { border-color: rgba(56, 189, 248, 0.65) !important; color: #bae6fd !important; }
+  html.dark button[data-action="modify-slot"] { background-color: #1e1b4b !important; border-color: #818cf8 !important; color: #e0e7ff !important; }
+  html.dark #bulkActionBar button.text-indigo-700, html.dark #bulkActionBar button.text-slate-600 { color: #e2e8f0 !important; }
   html.dark button[data-action="pick-date"][aria-pressed="true"] {
     background-color: #4f46e5 !important;
     border-color: #818cf8 !important;
@@ -686,6 +834,35 @@
     background: #1e293b;
   }
 
+  /* Mobile Stacked Card Surfaces in Dark Mode */
+  @media (max-width: 767px) {
+    html.dark table.board-cards tbody,
+    html.dark table.stack-cards tbody {
+      background-color: #0b1120 !important;
+    }
+    html.dark table.board-cards tbody tr.board-slot-row,
+    html.dark table.stack-cards tbody tr {
+      background-color: #111827;
+      border-top-color: #334155 !important;
+      border-right-color: #334155 !important;
+      border-bottom-color: #334155 !important;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    }
+    html.dark table.board-cards tbody tr.board-slot-row:not([class*="border-l-"]) {
+      border-left-color: #475569;
+    }
+    html.dark table.stack-cards tbody tr {
+      border-color: #334155 !important;
+    }
+    html.dark table.stack-cards tbody tr > td[data-label]::before {
+      color: #94a3b8 !important;
+    }
+    html.dark table.board-cards tbody tr.board-slot-row > td[data-col="action"],
+    html.dark table.stack-cards tbody tr > td[data-col="action"] {
+      border-top-color: #334155 !important;
+    }
+  }
+
   /* Print Override: Always force crisp light/paper theme so dark mode never wastes toner */
   @media print {
     html,
@@ -712,40 +889,40 @@
 </style>
 
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-screen p-4 sm:p-6">
-  <div class="max-w-7xl mx-auto space-y-6">
+<body class="bg-slate-50 text-slate-900 min-h-screen p-2.5 sm:p-6">
+  <div class="max-w-7xl mx-auto space-y-3.5 sm:space-y-6">
     <!-- Header -->
-<header class="flex flex-col gap-3 bg-white px-5 py-4 rounded-xl shadow-xs border border-slate-200/90">
+<header class="flex flex-col gap-2.5 sm:gap-3 bg-white px-3 py-3 sm:px-5 sm:py-4 rounded-xl shadow-xs border border-slate-200/90">
   <!-- ADMIN_ONLY_START -->
-  <div id="viewAsBanner" class="hidden -mx-5 -mt-4 px-5 py-2.5 bg-amber-100/95 border-b border-amber-300 rounded-t-xl flex flex-wrap items-center justify-between gap-3 text-xs text-amber-950">
-    <div class="flex items-center gap-2 font-medium">
-      <span class="px-2 py-0.5 rounded bg-amber-300/90 text-amber-950 font-bold uppercase tracking-wider text-[10px]">👁️ Teacher Preview Mode</span>
-      <span>Viewing portal as <strong id="viewAsBannerTarget" class="font-bold">Teacher</strong> — Admin tabs &amp; controls are hidden while previewing.</span>
+  <div id="viewAsBanner" class="hidden -mx-3 -mt-3 sm:-mx-5 sm:-mt-4 px-3 sm:px-5 py-2.5 bg-amber-100/95 border-b border-amber-300 rounded-t-xl flex flex-wrap items-center justify-between gap-2.5 text-xs text-amber-950">
+    <div class="flex items-center gap-2 font-medium min-w-0">
+      <span class="px-2 py-0.5 rounded bg-amber-300/90 text-amber-950 font-bold uppercase tracking-wider text-[10px] shrink-0">👁️ Preview</span>
+      <span class="min-w-0">Viewing as <strong id="viewAsBannerTarget" class="font-bold">Teacher</strong> — Admin tabs hidden.</span>
     </div>
-    <button type="button" data-action="exit-view-as" class="px-3 py-1 rounded-lg bg-amber-900 text-white font-bold hover:bg-amber-800 shadow-2xs transition-colors cursor-pointer shrink-0">
-      ← Return to My Admin View
+    <button type="button" data-action="exit-view-as" class="px-3 py-1.5 rounded-lg bg-amber-900 text-white font-bold hover:bg-amber-800 shadow-2xs transition-colors cursor-pointer shrink-0">
+      ← Return to Admin
     </button>
   </div>
   <!-- ADMIN_ONLY_END -->
-  <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-  <div class="space-y-0.5">
-    <div class="flex items-center gap-2.5 flex-wrap">
-      <div id="headerSchoolMonogram" class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shadow-2xs shrink-0" aria-hidden="true">SC</div>
-      <h1 id="headerPortalTitle" class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">School Coverage Portal</h1>
+  <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
+  <div class="space-y-0.5 min-w-0">
+    <div class="flex items-center gap-2 sm:gap-2.5 flex-wrap">
+      <div id="headerSchoolMonogram" class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-xs sm:text-sm shadow-2xs shrink-0" aria-hidden="true">SC</div>
+      <h1 id="headerPortalTitle" class="text-base sm:text-xl font-bold text-slate-900 tracking-tight leading-tight">School Coverage Portal</h1>
       <!-- ADMIN_ONLY_START -->
       <span id="adminBadge" data-role="admin" class="hidden chip bg-indigo-100 text-indigo-800" style="--ring:#c7d2fe" data-tooltip="Administrator privileges active: you can report absences, assign coverage, approve release requests, and view analytics." tabindex="0">Admin</span>
       <button type="button" id="headerEmailModeBadge" data-permission="system_maintenance" data-action="jump-to-email-settings" data-tab="settings" data-email-mode="DRY_RUN" class="hidden chip bg-amber-100 text-amber-900 hover:bg-amber-200 cursor-pointer transition-colors" style="--ring:#fde68a" data-tooltip="Email Mode: Dry-Run (Simulated) — emails are logged to the Outbox without sending via MailApp. Click to open Email Settings &amp; Outbox Queue.">🧪 Dry-Run Emails <span id="emailCountBadge" data-subtab="outbox" class="hidden bg-indigo-100 text-indigo-800 text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none ml-1" aria-hidden="true">0</span></button>
       <button id="exitViewAsBtn" data-action="exit-view-as" class="hidden chip bg-amber-100 text-amber-900 hover:bg-amber-200 cursor-pointer" style="--ring:#fde68a" data-tooltip="Exit teacher preview and return to your full Administrator view.">👁️ Viewing as Teacher · Exit Preview ✕</button>
       <!-- ADMIN_ONLY_END -->
     </div>
-    <p id="userDisplay" class="text-xs sm:text-sm text-slate-500 sm:pl-10 break-words">Loading user...</p>
+    <p id="userDisplay" class="text-xs sm:text-sm text-slate-500 sm:pl-10 truncate sm:whitespace-normal">Loading user...</p>
   </div>
-  <div class="flex flex-wrap items-center gap-2 sm:gap-2.5">
+  <div class="flex flex-wrap items-center gap-2 sm:gap-2.5 min-w-0">
     <!-- ADMIN_ONLY_START -->
     <!-- Admin "View As Teacher" Switcher -->
-    <div id="adminViewAsBox" class="hidden flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg h-9 px-2 py-0 max-w-full">
+    <div id="adminViewAsBox" class="hidden flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg h-9 px-2 py-0 w-full sm:w-auto max-w-full min-w-0">
       <label for="adminViewAsSelect" class="text-[11px] font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap shrink-0" data-tooltip="Preview the portal as any teacher on the Master_Schedule roster.">👁️ View As:</label>
-      <select id="adminViewAsSelect" aria-label="View portal as teacher" class="h-7 border border-slate-300 bg-white rounded-md px-2 text-xs text-slate-800 font-medium min-w-0 max-w-[11.5rem] sm:max-w-xs truncate">
+      <select id="adminViewAsSelect" aria-label="View portal as teacher" class="h-7 border border-slate-300 bg-white rounded-md px-2 text-xs text-slate-800 font-medium flex-1 min-w-0 max-w-none sm:max-w-xs truncate">
         <option value="">My Admin View</option>
       </select>
     </div>
@@ -753,8 +930,8 @@
 
     <!-- Shown to signed-in non-admin users who are not on Master_Schedule (they cannot claim coverage) -->
     <span id="notOnRosterNote" role="note" class="hidden chip bg-amber-100 text-amber-900" style="--ring:#fde68a" tabindex="0" data-tooltip="Only teachers listed on the Master_Schedule roster can claim coverage. Ask a portal administrator to add your account.">⚠️ Not on the roster — ask an admin to add you</span>
-    <button type="button" id="headerSignInBtn" data-action="open-external-signin" class="hidden h-8 px-3 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-500 shadow-2xs transition-colors">🔑 Sign In</button>
-    <button type="button" id="headerSignOutBtn" data-action="signout-external-session" class="hidden h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition-colors">Sign Out</button>
+    <button type="button" id="headerSignInBtn" data-action="open-external-signin" class="hidden h-9 sm:h-8 px-3 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-500 shadow-2xs transition-colors">🔑 Sign In</button>
+    <button type="button" id="headerSignOutBtn" data-action="signout-external-session" class="hidden h-9 sm:h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition-colors">Sign Out</button>
 
     <!-- Notification Center (bell + dropdown panel) -->
     <div class="relative inline-block">
@@ -762,10 +939,10 @@
         <span aria-hidden="true">🔔</span>
         <span id="notifBellCount" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold leading-[18px] text-center bg-red-600 text-white" aria-hidden="true">0</span>
       </button>
-      <div id="notifCenterPanel" role="dialog" aria-label="Notification Center" class="hidden fixed inset-x-3 top-20 sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-1.5 sm:w-[30rem] max-h-[75vh] overflow-y-auto bg-white rounded-xl shadow-lg border border-slate-200 z-40 text-left">
+      <div id="notifCenterPanel" role="dialog" aria-label="Notification Center" class="hidden fixed inset-x-2.5 top-2.5 sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-1.5 sm:w-[30rem] max-h-[82dvh] sm:max-h-[75vh] overflow-y-auto modal-scroll bg-white rounded-xl shadow-lg border border-slate-200 z-40 text-left">
         <div class="sticky top-0 z-10 bg-white flex items-center justify-between px-4 py-2.5 border-b border-slate-200">
           <h2 class="text-sm font-bold text-slate-900">Notifications</h2>
-          <button type="button" data-action="toggle-notif-center" aria-label="Close notifications" class="h-7 w-7 rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-800">✕</button>
+          <button type="button" data-action="toggle-notif-center" aria-label="Close notifications" class="modal-close-btn h-10 w-10 sm:h-7 sm:w-7 inline-flex items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-800">✕</button>
         </div>
         <div id="notifCenterAlerts" class="p-3 space-y-3 text-xs"></div>
         <div id="notifCenterLog" class="hidden px-3 pb-3 text-xs"></div>
@@ -774,41 +951,42 @@
 
     <!-- Theme Switcher (System / Light / Dark) -->
     <div id="themeSwitcherGroup" role="group" aria-label="Color theme" class="inline-flex items-center h-9 bg-slate-100 border border-slate-200/90 rounded-lg p-0.5 text-xs font-semibold shadow-2xs">
-      <button type="button" data-action="set-theme" data-theme-mode="system" aria-pressed="true" data-tooltip="Follow system light/dark preference automatically" class="theme-mode-btn h-full px-2 rounded-md inline-flex items-center gap-1 transition-all bg-white text-slate-900 shadow-2xs">
-        <span aria-hidden="true">🖥️</span> <span>Auto</span>
+      <button type="button" data-action="set-theme" data-theme-mode="system" aria-pressed="true" aria-label="System theme" data-tooltip="Follow system light/dark preference automatically" class="theme-mode-btn h-full min-w-[36px] sm:min-w-0 justify-center px-2 rounded-md inline-flex items-center gap-1 transition-all bg-white text-slate-900 shadow-2xs">
+        <span aria-hidden="true">🖥️</span> <span class="hidden sm:inline">Auto</span>
       </button>
-      <button type="button" data-action="set-theme" data-theme-mode="light" aria-pressed="false" data-tooltip="Always use Light theme" class="theme-mode-btn h-full px-2 rounded-md inline-flex items-center gap-1 transition-all text-slate-600 hover:text-slate-900">
-        <span aria-hidden="true">☀️</span> <span>Light</span>
+      <button type="button" data-action="set-theme" data-theme-mode="light" aria-pressed="false" aria-label="Light theme" data-tooltip="Always use Light theme" class="theme-mode-btn h-full min-w-[36px] sm:min-w-0 justify-center px-2 rounded-md inline-flex items-center gap-1 transition-all text-slate-600 hover:text-slate-900">
+        <span aria-hidden="true">☀️</span> <span class="hidden sm:inline">Light</span>
       </button>
-      <button type="button" data-action="set-theme" data-theme-mode="dark" aria-pressed="false" data-tooltip="Always use Dark theme" class="theme-mode-btn h-full px-2 rounded-md inline-flex items-center gap-1 transition-all text-slate-600 hover:text-slate-900">
-        <span aria-hidden="true">🌙</span> <span>Dark</span>
+      <button type="button" data-action="set-theme" data-theme-mode="dark" aria-pressed="false" aria-label="Dark theme" data-tooltip="Always use Dark theme" class="theme-mode-btn h-full min-w-[36px] sm:min-w-0 justify-center px-2 rounded-md inline-flex items-center gap-1 transition-all text-slate-600 hover:text-slate-900">
+        <span aria-hidden="true">🌙</span> <span class="hidden sm:inline">Dark</span>
       </button>
     </div>
 
     <!-- Print / Export Dropdown Menu -->
     <div class="relative inline-block text-left">
-      <button data-action="toggle-print-menu" id="printMenuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="printDropdown" class="h-9 border border-slate-300 bg-white text-slate-700 px-3 rounded-lg text-xs sm:text-sm font-medium hover:bg-slate-50 inline-flex items-center gap-1.5 shadow-2xs transition-colors">
-        <span aria-hidden="true">🖨️</span> <span>Print / Export</span> <span aria-hidden="true" class="text-slate-400 text-xs">▾</span>
+      <button data-action="toggle-print-menu" id="printMenuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="printDropdown" class="h-9 border border-slate-300 bg-white text-slate-700 px-2.5 sm:px-3 rounded-lg text-xs sm:text-sm font-medium hover:bg-slate-50 inline-flex items-center gap-1.5 shadow-2xs transition-colors whitespace-nowrap">
+        <span aria-hidden="true">🖨️</span> <span class="hidden sm:inline">Print / Export</span><span class="sm:hidden">Print</span> <span aria-hidden="true" class="text-slate-400 text-xs">▾</span>
       </button>
-      <div id="printDropdown" role="menu" aria-labelledby="printMenuBtn" class="hidden absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-56 bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-30 text-xs">
-        <button role="menuitem" data-action="print-master" class="w-full text-left px-3.5 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700 font-medium">
+      <div id="printDropdown" role="menu" aria-labelledby="printMenuBtn" class="hidden absolute right-0 mt-1.5 w-56 max-w-[calc(100vw-1.5rem)] bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-40 text-xs">
+        <button role="menuitem" data-action="print-master" class="w-full text-left px-3.5 py-3 sm:py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700 font-medium">
           <span aria-hidden="true">📋</span> Print Daily Master Sheet
         </button>
-        <button role="menuitem" data-action="print-slips" class="w-full text-left px-3.5 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700 font-medium">
+        <button role="menuitem" data-action="print-slips" class="w-full text-left px-3.5 py-3 sm:py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700 font-medium">
           <span aria-hidden="true">🎟️</span> Print Teacher Sub Slips
         </button>
         <!-- ADMIN_ONLY_START -->
         <div data-permission="export_payroll_csv" class="hidden border-t border-slate-100 my-1" role="separator"></div>
-        <button role="menuitem" data-permission="export_payroll_csv" data-action="export-csv" class="hidden w-full text-left px-3.5 py-2 hover:bg-slate-50 flex items-center gap-2 text-indigo-700 font-medium">
+        <button role="menuitem" data-permission="export_payroll_csv" data-action="export-csv" class="hidden w-full text-left px-3.5 py-3 sm:py-2 hover:bg-slate-50 flex items-center gap-2 text-indigo-700 font-medium">
           <span aria-hidden="true">📊</span> Export to CSV (Payroll)
         </button>
         <!-- ADMIN_ONLY_END -->
       </div>
     </div>
 
-    <button data-action="refresh" class="h-9 bg-slate-900 text-white px-3.5 rounded-lg text-xs sm:text-sm font-medium hover:bg-slate-800 inline-flex items-center gap-2 shadow-2xs transition-colors">
+    <button data-action="refresh" class="h-9 bg-slate-900 text-white px-3 sm:px-3.5 rounded-lg text-xs sm:text-sm font-medium hover:bg-slate-800 inline-flex items-center gap-1.5 sm:gap-2 shadow-2xs transition-colors whitespace-nowrap ml-auto sm:ml-0">
       <span id="refreshSpinner" class="hidden spinner" role="status" aria-hidden="true"></span>
       <span id="refreshStatusSr" class="sr-only" aria-live="polite"></span>
+      <span aria-hidden="true" class="sm:hidden">↻</span>
       <span>Refresh</span>
     </button>
   </div>
@@ -816,24 +994,24 @@
 </header>
 
     <!-- Top Navigation Bar -->
-<nav role="tablist" aria-label="Portal Navigation" class="flex border-b border-slate-200 gap-1.5 sm:gap-2 overflow-x-auto text-xs sm:text-sm font-medium">
-  <button id="tabBtnBoard" role="tab" aria-selected="true" aria-controls="tabViewBoard" tabindex="0" data-permission="view_board" data-action="switch-tab" data-tab="board" class="tab-btn active whitespace-nowrap shrink-0 px-3 sm:px-4 py-2.5 border-b-2 border-indigo-600 text-indigo-600 font-semibold transition-colors">
+<nav role="tablist" aria-label="Portal Navigation" class="tab-scroller flex border-b border-slate-200 gap-1 sm:gap-2 text-xs sm:text-sm font-medium">
+  <button id="tabBtnBoard" role="tab" aria-selected="true" aria-controls="tabViewBoard" tabindex="0" data-permission="view_board" data-action="switch-tab" data-tab="board" class="tab-btn active whitespace-nowrap shrink-0 min-h-[44px] inline-flex items-center gap-1.5 px-3 sm:px-4 py-2.5 border-b-2 border-indigo-600 text-indigo-600 font-semibold transition-colors">
     <span aria-hidden="true">📋</span> Daily Coverage Board
   </button>
-  <button id="tabBtnSchedule" role="tab" aria-selected="false" aria-controls="tabViewSchedule" tabindex="-1" data-permission="view_master_schedule" data-action="switch-tab" data-tab="schedule" class="tab-btn whitespace-nowrap shrink-0 px-3 sm:px-4 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition-colors">
+  <button id="tabBtnSchedule" role="tab" aria-selected="false" aria-controls="tabViewSchedule" tabindex="-1" data-permission="view_master_schedule" data-action="switch-tab" data-tab="schedule" class="tab-btn whitespace-nowrap shrink-0 min-h-[44px] inline-flex items-center gap-1.5 px-3 sm:px-4 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition-colors">
     <span aria-hidden="true">📅</span> Master Schedule &amp; Availability
   </button>
   <!-- ADMIN_ONLY_START -->
-  <button id="tabBtnAnalytics" role="tab" aria-selected="false" aria-controls="tabViewAnalytics" tabindex="-1" data-permission="view_admin_analytics" data-action="switch-tab" data-tab="analytics" class="hidden tab-btn whitespace-nowrap shrink-0 px-3 sm:px-4 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition-colors">
+  <button id="tabBtnAnalytics" role="tab" aria-selected="false" aria-controls="tabViewAnalytics" tabindex="-1" data-permission="view_admin_analytics" data-action="switch-tab" data-tab="analytics" class="hidden tab-btn whitespace-nowrap shrink-0 min-h-[44px] inline-flex items-center gap-1.5 px-3 sm:px-4 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition-colors">
     <span aria-hidden="true">📊</span> Admin Analytics
   </button>
-  <button id="tabBtnLedger" role="tab" aria-selected="false" aria-controls="tabViewLedger" tabindex="-1" data-permission="view_activity_ledger" data-action="switch-tab" data-tab="ledger" class="hidden tab-btn whitespace-nowrap shrink-0 px-3 sm:px-4 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition-colors">
+  <button id="tabBtnLedger" role="tab" aria-selected="false" aria-controls="tabViewLedger" tabindex="-1" data-permission="view_activity_ledger" data-action="switch-tab" data-tab="ledger" class="hidden tab-btn whitespace-nowrap shrink-0 min-h-[44px] inline-flex items-center gap-1.5 px-3 sm:px-4 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition-colors">
     <span aria-hidden="true">📜</span> Activity Log
   </button>
-  <button id="tabBtnPermissions" role="tab" aria-selected="false" aria-controls="tabViewPermissions" tabindex="-1" data-permission="manage_admins" data-action="switch-tab" data-tab="permissions" class="hidden tab-btn whitespace-nowrap shrink-0 px-3 sm:px-4 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition-colors">
+  <button id="tabBtnPermissions" role="tab" aria-selected="false" aria-controls="tabViewPermissions" tabindex="-1" data-permission="manage_admins" data-action="switch-tab" data-tab="permissions" class="hidden tab-btn whitespace-nowrap shrink-0 min-h-[44px] inline-flex items-center gap-1.5 px-3 sm:px-4 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition-colors">
     <span aria-hidden="true">🛡️</span> Permissions
   </button>
-  <button id="tabBtnSettings" role="tab" aria-selected="false" aria-controls="tabViewSettings" tabindex="-1" data-permission="system_maintenance" data-action="switch-tab" data-tab="settings" class="hidden tab-btn whitespace-nowrap shrink-0 px-3 sm:px-4 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition-colors">
+  <button id="tabBtnSettings" role="tab" aria-selected="false" aria-controls="tabViewSettings" tabindex="-1" data-permission="system_maintenance" data-action="switch-tab" data-tab="settings" class="hidden tab-btn whitespace-nowrap shrink-0 min-h-[44px] inline-flex items-center gap-1.5 px-3 sm:px-4 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition-colors">
     <span aria-hidden="true">⚙️</span> Settings
   </button>
   <!-- ADMIN_ONLY_END -->
@@ -856,10 +1034,15 @@
   <div id="mySummary" class="hidden bg-white p-5 rounded-xl shadow-xs border border-slate-200"></div>
 
   <!-- ADMIN_ONLY_START -->
-  <!-- Admin panels -->
-  <div id="adminPanels" data-permission="report_absence" class="hidden grid grid-cols-1 lg:grid-cols-5 gap-5">
+  <!-- Admin panels (collapsible on mobile so Today's Coverage Board stays above the fold) -->
+  <div id="adminPanels" data-permission="report_absence" class="hidden mobile-collapsed space-y-3">
+    <button type="button" id="toggleMobileAdminPanelsBtn" data-action="toggle-mobile-admin-panels" aria-expanded="false" aria-controls="adminIntakeGrid" class="lg:hidden w-full min-h-[44px] bg-white border border-indigo-200 text-indigo-800 px-3.5 py-2.5 rounded-xl text-xs font-bold shadow-2xs flex items-center justify-between gap-2 hover:bg-indigo-50/70 transition-colors">
+      <span class="inline-flex items-center gap-2"><span aria-hidden="true">➕</span><span>Report Absence / Quick-Add Need</span></span>
+      <span id="mobileAdminPanelsChevron" aria-hidden="true" class="text-indigo-500 text-sm transition-transform">▾</span>
+    </button>
+    <div id="adminIntakeGrid" class="admin-intake-grid grid grid-cols-1 lg:grid-cols-5 gap-4 sm:gap-5">
     <!-- Full-day absence -->
-    <div class="lg:col-span-3 bg-white p-5 rounded-xl shadow-xs border border-slate-200 flex flex-col justify-between">
+    <div class="lg:col-span-3 bg-white p-3.5 sm:p-5 rounded-xl shadow-xs border border-slate-200 flex flex-col justify-between">
       <div>
         <div class="flex items-center justify-between mb-3.5 pb-2.5 border-b border-slate-100">
           <div>
@@ -897,16 +1080,16 @@
         <button data-action="post-absence" id="postAbsenceBtn" disabled class="h-9 bg-indigo-600 text-white rounded-lg px-4 text-xs sm:text-sm font-semibold hover:bg-indigo-500 shadow-2xs transition-colors">
           Post Selected Periods
         </button>
-        <button type="button" id="absenceSelectAmBtn" data-action="absence-select" data-mode="am" data-tooltip="Select only morning classes up to the configured Half-Day cutoff" class="px-2 py-1 rounded bg-amber-50 text-amber-900 border border-amber-200 text-xs font-semibold hover:bg-amber-100">🌅 AM Half (HR–P4)</button>
-        <button type="button" id="absenceSelectPmBtn" data-action="absence-select" data-mode="pm" data-tooltip="Select only afternoon classes after the configured Half-Day cutoff" class="px-2 py-1 rounded bg-indigo-50 text-indigo-900 border border-indigo-200 text-xs font-semibold hover:bg-indigo-100">🌇 PM Half (P5–P9)</button>
-        <button data-action="absence-select" data-mode="classes" class="text-xs text-slate-600 hover:text-slate-900 font-medium hover:underline">Select classes only</button>
-        <button data-action="absence-select" data-mode="none" class="text-xs text-slate-600 hover:text-slate-900 font-medium hover:underline">Clear selection</button>
-        <button data-action="cancel-absence" class="text-xs text-red-600 hover:underline font-medium ml-auto">Cancel</button>
+        <button type="button" id="absenceSelectAmBtn" data-action="absence-select" data-mode="am" disabled data-tooltip="Select only morning classes up to the configured Half-Day cutoff" class="px-2 py-1 rounded bg-amber-50 text-amber-900 border border-amber-200 text-xs font-semibold hover:bg-amber-100">🌅 AM Half (HR–P4)</button>
+        <button type="button" id="absenceSelectPmBtn" data-action="absence-select" data-mode="pm" disabled data-tooltip="Select only afternoon classes after the configured Half-Day cutoff" class="px-2 py-1 rounded bg-indigo-50 text-indigo-900 border border-indigo-200 text-xs font-semibold hover:bg-indigo-100">🌇 PM Half (P5–P9)</button>
+        <button type="button" data-action="absence-select" data-mode="classes" disabled class="text-xs text-slate-600 hover:text-slate-900 font-medium hover:underline">Select classes only</button>
+        <button type="button" data-action="absence-select" data-mode="none" disabled class="text-xs text-slate-600 hover:text-slate-900 font-medium hover:underline">Clear selection</button>
+        <button type="button" data-action="cancel-absence" class="text-xs text-red-600 hover:underline font-medium ml-auto">Cancel</button>
       </div>
     </div>
 
     <!-- Quick add -->
-    <div class="lg:col-span-2 bg-white p-5 rounded-xl shadow-xs border border-slate-200 flex flex-col justify-between">
+    <div class="lg:col-span-2 bg-white p-3.5 sm:p-5 rounded-xl shadow-xs border border-slate-200 flex flex-col justify-between">
       <div>
         <div class="mb-3.5 pb-2.5 border-b border-slate-100">
           <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700">Quick-Add Single Period</h2>
@@ -952,13 +1135,14 @@
         </button>
       </div>
     </div>
+    </div>
   </div>
   <!-- ADMIN_ONLY_END -->
 
   <!-- Active Coverage Board -->
   <div class="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
-    <div class="px-4 sm:px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-      <div>
+    <div class="px-3.5 sm:px-5 py-3.5 sm:py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+      <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-2">
           <h2 id="boardTitle" class="font-bold text-slate-900 text-base">Today's Coverage Needs</h2>
           <span id="boardWeekendBadge" class="hidden chip bg-amber-100 text-amber-900 text-xs font-semibold">📅 Weekend Date</span>
@@ -966,42 +1150,43 @@
         </div>
         <p id="boardCounts" class="text-xs text-slate-500 mt-0.5"></p>
       </div>
-      <div class="flex flex-wrap items-center gap-2.5">
+      <div class="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto min-w-0">
         <!-- ADMIN_ONLY_START -->
-        <button type="button" id="autoScheduleAllBtn" data-permission="assign_coverage" data-action="auto-schedule-all" data-tooltip="Run the multi-slot RL solver to find an optimal, balanced coverage plan across all open periods for this date." class="hidden h-8 bg-indigo-600 text-white px-3 rounded-lg text-xs font-semibold hover:bg-indigo-500 shadow-2xs inline-flex items-center gap-1.5 transition-colors">
+        <button type="button" id="autoScheduleAllBtn" data-permission="assign_coverage" data-action="auto-schedule-all" data-tooltip="Run the multi-slot RL solver to find an optimal, balanced coverage plan across all open periods for this date." class="hidden w-full sm:w-auto justify-center min-h-[40px] sm:min-h-0 sm:h-8 bg-indigo-600 text-white px-3 rounded-lg text-xs font-semibold hover:bg-indigo-500 shadow-2xs inline-flex items-center gap-1.5 transition-colors">
           <span aria-hidden="true">🤖</span> <span>Find Coverage for All</span>
         </button>
         <!-- ADMIN_ONLY_END -->
-        <div id="dateChips" role="group" aria-label="Filter by active date" class="flex flex-wrap gap-1.5"></div>
+        <div id="dateChips" role="group" aria-label="Filter by active date" class="flex flex-wrap gap-1.5 max-w-full"></div>
         <!-- Unified Date Navigator with Prev / Today / Next -->
-        <div class="inline-flex items-center h-8 rounded-lg border border-slate-300 bg-white shadow-2xs overflow-hidden text-xs max-w-full">
-          <button type="button" data-action="shift-date" data-delta="-1" aria-label="Previous school day" data-tooltip="Previous school day (skips weekends)" class="h-full px-2 sm:px-2.5 text-slate-700 hover:bg-slate-100 border-r border-slate-200 font-semibold transition-colors whitespace-nowrap shrink-0">◀ Prev</button>
+        <div class="flex sm:inline-flex items-center w-full sm:w-auto h-10 sm:h-8 rounded-lg border border-slate-300 bg-white shadow-2xs overflow-hidden text-xs max-w-full">
+          <button type="button" data-action="shift-date" data-delta="-1" aria-label="Previous school day" data-tooltip="Previous school day (skips weekends)" class="h-full px-2.5 text-slate-700 hover:bg-slate-100 border-r border-slate-200 font-semibold transition-colors whitespace-nowrap shrink-0"><span aria-hidden="true">◀</span><span class="hidden sm:inline"> Prev</span></button>
           <label for="boardDate" class="sr-only">Selected Board Date</label>
-          <input id="boardDate" type="date" aria-label="Selected board date" class="date-seg h-full px-1.5 sm:px-2 text-xs text-slate-800 font-medium min-w-0" />
-          <button type="button" data-action="shift-date" data-delta="0" aria-label="Jump to Today" data-tooltip="Jump to Today" class="h-full px-2 sm:px-2.5 text-indigo-700 hover:bg-indigo-50 border-l border-r border-slate-200 font-semibold transition-colors whitespace-nowrap shrink-0">Today</button>
-          <button type="button" data-action="shift-date" data-delta="1" aria-label="Next school day" data-tooltip="Next school day (skips weekends)" class="h-full px-2 sm:px-2.5 text-slate-700 hover:bg-slate-100 font-semibold transition-colors whitespace-nowrap shrink-0">Next ▶</button>
+          <input id="boardDate" type="date" aria-label="Selected board date" class="date-seg flex-1 sm:flex-initial h-full px-2 text-xs text-slate-800 font-medium min-w-0" />
+          <button type="button" data-action="shift-date" data-delta="0" aria-label="Jump to Today" data-tooltip="Jump to Today" class="h-full px-2.5 text-indigo-700 hover:bg-indigo-50 border-l border-r border-slate-200 font-semibold transition-colors whitespace-nowrap shrink-0">Today</button>
+          <button type="button" data-action="shift-date" data-delta="1" aria-label="Next school day" data-tooltip="Next school day (skips weekends)" class="h-full px-2.5 text-slate-700 hover:bg-slate-100 font-semibold transition-colors whitespace-nowrap shrink-0"><span class="hidden sm:inline">Next </span><span aria-hidden="true">▶</span></button>
         </div>
       </div>
     </div>
 
     <!-- ADMIN_ONLY_START -->
     <!-- Admin Bulk Actions Bar -->
-    <div id="bulkActionBar" data-permission="assign_coverage" class="hidden px-5 py-2.5 bg-indigo-50/80 border-b border-indigo-200/80 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+    <div id="bulkActionBar" data-permission="assign_coverage" class="hidden px-3.5 sm:px-5 py-2.5 bg-indigo-50/80 border-b border-indigo-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
       <div class="flex flex-wrap items-center gap-2">
         <span id="bulkSelectedCount" class="font-bold text-indigo-950">0 selected</span>
         <span class="text-slate-300">|</span>
+        <button type="button" data-action="bulk-select-filter" data-filter="all" class="text-indigo-700 hover:underline font-semibold">Select All</button>
         <button type="button" data-action="bulk-select-filter" data-filter="open" class="text-indigo-700 hover:underline font-semibold">Select Open</button>
         <button type="button" data-action="bulk-select-filter" data-filter="covered" class="text-indigo-700 hover:underline font-semibold">Select Covered</button>
         <button type="button" data-action="bulk-select-filter" data-filter="none" class="text-slate-600 hover:underline font-medium">Clear</button>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <button type="button" id="bulkAutoScheduleBtn" data-action="bulk-auto-schedule" class="h-7 bg-indigo-600 text-white px-2.5 rounded-md font-semibold hover:bg-indigo-500 shadow-2xs inline-flex items-center gap-1">
+      <div id="bulkActionButtons" class="hidden flex flex-wrap items-center gap-2 w-full sm:w-auto">
+        <button type="button" id="bulkAutoScheduleBtn" data-action="bulk-auto-schedule" class="h-8 sm:h-7 bg-indigo-600 text-white px-2.5 rounded-md font-semibold hover:bg-indigo-500 shadow-2xs inline-flex items-center gap-1">
           <span aria-hidden="true">🤖</span> Auto-Schedule Selected
         </button>
-        <button type="button" id="bulkReleaseBtn" data-action="bulk-release" class="h-7 bg-white border border-amber-300 text-amber-900 px-2.5 rounded-md font-semibold hover:bg-amber-50">
+        <button type="button" id="bulkReleaseBtn" data-action="bulk-release" class="h-8 sm:h-7 bg-white border border-amber-300 text-amber-900 px-2.5 rounded-md font-semibold hover:bg-amber-50">
           Release Selected Covered
         </button>
-        <button type="button" id="bulkCancelBtn" data-action="bulk-cancel" class="h-7 bg-white border border-red-300 text-red-700 px-2.5 rounded-md font-semibold hover:bg-red-50">
+        <button type="button" id="bulkCancelBtn" data-action="bulk-cancel" class="h-8 sm:h-7 bg-white border border-red-300 text-red-700 px-2.5 rounded-md font-semibold hover:bg-red-50">
           Remove Selected Needs
         </button>
       </div>
@@ -1009,7 +1194,7 @@
     <!-- ADMIN_ONLY_END -->
 
     <div class="overflow-x-auto">
-      <table class="w-full text-left text-sm" aria-labelledby="boardTitle">
+      <table class="w-full text-left text-sm board-cards" aria-labelledby="boardTitle">
         <thead class="bg-slate-50/90 text-slate-600 text-[11px] font-semibold uppercase tracking-wider border-b border-slate-200">
           <tr>
             <!-- ADMIN_ONLY_START -->
@@ -1030,16 +1215,28 @@
         </tbody>
       </table>
     </div>
-    <div class="px-5 py-3 border-t border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
-      <span id="footerNote">Hover or focus any status badge to inspect schedule &amp; conflict details.</span>
-      <span class="text-slate-400">Use ◀ Prev / Today / Next ▶ to navigate across dates.</span>
+    <div class="px-3.5 sm:px-5 py-3 border-t border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+      <span id="footerNote">Tap, hover, or focus any status badge to inspect schedule &amp; conflict details.</span>
+      <span class="text-slate-400">Use ◀ / Today / ▶ to navigate across dates.</span>
+    </div>
+  </div>
+
+  <!-- On-Screen Print Preview Controls -->
+  <div id="printPreviewBar" role="region" aria-label="Print Preview Controls" class="no-print hidden bg-slate-900 text-white px-3.5 sm:px-5 py-3 rounded-xl shadow-md flex flex-wrap items-center justify-between gap-2.5">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="px-2 py-0.5 rounded bg-indigo-500/30 border border-indigo-400/40 text-[10px] font-bold uppercase tracking-wider shrink-0">Print Preview</span>
+      <span id="printPreviewTitle" class="text-xs sm:text-sm font-bold truncate">Daily Coverage Master Sheet</span>
+    </div>
+    <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+      <button type="button" data-action="close-print-preview" class="h-9 px-3 rounded-lg border border-slate-600 bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold">← Back to Portal</button>
+      <button type="button" data-action="trigger-browser-print" class="h-9 px-3.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-2xs">🖨️ Send to Printer / PDF</button>
     </div>
   </div>
 
   <!-- Hidden Printable Daily Master Sheet -->
-  <div id="printableMasterSheet" class="print-only hidden p-8">
+  <div id="printableMasterSheet" class="print-only hidden p-4 sm:p-8 bg-white rounded-xl border border-slate-200 shadow-xs overflow-x-auto">
     <div class="border-b-2 border-slate-900 pb-4 mb-6">
-      <div class="flex justify-between items-end">
+      <div class="flex flex-wrap justify-between items-end gap-3">
         <div>
           <div id="printMasterSchoolName" class="text-xs font-bold uppercase tracking-widest text-slate-500">School Coverage Portal</div>
           <h2 class="text-2xl font-black uppercase tracking-wider text-slate-900">Daily Coverage Master Sheet</h2>
@@ -1064,14 +1261,14 @@
       </thead>
       <tbody id="printTableBody"></tbody>
     </table>
-    <div class="mt-8 pt-4 border-t border-slate-300 flex justify-between text-xs text-slate-500">
+    <div class="mt-8 pt-4 border-t border-slate-300 flex flex-wrap justify-between gap-2 text-xs text-slate-500">
       <span id="printMasterFooterSchool">School Coverage Portal · Event-Sourced &amp; Verified</span>
       <span>Administrative Copy</span>
     </div>
   </div>
 
   <!-- Hidden Printable Teacher Sub Slips -->
-  <div id="printableSubSlips" class="print-only hidden p-4">
+  <div id="printableSubSlips" class="print-only hidden p-3 sm:p-4">
     <div id="slipsContainer" class="space-y-6"></div>
   </div>
 </div>
@@ -1081,7 +1278,7 @@
 <!-- =================================================================== -->
 <div id="tabViewSchedule" role="tabpanel" aria-labelledby="tabBtnSchedule" class="hidden space-y-5">
   <div class="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
-    <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+    <div class="px-3.5 sm:px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 id="scheduleTitle" class="font-bold text-slate-900 text-base">Master Schedule &amp; Staff Availability</h2>
         <p class="text-xs text-slate-500 mt-0.5">Live bell-schedule matrix for conflict validation, duty monitoring, and prep triage.</p>
@@ -1110,11 +1307,11 @@
         <!-- ADMIN_ONLY_END -->
 
         <!-- Schedule Sub-view Toggle -->
-        <div role="group" aria-label="Schedule View Mode" class="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-lg text-xs font-semibold border border-slate-200/70">
-          <button data-action="toggle-sched-view" data-view="matrix" id="btnSchedMatrix" aria-pressed="true" class="bg-white text-slate-900 px-3 py-1.5 rounded-md shadow-2xs transition-all">
+        <div role="group" aria-label="Schedule View Mode" class="w-full sm:w-auto grid grid-cols-2 sm:inline-flex items-center gap-1 bg-slate-100 p-1 rounded-lg text-xs font-semibold border border-slate-200/70">
+          <button data-action="toggle-sched-view" data-view="matrix" id="btnSchedMatrix" aria-pressed="true" class="bg-white text-slate-900 px-3 py-2 sm:py-1.5 rounded-md shadow-2xs transition-all text-center">
             Staff Bell Matrix
           </button>
-          <button data-action="toggle-sched-view" data-view="finder" id="btnSchedFinder" aria-pressed="false" class="text-slate-600 hover:text-slate-900 px-3 py-1.5 rounded-md transition-all">
+          <button data-action="toggle-sched-view" data-view="finder" id="btnSchedFinder" aria-pressed="false" class="text-slate-600 hover:text-slate-900 px-3 py-2 sm:py-1.5 rounded-md transition-all text-center">
             Period Availability Finder
           </button>
         </div>
@@ -1122,11 +1319,11 @@
     </div>
 
     <!-- MATRIX VIEW -->
-    <div id="schedMatrixContainer" class="p-5 space-y-4">
+    <div id="schedMatrixContainer" class="p-3.5 sm:p-5 space-y-4">
       <div class="flex flex-wrap items-center gap-3">
         <div class="w-full sm:w-auto">
           <label for="schedSearch" class="sr-only">Search teacher, room, or course</label>
-          <input id="schedSearch" type="search" aria-label="Search teacher, room, or course" placeholder="Search teacher, room, or course…" class="h-9 border border-slate-300 rounded-lg px-3 text-sm w-full sm:w-72 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
+          <input id="schedSearch" type="search" enterkeyhint="search" autocorrect="off" autocapitalize="none" spellcheck="false" aria-label="Search teacher, room, or course" placeholder="Search teacher, room, or course…" class="h-9 border border-slate-300 rounded-lg px-3 text-sm w-full sm:w-72 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
         </div>
         <div class="w-full sm:w-auto">
           <label for="schedDeptFilter" class="sr-only">Filter by department</label>
@@ -1158,11 +1355,11 @@
         <span id="schedTeacherCount" role="status" aria-live="polite" class="text-xs font-medium text-slate-500 ml-auto"></span>
       </div>
 
-      <div class="overflow-x-auto border border-slate-200 rounded-xl shadow-2xs">
+      <div tabindex="0" role="region" aria-labelledby="scheduleTitle" class="overflow-x-auto border border-slate-200 rounded-xl shadow-2xs">
         <table class="w-full text-left text-xs whitespace-nowrap" aria-labelledby="scheduleTitle">
-          <thead class="bg-slate-100/90 text-slate-600 text-[11px] uppercase font-bold tracking-wider border-b border-slate-200">
+          <thead class="bg-slate-100 text-slate-600 text-[11px] uppercase font-bold tracking-wider border-b border-slate-200">
             <tr>
-              <th scope="col" class="px-3.5 py-2.5 sticky left-0 bg-slate-100 z-10 border-r border-slate-200 sticky-col-shadow">Teacher</th>
+              <th scope="col" class="px-3.5 py-2.5 sticky left-0 bg-slate-100 z-20 border-r border-slate-200 sticky-col-shadow">Teacher</th>
               <th scope="col" class="px-3 py-2.5 border-r border-slate-200">Dept</th>
               <th scope="col" data-period-col="HR" class="px-2.5 py-2.5 border-r border-slate-200 text-center">HR</th>
               <th scope="col" data-period-col="1" class="px-3 py-2.5 border-r border-slate-200">Period 1</th>
@@ -1187,11 +1384,11 @@
     </div>
 
     <!-- AVAILABILITY FINDER VIEW -->
-    <div id="schedFinderContainer" class="hidden p-5 space-y-4">
+    <div id="schedFinderContainer" class="hidden p-3.5 sm:p-5 space-y-4">
       <div class="flex flex-wrap items-center gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-        <div class="flex items-center gap-2">
-          <label for="finderPeriod" class="text-xs font-bold uppercase tracking-wider text-slate-600">Period</label>
-          <select id="finderPeriod" class="h-8 border border-slate-300 bg-white rounded-lg px-3 text-xs font-medium text-slate-800">
+        <div class="flex items-center gap-2 w-full sm:w-auto">
+          <label for="finderPeriod" class="text-xs font-bold uppercase tracking-wider text-slate-600 shrink-0">Period</label>
+          <select id="finderPeriod" class="flex-1 sm:flex-initial h-10 sm:h-8 border border-slate-300 bg-white rounded-lg px-3 text-xs font-medium text-slate-800">
             <option value="HR">Homeroom</option>
             <option value="1">Period 1</option>
             <option value="2">Period 2</option>
@@ -1204,21 +1401,21 @@
             <option value="9">Period 9</option>
           </select>
         </div>
-        <div class="flex items-center gap-2">
-          <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Date</span>
-          <div class="inline-flex items-center h-8 rounded-lg border border-slate-300 bg-white shadow-2xs overflow-hidden text-xs">
-            <button type="button" data-action="shift-date" data-delta="-1" aria-label="Previous school day" data-tooltip="Previous school day" class="h-full px-2.5 text-slate-700 hover:bg-slate-100 border-r border-slate-200 font-semibold">◀</button>
+        <div class="flex items-center gap-2 w-full sm:w-auto">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-600 shrink-0">Date</span>
+          <div class="flex-1 sm:flex-initial inline-flex items-center h-10 sm:h-8 rounded-lg border border-slate-300 bg-white shadow-2xs overflow-hidden text-xs">
+            <button type="button" data-action="shift-date" data-delta="-1" aria-label="Previous school day" data-tooltip="Previous school day" class="h-full px-2.5 text-slate-700 hover:bg-slate-100 border-r border-slate-200 font-semibold shrink-0">◀</button>
             <label for="finderDate" class="sr-only">Availability Finder Date</label>
-            <input id="finderDate" type="date" aria-label="Availability finder date" class="date-seg h-full px-2 text-xs text-slate-800 font-medium" />
-            <button type="button" data-action="shift-date" data-delta="0" aria-label="Today" data-tooltip="Jump to Today" class="h-full px-2.5 text-indigo-700 hover:bg-indigo-50 border-l border-r border-slate-200 font-semibold">Today</button>
-            <button type="button" data-action="shift-date" data-delta="1" aria-label="Next school day" data-tooltip="Next school day" class="h-full px-2.5 text-slate-700 hover:bg-slate-100 font-semibold">▶</button>
+            <input id="finderDate" type="date" aria-label="Availability finder date" class="date-seg flex-1 min-w-0 sm:flex-initial h-full px-2 text-xs text-slate-800 font-medium" />
+            <button type="button" data-action="shift-date" data-delta="0" aria-label="Today" data-tooltip="Jump to Today" class="h-full px-2.5 text-indigo-700 hover:bg-indigo-50 border-l border-r border-slate-200 font-semibold shrink-0">Today</button>
+            <button type="button" data-action="shift-date" data-delta="1" aria-label="Next school day" data-tooltip="Next school day" class="h-full px-2.5 text-slate-700 hover:bg-slate-100 font-semibold shrink-0">▶</button>
           </div>
         </div>
-        <button data-action="run-finder" class="h-8 bg-indigo-600 text-white px-4 rounded-lg text-xs font-semibold hover:bg-indigo-500 shadow-2xs transition-colors">
+        <button data-action="run-finder" class="w-full sm:w-auto h-10 sm:h-8 bg-indigo-600 text-white px-4 rounded-lg text-xs font-semibold hover:bg-indigo-500 shadow-2xs transition-colors">
           Find Available Staff
         </button>
         <!-- ADMIN_ONLY_START -->
-        <button type="button" data-permission="manage_schedule" data-action="open-add-sub" class="hidden h-8 bg-emerald-600 text-white px-3 rounded-lg text-xs font-semibold hover:bg-emerald-500 shadow-2xs inline-flex items-center gap-1 transition-colors ml-auto">
+        <button type="button" data-permission="manage_schedule" data-action="open-add-sub" class="hidden w-full sm:w-auto justify-center h-10 sm:h-8 bg-emerald-600 text-white px-3 rounded-lg text-xs font-semibold hover:bg-emerald-500 shadow-2xs inline-flex items-center gap-1 transition-colors sm:ml-auto">
           <span>+ Add Substitute to Available List</span>
         </button>
         <!-- ADMIN_ONLY_END -->
@@ -1237,19 +1434,19 @@
 <!-- =================================================================== -->
 <div id="tabViewAnalytics" role="tabpanel" aria-labelledby="tabBtnAnalytics" data-permission="view_admin_analytics" class="hidden space-y-6">
   <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-    <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+    <div class="px-3.5 sm:px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 id="analyticsTitle" class="font-semibold text-slate-800">YTD Coverage Statistics (Admin View)</h2>
         <p id="analyticsRange" class="text-xs text-slate-500">Objective workload data only — absences are never counted against anyone.</p>
       </div>
-      <button data-action="refresh-analytics" class="text-sm text-slate-600 hover:underline">Reload stats</button>
+      <button data-action="refresh-analytics" class="h-8 px-3 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 shadow-2xs transition-colors">↻ Reload stats</button>
     </div>
-    <div id="analyticsSummary" class="grid grid-cols-2 md:grid-cols-4 gap-4 p-5 border-b border-slate-200"></div>
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 p-5 border-b border-slate-200">
+    <div id="analyticsSummary" class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 p-3.5 sm:p-5 border-b border-slate-200"></div>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 p-3.5 sm:p-5 border-b border-slate-200">
       <div>
         <h3 id="deptLoadHeading" class="text-xs font-semibold uppercase tracking-wider text-slate-600 mb-2">Department Load</h3>
         <div class="overflow-x-auto">
-          <table class="w-full text-left text-sm" aria-labelledby="deptLoadHeading">
+          <table class="stack-cards w-full text-left text-sm" aria-labelledby="deptLoadHeading">
             <thead class="text-slate-600 text-xs uppercase"><tr>
               <th scope="col" class="py-1">Department</th><th scope="col" class="py-1 text-right">Teachers</th><th scope="col" class="py-1 text-right">Coverages YTD</th><th scope="col" class="py-1 text-right">Avg / Teacher</th><th scope="col" class="py-1 text-right">Last 30 Days</th>
             </tr></thead>
@@ -1258,19 +1455,30 @@
         </div>
       </div>
       <div>
-        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-600 mb-2">Coverage Needs by Period</h3>
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-600 mb-2">Coverage Needs by Period <span class="font-normal normal-case text-slate-400">(bar: volume · text: filled/needs)</span></h3>
         <div id="periodBars" class="space-y-1.5"></div>
       </div>
     </div>
-    <div class="px-5 py-4 flex flex-wrap items-center gap-3 border-b border-slate-200">
+    <div class="px-3.5 sm:px-5 py-4 flex flex-wrap items-center gap-3 border-b border-slate-200">
       <div class="w-full sm:w-auto">
         <label for="statsSearch" class="sr-only">Search teacher by name or email</label>
-        <input id="statsSearch" type="search" aria-label="Search teacher by name or email" placeholder="Search name or email…" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
+        <input id="statsSearch" type="search" enterkeyhint="search" autocorrect="off" autocapitalize="none" spellcheck="false" aria-label="Search teacher by name or email" placeholder="Search name or email…" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
       </div>
       <div class="w-full sm:w-auto">
         <label for="statsDept" class="sr-only">Filter analytics by department</label>
         <select id="statsDept" aria-label="Filter analytics by department" class="w-full sm:w-auto border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
           <option value="">All departments</option>
+        </select>
+      </div>
+      <div class="w-full sm:w-auto md:hidden">
+        <label for="statsMobileSort" class="sr-only">Sort teachers by</label>
+        <select id="statsMobileSort" aria-label="Sort teachers by" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+          <option value="total:desc">Sort: Coverages YTD (High → Low)</option>
+          <option value="total:asc">Sort: Coverages YTD (Low → High)</option>
+          <option value="last30:desc">Sort: Last 30 Days (High → Low)</option>
+          <option value="name:asc">Sort: Teacher Name (A → Z)</option>
+          <option value="department:asc">Sort: Department (A → Z)</option>
+          <option value="lastDate:desc">Sort: Most Recent Coverage</option>
         </select>
       </div>
       <label for="statsHideZero" class="text-sm text-slate-600 flex items-center gap-2">
@@ -1279,7 +1487,7 @@
       <span id="statsMatchCount" role="status" aria-live="polite" class="text-xs text-slate-500 ml-auto"></span>
     </div>
     <div class="overflow-x-auto">
-      <table class="w-full text-left text-sm" aria-labelledby="analyticsTitle">
+      <table class="stack-cards w-full text-left text-sm" aria-labelledby="analyticsTitle">
         <thead class="bg-slate-50 text-slate-600 text-xs uppercase">
           <tr>
             <th scope="col" class="px-4 py-3" aria-sort="none">
@@ -1323,25 +1531,25 @@
 <!-- =================================================================== -->
 <div id="tabViewLedger" role="tabpanel" aria-labelledby="tabBtnLedger" data-permission="view_activity_ledger" class="hidden space-y-6">
   <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-    <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+    <div class="px-3.5 sm:px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 id="ledgerTitle" class="font-semibold text-slate-800">Event Ledger &amp; Provenance Audit</h2>
         <p class="text-xs text-slate-500">Append-only audit trail of coverage claims, releases, admin role changes, exemptions, roster updates, and settings streamed from Event_Log.</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <div id="ledgerFilterGroup" class="inline-flex flex-wrap rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
-          <button type="button" data-action="filter-ledger" data-filter="ALL" aria-pressed="true" class="ledger-filter-btn px-2.5 py-1 rounded-md font-semibold bg-white text-indigo-700 shadow-sm">All Events</button>
-          <button type="button" data-action="filter-ledger" data-filter="COVERAGE" aria-pressed="false" class="ledger-filter-btn px-2.5 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900">Coverage</button>
-          <button type="button" data-action="filter-ledger" data-filter="ADMIN" aria-pressed="false" class="ledger-filter-btn px-2.5 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900">Admin &amp; RBAC</button>
-          <button type="button" data-action="filter-ledger" data-filter="EXEMPT" aria-pressed="false" class="ledger-filter-btn px-2.5 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900">Exemptions</button>
-          <button type="button" data-action="filter-ledger" data-filter="ROSTER" aria-pressed="false" class="ledger-filter-btn px-2.5 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900">Roster &amp; Settings</button>
+        <div id="ledgerFilterGroup" class="flex flex-nowrap overflow-x-auto tab-scroller max-w-full rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+          <button type="button" data-action="filter-ledger" data-filter="ALL" aria-pressed="true" class="ledger-filter-btn px-2.5 py-1.5 sm:py-1 rounded-md font-semibold bg-white text-indigo-700 shadow-sm whitespace-nowrap shrink-0">All Events</button>
+          <button type="button" data-action="filter-ledger" data-filter="COVERAGE" aria-pressed="false" class="ledger-filter-btn px-2.5 py-1.5 sm:py-1 rounded-md font-medium text-slate-600 hover:text-slate-900 whitespace-nowrap shrink-0">Coverage</button>
+          <button type="button" data-action="filter-ledger" data-filter="ADMIN" aria-pressed="false" class="ledger-filter-btn px-2.5 py-1.5 sm:py-1 rounded-md font-medium text-slate-600 hover:text-slate-900 whitespace-nowrap shrink-0">Admin &amp; RBAC</button>
+          <button type="button" data-action="filter-ledger" data-filter="EXEMPT" aria-pressed="false" class="ledger-filter-btn px-2.5 py-1.5 sm:py-1 rounded-md font-medium text-slate-600 hover:text-slate-900 whitespace-nowrap shrink-0">Exemptions</button>
+          <button type="button" data-action="filter-ledger" data-filter="ROSTER" aria-pressed="false" class="ledger-filter-btn px-2.5 py-1.5 sm:py-1 rounded-md font-medium text-slate-600 hover:text-slate-900 whitespace-nowrap shrink-0">Roster &amp; Settings</button>
         </div>
         <span id="ledgerCount" role="status" aria-live="polite" class="text-xs text-slate-500"></span>
         <button data-action="refresh-ledger" class="text-xs font-medium text-indigo-600 hover:underline px-2 py-1">↻ Reload log</button>
       </div>
     </div>
     <div class="overflow-x-auto">
-      <table class="w-full text-left text-xs whitespace-nowrap" aria-labelledby="ledgerTitle">
+      <table class="stack-cards w-full text-left text-xs sm:whitespace-nowrap" aria-labelledby="ledgerTitle">
         <thead class="bg-slate-50 text-slate-600 uppercase font-semibold">
           <tr>
             <th scope="col" class="px-4 py-3">Timestamp</th>
@@ -1526,7 +1734,7 @@
       <div class="flex flex-wrap items-center gap-2 flex-1">
         <div class="relative flex-1 min-w-[220px] max-w-sm">
           <label for="permSearchInput" class="sr-only">Search faculty by name, email, or department</label>
-          <input id="permSearchInput" type="search" placeholder="Search name, email, or department…" class="w-full h-9 border border-slate-300 rounded-lg pl-3 pr-3 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <input id="permSearchInput" type="search" enterkeyhint="search" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Search name, email, or department…" class="w-full h-9 border border-slate-300 rounded-lg pl-3 pr-3 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
         </div>
         <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter staff list">
           <button type="button" data-action="perm-filter" data-filter="all" aria-pressed="true" class="perm-filter-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white">All Staff</button>
@@ -1586,12 +1794,12 @@
   </div>
 
   <!-- Settings Category Sub-Tabs -->
-  <div role="tablist" aria-label="Settings Categories" class="flex flex-wrap items-center gap-1.5 bg-white p-1.5 rounded-xl border border-slate-200 shadow-2xs text-xs font-semibold">
-    <button type="button" role="tab" id="settingsSubtabBtn_email" aria-selected="true" aria-controls="settingsSubpanel_email" tabindex="0" data-action="settings-subtab" data-subtab="email" class="settings-subtab-btn px-3.5 py-2 rounded-lg bg-indigo-600 text-white shadow-2xs transition-colors inline-flex items-center gap-1.5"><span aria-hidden="true">📧</span> <span>School, Bell &amp; Email</span></button>
-    <button type="button" role="tab" id="settingsSubtabBtn_access" aria-selected="false" aria-controls="settingsSubpanel_access" tabindex="-1" data-action="settings-subtab" data-subtab="access" class="settings-subtab-btn px-3.5 py-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5"><span aria-hidden="true">🔐</span> <span>Access, Sign-In &amp; Guests</span></button>
-    <button type="button" role="tab" id="settingsSubtabBtn_chips" aria-selected="false" aria-controls="settingsSubpanel_chips" tabindex="-1" data-action="settings-subtab" data-subtab="chips" class="settings-subtab-btn px-3.5 py-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5"><span aria-hidden="true">🎨</span> <span>Legend, Chips &amp; Rules</span></button>
-    <button type="button" role="tab" id="settingsSubtabBtn_outbox" aria-selected="false" aria-controls="settingsSubpanel_outbox" tabindex="-1" data-action="settings-subtab" data-subtab="outbox" class="settings-subtab-btn px-3.5 py-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5"><span aria-hidden="true">📬</span> <span>Outbox &amp; Queue</span> <span id="settingsQueueBadge" class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">0 Queued</span></button>
-    <button type="button" role="tab" id="settingsSubtabBtn_health" aria-selected="false" aria-controls="settingsSubpanel_health" tabindex="-1" data-action="settings-subtab" data-subtab="health" class="settings-subtab-btn px-3.5 py-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5"><span aria-hidden="true">🩺</span> <span>System Health &amp; Maintenance</span></button>
+  <div role="tablist" aria-label="Settings Categories" class="flex flex-nowrap sm:flex-wrap items-center gap-1.5 bg-white p-1.5 rounded-xl border border-slate-200 shadow-2xs text-xs font-semibold overflow-x-auto tab-scroller">
+    <button type="button" role="tab" id="settingsSubtabBtn_email" aria-selected="true" aria-controls="settingsSubpanel_email" tabindex="0" data-action="settings-subtab" data-subtab="email" class="settings-subtab-btn px-3.5 py-2 rounded-lg bg-indigo-600 text-white shadow-2xs transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"><span aria-hidden="true">📧</span> <span>School, Bell &amp; Email</span></button>
+    <button type="button" role="tab" id="settingsSubtabBtn_access" aria-selected="false" aria-controls="settingsSubpanel_access" tabindex="-1" data-action="settings-subtab" data-subtab="access" class="settings-subtab-btn px-3.5 py-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"><span aria-hidden="true">🔐</span> <span>Access, Sign-In &amp; Guests</span></button>
+    <button type="button" role="tab" id="settingsSubtabBtn_chips" aria-selected="false" aria-controls="settingsSubpanel_chips" tabindex="-1" data-action="settings-subtab" data-subtab="chips" class="settings-subtab-btn px-3.5 py-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"><span aria-hidden="true">🎨</span> <span>Legend, Chips &amp; Rules</span></button>
+    <button type="button" role="tab" id="settingsSubtabBtn_outbox" aria-selected="false" aria-controls="settingsSubpanel_outbox" tabindex="-1" data-action="settings-subtab" data-subtab="outbox" class="settings-subtab-btn px-3.5 py-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"><span aria-hidden="true">📬</span> <span>Outbox &amp; Queue</span> <span id="settingsQueueBadge" class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 whitespace-nowrap shrink-0">0 Queued</span></button>
+    <button type="button" role="tab" id="settingsSubtabBtn_health" aria-selected="false" aria-controls="settingsSubpanel_health" tabindex="-1" data-action="settings-subtab" data-subtab="health" class="settings-subtab-btn px-3.5 py-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"><span aria-hidden="true">🩺</span> <span>System Health &amp; Maintenance</span></button>
   </div>
 
   <!-- SUBPANEL 1: Email Delivery & Sender Routing -->
@@ -1943,14 +2151,14 @@
   </div>
 
   <!-- SUBPANEL 3: Live Outbox & Queue Audit Log -->
-  <div id="settingsSubpanel_outbox" role="tabpanel" aria-labelledby="settingsSubtabBtn_outbox" class="space-y-5">
+  <div id="settingsSubpanel_outbox" role="tabpanel" aria-labelledby="settingsSubtabBtn_outbox" class="hidden space-y-5">
     <!-- SECTION 5: Live Pending Email Queue & Outbox Audit Log -->
     <div id="settingsOutboxSection" class="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
       <div class="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+          <h3 class="text-sm font-bold text-slate-900 flex flex-wrap items-center gap-2">
             <span>5. Live Pending Email Queue &amp; Outbox Audit Log</span>
-            <span id="settingsOutboxQueueBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-900">0 Queued</span>
+            <span id="settingsOutboxQueueBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-900 whitespace-nowrap shrink-0">0 Queued</span>
           </h3>
           <p class="text-xs text-slate-500 mt-0.5">
             Inspect pending debounced notifications and review every <code class="font-mono text-[11px]">DRY_RUN</code>, <code class="font-mono text-[11px]">QUEUED</code>, <code class="font-mono text-[11px]">SUPERSEDED</code>, and <code class="font-mono text-[11px]">SENT</code> message.
@@ -1988,10 +2196,10 @@
     <div id="settingsUpdateAssistantCard" class="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+          <h3 class="text-sm font-bold text-slate-900 flex flex-wrap items-center gap-2">
             <span>🚀 Portal Version &amp; Easy Update Assistant</span>
-            <span id="settingsInstalledVersionBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-900 border border-indigo-200">v1.1.0</span>
-            <span id="settingsSchemaSyncBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">✓ Schema Up-to-Date</span>
+            <span id="settingsInstalledVersionBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-900 border border-indigo-200 whitespace-nowrap shrink-0">v1.1.0</span>
+            <span id="settingsSchemaSyncBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 whitespace-nowrap shrink-0">✓ Schema Up-to-Date</span>
           </h3>
           <p class="text-xs text-slate-500 mt-0.5">Stay up-to-date with non-destructive, 1-click zero-data-loss releases.</p>
         </div>
@@ -2047,8 +2255,8 @@
 <!-- ADMIN_MODULE_END -->
     <!-- ADMIN_MODULE_START -->
 <!-- Assignment & Swap Modal (Two-Step Candidate Picker + Schedule Verification) -->
-<div id="assignModal" role="dialog" aria-modal="true" aria-labelledby="assignModalTitle" aria-describedby="assignSlotDetail" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-  <div class="bg-white rounded-2xl shadow-xl max-w-3xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+<div id="assignModal" role="dialog" aria-modal="true" aria-labelledby="assignModalTitle" aria-describedby="assignSlotDetail" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+  <div class="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl max-w-3xl w-full max-h-[92vh] modal-sheet flex flex-col overflow-hidden">
     <div class="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between gap-3">
       <div class="min-w-0">
         <h2 id="assignModalTitle" class="font-bold text-slate-800 flex flex-wrap items-center gap-2">
@@ -2057,7 +2265,7 @@
         </h2>
         <p id="assignSlotDetail" class="text-xs text-slate-500 mt-0.5 truncate"></p>
       </div>
-      <button type="button" data-action="assign-close" aria-label="Close assignment modal" class="text-slate-500 hover:text-slate-800 text-lg leading-none p-1">✕</button>
+      <button type="button" data-action="assign-close" aria-label="Close assignment modal" class="modal-close-btn text-slate-500 hover:text-slate-800 text-lg leading-none p-1 shrink-0">✕</button>
     </div>
 
     <!-- Swap Mode Banner -->
@@ -2067,25 +2275,25 @@
     <div id="assignStep1" class="flex-1 flex flex-col min-h-0 overflow-hidden">
       <div class="p-3.5 sm:p-4 border-b border-slate-100 flex items-center gap-2">
         <label for="assignSearch" class="sr-only">Search teacher by name or department</label>
-        <input id="assignSearch" type="search" aria-label="Search teacher by name or department" placeholder="Search teacher by name, department, or email…" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm" />
+        <input id="assignSearch" type="search" enterkeyhint="search" autocorrect="off" autocapitalize="none" spellcheck="false" aria-label="Search teacher by name or department" placeholder="Search teacher by name, department, or email…" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm" />
       </div>
-      <div class="flex-1 overflow-y-auto divide-y divide-slate-100">
+      <div class="flex-1 overflow-y-auto modal-scroll divide-y divide-slate-100">
         <div id="assignRecommendations" class="hidden bg-indigo-50/70 border-b border-indigo-100 p-3.5 space-y-2"></div>
         <div id="assignList" class="p-3 sm:p-4 divide-y divide-slate-100 space-y-1.5"></div>
       </div>
     </div>
 
     <!-- STEP 2: Review & Confirm Assignment / Swap -->
-    <div id="assignStep2" class="hidden flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 text-xs"></div>
+    <div id="assignStep2" class="hidden flex-1 overflow-y-auto modal-scroll p-4 sm:p-5 space-y-4 text-xs"></div>
 
     <!-- Modal Footer (Step 1 vs Step 2) -->
-    <div class="p-3.5 sm:p-4 border-t border-slate-200 bg-slate-50">
+    <div class="p-3.5 sm:p-4 border-t border-slate-200 bg-slate-50 safe-pb">
       <div id="assignFooterStep1" class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
         <span>Click <b>📅 View Schedule</b> to inspect room transitions, or select a candidate to review.</span>
-        <button type="button" data-action="assign-close" class="px-3.5 py-1.5 border border-slate-300 rounded-lg bg-white hover:bg-slate-100 font-medium text-slate-700">Close</button>
+        <button type="button" data-action="assign-close" class="btn-modal-secondary px-3.5 py-1.5 border border-slate-300 rounded-lg bg-white hover:bg-slate-100 font-medium text-slate-800">Close</button>
       </div>
       <div id="assignFooterStep2" class="hidden flex flex-wrap items-center justify-between gap-3 text-xs">
-        <button type="button" data-action="assign-back" class="px-3.5 py-2 border border-slate-300 rounded-lg bg-white hover:bg-slate-100 font-semibold text-slate-700 inline-flex items-center gap-1.5 shadow-2xs">
+        <button type="button" data-action="assign-back" class="btn-modal-secondary px-3.5 py-2 border border-slate-300 rounded-lg bg-white hover:bg-slate-100 font-semibold text-slate-800 inline-flex items-center gap-1.5 shadow-2xs">
           <span aria-hidden="true">←</span> <span>Back to Candidates</span>
         </button>
         <button type="button" id="assignConfirmSaveBtn" data-action="assign-confirm-save" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg font-semibold shadow-2xs inline-flex items-center gap-1.5">
@@ -2100,8 +2308,8 @@
 <!-- ADMIN_MODULE_END -->
     <!-- ADMIN_MODULE_START -->
 <!-- Email Notifications Outbox Modal -->
-<div id="emailModal" role="dialog" aria-modal="true" aria-labelledby="emailModalTitle" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-  <div class="bg-white rounded-2xl shadow-xl max-w-xl w-full max-h-[85vh] flex flex-col overflow-hidden">
+<div id="emailModal" role="dialog" aria-modal="true" aria-labelledby="emailModalTitle" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+  <div class="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl max-w-xl w-full max-h-[85vh] modal-sheet flex flex-col overflow-hidden">
     <div class="p-5 border-b border-slate-200 flex items-center justify-between">
       <div>
         <h2 id="emailModalTitle" class="font-bold text-slate-800 flex items-center gap-2">
@@ -2109,12 +2317,12 @@
         </h2>
         <p class="text-xs text-slate-500 mt-0.5">All notifications sent via native <code class="font-mono text-[11px]">MailApp.sendEmail()</code> within your school domain.</p>
       </div>
-      <button data-action="email-close" aria-label="Close email notifications modal" class="text-slate-500 hover:text-slate-800 text-lg leading-none">✕</button>
+      <button data-action="email-close" aria-label="Close email notifications modal" class="modal-close-btn text-slate-500 hover:text-slate-800 text-lg leading-none shrink-0">✕</button>
     </div>
-    <div id="emailModalBody" class="p-4 overflow-y-auto space-y-3 text-xs"></div>
-    <div class="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between text-xs text-slate-600">
+    <div id="emailModalBody" class="p-4 overflow-y-auto modal-scroll space-y-3 text-xs"></div>
+    <div class="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 safe-pb">
       <span>Internal Google Workspace delivery (SPF/DMARC compliant)</span>
-      <button data-action="email-close" class="px-3 py-1.5 border border-slate-300 rounded-lg hover:bg-white">Close</button>
+      <button data-action="email-close" class="btn-modal-secondary px-3 py-1.5 border border-slate-300 rounded-lg bg-white text-slate-800 hover:bg-slate-100">Close</button>
     </div>
   </div>
 </div>
@@ -2122,8 +2330,8 @@
 <!-- ADMIN_MODULE_END -->
     <!-- ADMIN_MODULE_START -->
 <!-- System Health, Maintenance & Admin Access Modal -->
-<div id="healthModal" role="dialog" aria-modal="true" aria-labelledby="healthModalTitle" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-  <div class="bg-white rounded-2xl shadow-xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+<div id="healthModal" role="dialog" aria-modal="true" aria-labelledby="healthModalTitle" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+  <div class="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl max-w-2xl w-full max-h-[90vh] modal-sheet flex flex-col overflow-hidden">
     <div class="p-5 border-b border-slate-200 flex items-center justify-between">
       <div>
         <h2 id="healthModalTitle" class="font-bold text-slate-800 flex items-center gap-2">
@@ -2131,12 +2339,12 @@
         </h2>
         <p class="text-xs text-slate-500 mt-0.5">Workbook verification, Administrator RBAC management, and nightly archive controls.</p>
       </div>
-      <button data-action="health-close" aria-label="Close system health modal" class="text-slate-500 hover:text-slate-800 text-lg leading-none">✕</button>
+      <button data-action="health-close" aria-label="Close system health modal" class="modal-close-btn text-slate-500 hover:text-slate-800 text-lg leading-none shrink-0">✕</button>
     </div>
-    <div id="healthContent" class="p-5 overflow-y-auto space-y-4 text-xs">
+    <div id="healthContent" class="p-4 sm:p-5 overflow-y-auto modal-scroll space-y-4 text-xs">
       <div class="text-center py-6 text-slate-500"><span class="spinner mr-2" aria-hidden="true"></span>Running diagnostic checks...</div>
     </div>
-    <div class="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+    <div class="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 safe-pb">
       <div class="flex flex-wrap gap-2">
         <button data-action="health-repair" class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-indigo-500">
           Re-inject Formulas &amp; Bootstrap
@@ -2145,7 +2353,7 @@
           Run Archive Now
         </button>
       </div>
-      <button data-action="health-close" class="px-3 py-1.5 border border-slate-300 rounded-lg text-xs hover:bg-white">Close</button>
+      <button data-action="health-close" class="btn-modal-secondary px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white text-slate-800 hover:bg-slate-100">Close</button>
     </div>
   </div>
 </div>
@@ -2153,8 +2361,8 @@
 <!-- ADMIN_MODULE_END -->
     <!-- ADMIN_MODULE_START -->
 <!-- Global RL Auto-Schedule Preview & Confirmation Modal -->
-<div id="autoScheduleModal" role="dialog" aria-modal="true" aria-labelledby="autoScheduleModalTitle" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-  <div class="bg-white rounded-2xl shadow-xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+<div id="autoScheduleModal" role="dialog" aria-modal="true" aria-labelledby="autoScheduleModalTitle" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+  <div class="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl max-w-4xl w-full max-h-[92vh] modal-sheet flex flex-col overflow-hidden">
     <div class="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between gap-3">
       <div>
         <h2 id="autoScheduleModalTitle" class="font-bold text-slate-900 flex flex-wrap items-center gap-2">
@@ -2163,17 +2371,17 @@
         </h2>
         <p id="autoScheduleSubtitle" class="text-xs text-slate-500 mt-0.5">Simulates full-day load and consecutive teaching streaks across all open periods to prevent burnout and preserve breaks.</p>
       </div>
-      <button type="button" data-action="auto-schedule-close" aria-label="Close auto-schedule modal" class="text-slate-500 hover:text-slate-800 text-lg leading-none p-1">✕</button>
+      <button type="button" data-action="auto-schedule-close" aria-label="Close auto-schedule modal" class="modal-close-btn text-slate-500 hover:text-slate-800 text-lg leading-none p-1 shrink-0">✕</button>
     </div>
     <!-- Live On-The-Fly Cross-Slot Conflict & Workload Summary Banner -->
     <div id="autoScheduleLiveBanner" role="status" aria-live="polite" class="hidden px-4 sm:px-5 py-2.5 border-b text-xs"></div>
-    <div id="autoScheduleBody" class="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
+    <div id="autoScheduleBody" class="p-4 sm:p-5 overflow-y-auto modal-scroll space-y-4 text-xs">
       <div class="text-center py-8 text-slate-500"><span class="spinner mr-2" aria-hidden="true"></span>Computing optimal multi-slot coverage plan...</div>
     </div>
-    <div class="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3 text-xs">
+    <div class="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3 text-xs safe-pb">
       <span id="autoScheduleSummaryNote" class="text-slate-600 font-medium">Review proposed matches or swap any candidate before applying.</span>
       <div class="flex flex-wrap items-center gap-2">
-        <button type="button" data-action="auto-schedule-close" class="px-3 py-1.5 border border-slate-300 rounded-lg bg-white hover:bg-slate-100 font-medium text-slate-700">Cancel</button>
+        <button type="button" data-action="auto-schedule-close" class="btn-modal-secondary px-3 py-1.5 border border-slate-300 rounded-lg bg-white hover:bg-slate-100 font-medium text-slate-800">Cancel</button>
         <button type="button" id="confirmAutoScheduleBtn" data-action="confirm-auto-schedule" class="px-4 py-1.5 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-500 shadow-2xs">Confirm &amp; Assign Selected</button>
       </div>
     </div>
@@ -2184,16 +2392,16 @@
 <!-- ADMIN_MODULE_END -->
     <!-- ADMIN_MODULE_START -->
 <!-- Add / Edit Teacher Master Schedule Modal -->
-<div id="teacherModal" role="dialog" aria-modal="true" aria-labelledby="teacherModalTitle" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-  <div class="bg-white rounded-2xl shadow-xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+<div id="teacherModal" role="dialog" aria-modal="true" aria-labelledby="teacherModalTitle" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+  <div class="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl max-w-2xl w-full max-h-[92vh] modal-sheet flex flex-col overflow-hidden">
     <div class="p-5 border-b border-slate-200 flex items-center justify-between">
       <div>
         <h2 id="teacherModalTitle" class="font-bold text-slate-900 text-base">Edit Teacher Schedule</h2>
         <p class="text-xs text-slate-500 mt-0.5">Directly updates <code class="font-mono text-[11px]">Master_Schedule</code> and refreshes conflict &amp; RL validation.</p>
       </div>
-      <button data-action="teacher-modal-close" aria-label="Close teacher schedule modal" class="text-slate-500 hover:text-slate-800 text-lg leading-none">✕</button>
+      <button data-action="teacher-modal-close" aria-label="Close teacher schedule modal" class="modal-close-btn text-slate-500 hover:text-slate-800 text-lg leading-none shrink-0">✕</button>
     </div>
-    <div class="p-5 overflow-y-auto space-y-4 text-xs">
+    <div class="p-4 sm:p-5 overflow-y-auto modal-scroll space-y-4 text-xs">
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
           <label for="editTeacherEmail" id="editTeacherEmailLabel" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Teacher Email (@school.edu)</label>
@@ -2418,10 +2626,10 @@
         </div>
       </div>
     </div>
-    <div class="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs">
+    <div class="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs safe-pb">
       <button type="button" id="deleteTeacherBtn" data-action="delete-teacher-row" class="hidden px-3 py-1.5 border border-red-300 text-red-700 rounded-lg hover:bg-red-50 font-semibold">🗑️ Delete Teacher</button>
       <div class="flex flex-wrap items-center gap-2 ml-auto">
-        <button type="button" data-action="teacher-modal-close" class="px-3 py-1.5 border border-slate-300 rounded-lg hover:bg-slate-100 font-medium text-slate-700">Cancel</button>
+        <button type="button" data-action="teacher-modal-close" class="btn-modal-secondary px-3 py-1.5 border border-slate-300 rounded-lg bg-white hover:bg-slate-100 font-medium text-slate-800">Cancel</button>
         <button type="button" data-action="save-teacher-row" class="px-4 py-1.5 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-500 shadow-2xs">Save Teacher Schedule</button>
       </div>
     </div>
@@ -2431,8 +2639,8 @@
 <!-- ADMIN_MODULE_END -->
     <!-- ADMIN_MODULE_START -->
 <!-- Guided 3-Step Master Schedule Import / Merge Wizard Modal -->
-<div id="importScheduleModal" role="dialog" aria-modal="true" aria-labelledby="importScheduleModalTitle" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-  <div class="bg-white rounded-2xl shadow-xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+<div id="importScheduleModal" role="dialog" aria-modal="true" aria-labelledby="importScheduleModalTitle" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+  <div class="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl max-w-4xl w-full max-h-[92vh] modal-sheet flex flex-col overflow-hidden">
     <div class="p-5 border-b border-slate-200 flex items-center justify-between">
       <div>
         <h2 id="importScheduleModalTitle" class="font-bold text-slate-900 text-base flex items-center gap-2">
@@ -2440,10 +2648,10 @@
         </h2>
         <p class="text-xs text-slate-500 mt-0.5">Upload a CSV or paste rows from Excel/Google Sheets, inspect cell-by-cell diffs, and choose how to merge.</p>
       </div>
-      <button data-action="import-schedule-close" aria-label="Close import schedule wizard" class="text-slate-500 hover:text-slate-800 text-lg leading-none">✕</button>
+      <button data-action="import-schedule-close" aria-label="Close import schedule wizard" class="modal-close-btn text-slate-500 hover:text-slate-800 text-lg leading-none shrink-0">✕</button>
     </div>
 
-    <div class="p-5 overflow-y-auto space-y-4 text-xs">
+    <div class="p-4 sm:p-5 overflow-y-auto modal-scroll space-y-4 text-xs">
       <!-- Step 1: Input CSV / TSV -->
       <div id="importStep1" class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
@@ -2493,14 +2701,14 @@
           </select>
         </div>
 
-        <div id="importDiffContainer" class="space-y-3 max-h-72 overflow-y-auto pr-1"></div>
+        <div id="importDiffContainer" class="space-y-3"></div>
       </div>
     </div>
 
-    <div class="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs">
-      <button type="button" id="importBackBtn" data-action="import-back-step1" class="hidden px-3 py-1.5 border border-slate-300 rounded-lg hover:bg-slate-100 font-medium text-slate-700">← Back to Edit CSV</button>
+    <div class="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs safe-pb">
+      <button type="button" id="importBackBtn" data-action="import-back-step1" class="hidden btn-modal-secondary px-3 py-1.5 border border-slate-300 rounded-lg bg-white hover:bg-slate-100 font-medium text-slate-800">← Back to Edit CSV</button>
       <div class="flex flex-wrap items-center gap-2 ml-auto">
-        <button type="button" data-action="import-schedule-close" class="px-3 py-1.5 border border-slate-300 rounded-lg hover:bg-slate-100 font-medium text-slate-700">Cancel</button>
+        <button type="button" data-action="import-schedule-close" class="btn-modal-secondary px-3 py-1.5 border border-slate-300 rounded-lg bg-white hover:bg-slate-100 font-medium text-slate-800">Cancel</button>
         <button type="button" id="applyImportScheduleBtn" data-action="apply-import-schedule" class="hidden px-4 py-1.5 bg-emerald-600 text-white rounded-lg font-semibold hover:bg-emerald-500 shadow-2xs">✓ Confirm &amp; Apply Merge</button>
       </div>
     </div>
@@ -2509,13 +2717,13 @@
 
 <!-- ADMIN_MODULE_END -->
     <!-- Generic Confirmation / Prompt modal -->
-<div id="modal" role="alertdialog" aria-modal="true" aria-labelledby="modalTitle" aria-describedby="modalBody" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-  <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden">
+<div id="modal" role="alertdialog" aria-modal="true" aria-labelledby="modalTitle" aria-describedby="modalBody" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+  <div class="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl max-w-md w-full max-h-[92vh] modal-sheet flex flex-col overflow-hidden">
     <div class="p-5 border-b border-slate-200">
-      <h2 id="modalTitle" class="font-bold text-slate-800"></h2>
+      <h2 id="modalTitle" class="font-bold text-slate-900"></h2>
     </div>
-    <div id="modalBody" class="p-5 text-sm text-slate-600 space-y-2"></div>
-    <div id="modalFooter" class="p-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-2"></div>
+    <div id="modalBody" class="p-4 sm:p-5 text-sm text-slate-700 space-y-2 overflow-y-auto modal-scroll"></div>
+    <div id="modalFooter" class="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap justify-end gap-2 safe-pb"></div>
   </div>
 </div>
 
@@ -2706,20 +2914,12 @@
   }
   function shiftIsoDate(isoStr, deltaDays) {
     if (!isoStr) return '';
+    if (deltaDays === 0) return (STATE && STATE.today) ? STATE.today : isoStr;
     const [y, m, day] = isoStr.split('-').map(Number);
     const d = new Date(y, m - 1, day);
-    if (deltaDays === 0) return (STATE && STATE.today) ? STATE.today : isoStr;
-    let remaining = Math.abs(deltaDays);
-    const step = deltaDays > 0 ? 1 : -1;
-    while (remaining > 0) {
-      d.setDate(d.getDate() + step);
-      const dow = d.getDay();
-      if (dow !== 0 && dow !== 6) remaining--;
-    }
-    const yr = d.getFullYear();
-    const mo = String(d.getMonth() + 1).padStart(2, '0');
-    const da = String(d.getDate()).padStart(2, '0');
-    return `${yr}-${mo}-${da}`;
+    let rem = Math.abs(deltaDays), step = deltaDays > 0 ? 1 : -1;
+    while (rem > 0) { d.setDate(d.getDate() + step); if (d.getDay() !== 0 && d.getDay() !== 6) rem--; }
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
   function isStatusFlagVisible(code) {
     if (typeof DISABLED_CHIPS_SET !== 'undefined' && DISABLED_CHIPS_SET.has(code)) return false;
@@ -2866,13 +3066,13 @@
     $('modalTitle').textContent = title || '';
     $('modalBody').innerHTML = body || '';
     $('modalFooter').innerHTML = (buttons || []).map((b, i) =>
-      `<button data-action="modal-btn" data-index="${i}" class="px-4 py-2 rounded-lg text-sm font-medium ${b.cls || 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">${esc(b.label)}</button>`
+      `<button type="button" data-action="modal-btn" data-index="${i}" class="px-4 py-2 rounded-lg text-sm font-semibold ${b.cls || 'btn-modal-secondary'}">${esc(b.label)}</button>`
     ).join('');
     $('modal').classList.remove('hidden');
+    const touchUi = typeof window.isTouchUi === 'function' && window.isTouchUi();
     const inputEl = $('modalBody').querySelector('input, textarea');
-    if (inputEl) {
-      inputEl.focus();
-    } else {
+    if (inputEl && !touchUi) inputEl.focus();
+    else if (!touchUi) {
       const btns = $('modalFooter').querySelectorAll('button');
       if (btns.length) btns[btns.length - 1].focus();
     }
@@ -2882,38 +3082,31 @@
   function closeModal(value) {
     $('modal').classList.add('hidden');
     if (modalResolver) { const r = modalResolver; modalResolver = null; r.resolve(value); }
-    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') {
-      lastFocusedEl.focus();
+    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function' && !(typeof window.isTouchUi === 'function' && window.isTouchUi() && /^(INPUT|TEXTAREA|SELECT)$/.test(lastFocusedEl.tagName))) {
+      lastFocusedEl.focus({ preventScroll: true });
     }
   }
 
   function askConfirm(title, html, confirmLabel, danger) {
-    return openModal({
-      title, body: html,
-      buttons: [
-        { label: 'Cancel', value: false },
-        { label: confirmLabel || 'Confirm', value: true, cls: danger ? 'bg-red-600 text-white hover:bg-red-500' : 'bg-blue-600 text-white hover:bg-blue-500' }
-      ]
-    });
+    return openModal({ title, body: html, buttons: [
+      { label: 'Cancel', value: false },
+      { label: confirmLabel || 'Confirm', value: true, cls: danger ? 'btn-modal-danger bg-red-600 text-white hover:bg-red-500' : 'btn-modal-primary bg-indigo-600 text-white hover:bg-indigo-500' }
+    ] });
   }
 
-  async function askPrompt(title, descriptionHtml, placeholder, confirmLabel) {
-    const ok = await openModal({
-      title,
-      body: `
-        <div class="space-y-3">
-          <div class="text-xs text-slate-600">${descriptionHtml}</div>
-          <div>
-            <label for="modalPromptInput" class="sr-only">Reason or note</label>
-            <textarea id="modalPromptInput" rows="3" placeholder="${esc(placeholder || 'Enter reason…')}" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
-          </div>
-        </div>
-      `,
-      buttons: [
-        { label: 'Cancel', value: false },
-        { label: confirmLabel || 'Submit', value: true, cls: 'bg-indigo-600 text-white hover:bg-indigo-500' }
-      ]
-    });
+  async function askPrompt(title, descriptionHtml, placeholder, confirmLabel, opts) {
+    const validate = () => {
+      if (!(opts && opts.required)) return true;
+      const el = $('modalPromptInput'), err = $('modalPromptError');
+      if (el && el.value.trim()) return true;
+      const msg = (opts && opts.requiredMessage) || 'Please enter a reason.';
+      if (err) { err.textContent = '⚠️ ' + msg; err.classList.remove('hidden'); }
+      if (el) { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', 'modalPromptError'); el.classList.add('border-red-500', 'ring-2', 'ring-red-500/40'); el.focus(); }
+      showBanner(msg, 'warn');
+      return false;
+    };
+    const body = `<div class="space-y-3"><div class="text-xs text-slate-600">${descriptionHtml}</div><div><label for="modalPromptInput" class="sr-only">Reason or note</label><textarea id="modalPromptInput" rows="3" aria-invalid="false" placeholder="${esc(placeholder || 'Enter reason…')}" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea><p id="modalPromptError" class="hidden mt-1.5 text-xs font-semibold text-red-600"></p></div></div>`;
+    const ok = await openModal({ title, body, buttons: [{ label: 'Cancel', value: false }, { label: confirmLabel || 'Submit', value: true, cls: 'btn-modal-primary bg-indigo-600 text-white hover:bg-indigo-500', validate }] });
     if (!ok) return null;
     const el = $('modalPromptInput');
     return el ? el.value.trim() : '';
@@ -2921,6 +3114,7 @@
 
   // ------------------------------------------------------------------ tabs & nav
   function switchTab(tabId) {
+    if (document.body && document.body.removeAttribute) document.body.removeAttribute('data-print-preview');
     if (!RBAC.canViewTab(tabId)) {
       showBanner('Access Denied: You do not have permission to access that section.', 'error');
       return;
@@ -2936,7 +3130,7 @@
       btn.classList.toggle('border-transparent', !isCurrent);
       btn.classList.toggle('text-slate-500', !isCurrent);
       btn.setAttribute('aria-selected', isCurrent ? 'true' : 'false');
-      btn.setAttribute('tabindex', isCurrent ? '0' : '-1');
+      btn.setAttribute('tabindex', isCurrent ? '0' : '-1'); if (isCurrent && btn.scrollIntoView) btn.scrollIntoView({ block: 'nearest', inline: 'center' });
     });
 
     [['board', 'tabViewBoard'], ['schedule', 'tabViewSchedule'], ['analytics', 'tabViewAnalytics'], ['ledger', 'tabViewLedger'], ['permissions', 'tabViewPermissions'], ['settings', 'tabViewSettings']].forEach(([id, elId]) => {
@@ -3015,8 +3209,9 @@
       tipEl.classList.remove('visible');
       tipEl.setAttribute('aria-hidden', 'true');
     }
-
+    window.__hidePortalTooltip = hideTooltip;
     document.addEventListener('mouseover', e => {
+      if ((window.__lastTouchTs && (Date.now() - window.__lastTouchTs) < 600) || (window.matchMedia && window.matchMedia('(hover: none)').matches)) return;
       const t = e.target.closest('[data-tooltip]');
       if (t) {
         activeTarget = t;
@@ -3034,7 +3229,7 @@
 
     document.addEventListener('focusin', e => {
       const t = e.target.closest('[data-tooltip]');
-      if (t) {
+      if (t && (!t.matches || t.matches(':focus-visible'))) {
         activeTarget = t;
         positionTooltip(t);
       }
@@ -3131,19 +3326,24 @@
   // ------------------------------------------------------------------ core UI event registrations
   registerActions({
     'modal-close': () => closeModal(false),
-    'dismiss-banner': () => $('statusBanner').classList.add('hidden')
+    'dismiss-banner': () => $('statusBanner').classList.add('hidden'),
+    'modal-btn': btn => {
+      if (!modalResolver) return;
+      const b = modalResolver.buttons[parseInt(btn.dataset.index, 10)];
+      if (b && typeof b.validate === 'function' && !b.validate()) return;
+      closeModal(b ? b.value : false);
+    }
   }, { busySafe: true, noBusyDim: true });
 
-  registerActions({
-    'modal-btn': btn => {
-      if (modalResolver) {
-        const idx = parseInt(btn.dataset.index, 10);
-        const val = modalResolver.buttons[idx] ? modalResolver.buttons[idx].value : false;
-        closeModal(val);
-      }
-    },
-    'switch-tab': btn => switchTab(btn.dataset.tab)
-  }, { busySafe: true });
+  registerActions({ 'switch-tab': btn => switchTab(btn.dataset.tab) }, { busySafe: true });
+  registerInputHandlers({
+    modalPromptInput: el => {
+      if (!el.value.trim()) return;
+      el.setAttribute('aria-invalid', 'false'); el.removeAttribute('aria-describedby');
+      el.classList.remove('border-red-500', 'ring-2', 'ring-red-500/40');
+      if ($('modalPromptError')) $('modalPromptError').classList.add('hidden');
+    }
+  });
 
   registerEscapeHandler(() => {
     if ($('modal').classList.contains('hidden')) return false;
@@ -3817,13 +4017,13 @@
           } else if (s.currentUser && (s.inRoster || RBAC.isAdmin()) && RBAC.can(PERMISSIONS.CLAIM_COVERAGE)) {
             actions.push(isPreviewMode
               ? `<button disabled title="Disabled while previewing another teacher&#39;s view" aria-label="Claim disabled in preview mode" class="bg-emerald-600/50 text-white px-3 py-1.5 rounded-md text-xs font-medium cursor-not-allowed opacity-60">Claim</button>`
-              : `<button data-action="claim" data-offer="${id}" aria-label="Claim ${esc(slotDesc)}" class="bg-emerald-600 text-white px-3 py-1.5 rounded-md text-xs font-medium hover:bg-emerald-500 shadow-2xs">Claim</button>`);
+              : `<button data-action="claim" data-offer="${id}" aria-label="Claim ${esc(slotDesc)}" class="btn-emerald bg-emerald-700 hover:bg-emerald-600 text-white px-3 py-1.5 rounded-md text-xs font-semibold shadow-2xs">Claim</button>`);
           }
           if (slot.canAssign && RBAC.can(PERMISSIONS.ASSIGN_COVERAGE)) {
             actions.push(`<button data-action="assign" data-offer="${id}" aria-label="Assign teacher to ${esc(slotDesc)}" class="bg-indigo-600 text-white px-3 py-1.5 rounded-md text-xs font-medium hover:bg-indigo-500 shadow-2xs">Assign…</button>`);
           }
           if (slot.canCancel && RBAC.can(PERMISSIONS.CANCEL_NEED)) {
-            actions.push(`<button data-action="cancel" data-offer="${id}" aria-label="Remove ${esc(slotDesc)}" class="text-slate-600 hover:text-red-600 hover:underline text-xs font-medium px-1.5 py-1">Remove</button>`);
+            actions.push(`<button data-action="cancel" data-offer="${id}" aria-label="Remove ${esc(slotDesc)}" class="bg-white hover:bg-red-50 text-slate-700 hover:text-red-700 border border-slate-300 px-2.5 py-1 rounded-md text-xs font-semibold">Remove</button>`);
           }
         }
       } else {
@@ -3893,14 +4093,14 @@
 
         if (!slotArchived) {
           if (RBAC.isAdmin() && slot.pendingRelease) {
-            actions.push(`<button data-action="approve-release" data-offer="${id}" aria-label="Approve release for ${esc(slotDesc)}" class="bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1 rounded-md text-xs font-semibold shadow-2xs">Approve</button>`);
+            actions.push(`<button data-action="approve-release" data-offer="${id}" aria-label="Approve release for ${esc(slotDesc)}" class="btn-emerald bg-emerald-700 hover:bg-emerald-600 text-white px-2.5 py-1 rounded-md text-xs font-semibold shadow-2xs">Approve</button>`);
             actions.push(`<button data-action="deny-release" data-offer="${id}" aria-label="Deny release for ${esc(slotDesc)}" class="bg-white hover:bg-red-50 text-red-700 border border-red-300 px-2.5 py-1 rounded-md text-xs font-semibold">Deny</button>`);
           }
           if ((slot.canAssign || slot.canRelease || RBAC.can(PERMISSIONS.ASSIGN_COVERAGE)) && RBAC.can(PERMISSIONS.ASSIGN_COVERAGE)) {
-            actions.push(`<button data-action="modify-slot" data-offer="${id}" aria-label="Modify or swap coverage for ${esc(slotDesc)}" class="text-indigo-700 hover:text-indigo-900 border border-indigo-200 bg-indigo-50/80 hover:bg-indigo-100 px-2.5 py-1 rounded-md text-xs font-semibold">⇄ Modify / Swap…</button>`);
+            actions.push(`<button data-action="modify-slot" data-offer="${id}" aria-label="Modify or swap coverage for ${esc(slotDesc)}" class="text-indigo-700 hover:text-indigo-900 border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1 rounded-md text-xs font-semibold">⇄ Modify / Swap…</button>`);
           }
           if (RBAC.can(PERMISSIONS.RELEASE_ANY) && !(RBAC.isAdmin() && slot.pendingRelease)) {
-            actions.push(`<button data-action="release" data-offer="${id}" aria-label="Release ${esc(slotDesc)}" class="text-red-600 hover:underline text-xs font-medium px-1.5 py-1">Release</button>`);
+            actions.push(`<button data-action="release" data-offer="${id}" aria-label="Release ${esc(slotDesc)}" class="bg-white hover:bg-red-50 text-red-700 border border-red-300 px-2.5 py-1 rounded-md text-xs font-semibold">Release</button>`);
           } else if (slot.isMine && !RBAC.can(PERMISSIONS.RELEASE_ANY)) {
             if (slot.pendingRelease) {
               actions.push(`<span class="text-xs text-amber-800 font-semibold px-2 py-1 bg-amber-100 rounded">Pending Admin</span>`);
@@ -3914,7 +4114,7 @@
             }
           }
           if (RBAC.can(PERMISSIONS.CANCEL_NEED)) {
-            actions.push(`<button data-action="cancel" data-offer="${id}" aria-label="Remove ${esc(slotDesc)}" class="text-slate-600 hover:text-red-600 hover:underline text-xs font-medium px-1.5 py-1">Remove</button>`);
+            actions.push(`<button data-action="cancel" data-offer="${id}" aria-label="Remove ${esc(slotDesc)}" class="bg-white hover:bg-red-50 text-slate-700 hover:text-red-700 border border-slate-300 px-2.5 py-1 rounded-md text-xs font-semibold">Remove</button>`);
           }
         }
       }
@@ -3922,7 +4122,7 @@
         .replace(/[^a-zA-Z\s]/g, ' ').trim().split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase() || '?';
 
       const selectCell = canManageSlots
-        ? `<td class="w-9 px-3 py-3 align-top text-center">
+        ? `<td data-col="select" class="w-9 px-3 py-3 align-top text-center">
              <div class="min-h-[28px] flex items-center justify-center"><input type="checkbox" class="board-row-check rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" data-offer="${id}" aria-label="Select ${esc(slotDesc)}" ${SELECTED_OFFERS.has(slot.offerId) ? 'checked' : ''} /></div>
            </td>`
         : '';
@@ -3933,21 +4133,21 @@
       const editLocBtn = canEditSlot ? `<button type="button" data-action="edit-slot-details" data-offer="${id}" aria-label="Edit location or coverage note for ${esc(slotDesc)}" data-tooltip="Modify location for this slot only (does not change Master_Schedule) or edit private coverage note" class="ml-1.5 px-1.5 py-0.5 rounded border border-slate-200 bg-slate-50 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 text-[10px] font-semibold whitespace-nowrap">✏️ ${slot.coverageNote ? 'Edit / Note' : 'Edit'}</button>` : '';
       const noteHtml = canSeeNote ? `<div class="mt-1 flex items-start gap-1.5 px-2 py-1 rounded bg-indigo-50/90 border border-indigo-200 text-indigo-950 text-[11px] leading-snug coverage-private-note"><span class="font-bold uppercase text-[9px] px-1 py-0.2 rounded bg-indigo-200/80 text-indigo-950 shrink-0 whitespace-nowrap">🔒 ${slot.isMine ? 'Note for You' : 'Cover Note'}</span><span class="font-normal break-words">${esc(slot.coverageNote)}</span></div>` : '';
 
-      return `<tr class="${rowCls} transition-colors">
+      return `<tr class="board-slot-row ${rowCls} transition-colors">
         ${selectCell}
-        <td class="px-4 py-3 align-top whitespace-nowrap">
+        <td data-col="period" class="px-4 py-3 align-top whitespace-nowrap">
           <span class="inline-flex items-center justify-center min-w-[4.75rem] h-7 px-2.5 rounded-md bg-white/90 border border-slate-200/90 text-slate-800 font-semibold text-xs shadow-2xs">${esc(slot.periodLabel)}</span>
         </td>
-        <td class="px-4 py-3 align-top whitespace-nowrap">
+        <td data-col="teacher" class="px-4 py-3 align-top whitespace-nowrap">
           <div class="min-h-[28px] flex items-center gap-2" data-tooltip="${esc(staffRoleTooltip(slot.absentEmail || slot.absentTeacher))}">
             <span class="w-6 h-6 rounded-full bg-slate-200/80 text-slate-700 text-[10px] font-bold inline-flex items-center justify-center shrink-0" aria-hidden="true">${esc(initials)}</span>
             <span class="font-medium text-slate-900">${esc(slot.absentTeacher)}</span>
           </div>
         </td>
-        <td class="px-4 py-3 align-top font-medium text-slate-700"><div class="min-h-[28px] flex flex-wrap items-center gap-1"><span>${esc(slot.location)}</span>${editLocBtn}</div>${noteHtml}</td>
-        <td class="px-4 py-3 align-top">${statusCell}</td>
-        ${showSchedCheck ? `<td class="px-4 py-3 align-top">${checkCell}</td>` : ''}
-        <td class="px-4 py-3 align-top text-right"><div class="min-h-[28px] flex flex-wrap items-center justify-end gap-1.5">${actions.join('')}</div></td>
+        <td data-col="location" class="px-4 py-3 align-top font-medium text-slate-700"><div class="min-h-[28px] flex flex-wrap items-center gap-1"><span>${esc(slot.location)}</span>${editLocBtn}</div>${noteHtml}</td>
+        <td data-col="status" class="px-4 py-3 align-top">${statusCell}</td>
+        ${showSchedCheck ? `<td data-col="check" class="px-4 py-3 align-top">${checkCell}</td>` : ''}
+        <td data-col="action" class="px-4 py-3 align-top text-right"><div class="min-h-[28px] flex flex-wrap items-center justify-end gap-1.5">${actions.join('')}</div></td>
       </tr>`;
     }).join('');
   }
@@ -3960,6 +4160,7 @@
     const selectedSlots = slots.filter(sl => SELECTED_OFFERS.has(sl.offerId));
     const selectedOpen = selectedSlots.filter(sl => sl.isOpen).length;
     const selectedCovered = selectedSlots.filter(sl => !sl.isOpen).length;
+    if ($('bulkActionButtons')) $('bulkActionButtons').classList.toggle('hidden', selectedSlots.length === 0);
     if ($('bulkSelectedCount')) $('bulkSelectedCount').textContent = `${selectedSlots.length} of ${slots.length} selected`;
     if ($('boardSelectAll')) { $('boardSelectAll').checked = slots.length > 0 && selectedSlots.length === slots.length; $('boardSelectAll').indeterminate = selectedSlots.length > 0 && selectedSlots.length < slots.length; }
     if ($('bulkAutoScheduleBtn')) { $('bulkAutoScheduleBtn').disabled = selectedOpen === 0; $('bulkAutoScheduleBtn').classList.toggle('opacity-50', selectedOpen === 0); }
@@ -4057,7 +4258,7 @@
                 </div>
                 ${RBAC.isAdmin() ? `
                   <div class="flex flex-wrap items-center gap-2">
-                    <button data-action="approve-release" data-offer="${esc(pr.offerId)}" aria-label="Approve release request for ${esc(whoLabel)} on ${esc(pr.periodLabel)}" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1 rounded-md font-semibold shadow-2xs">
+                    <button data-action="approve-release" data-offer="${esc(pr.offerId)}" aria-label="Approve release request for ${esc(whoLabel)} on ${esc(pr.periodLabel)}" class="btn-emerald bg-emerald-700 hover:bg-emerald-600 text-white px-3 py-1 rounded-md font-semibold shadow-2xs">
                       Approve &amp; Re-open
                     </button>
                     <button data-action="deny-release" data-offer="${esc(pr.offerId)}" aria-label="Deny release request for ${esc(whoLabel)} on ${esc(pr.periodLabel)}" class="bg-white hover:bg-red-50 text-red-700 border border-red-300 px-3 py-1 rounded-md font-semibold">
@@ -4120,7 +4321,7 @@
             <button type="button" data-action="auto-schedule-all" class="h-7 bg-indigo-600 hover:bg-indigo-500 text-white px-3 rounded-lg font-semibold shadow-2xs inline-flex items-center gap-1 transition-colors">
               <span aria-hidden="true">🤖</span> Find Coverage for All
             </button>
-            <button type="button" data-action="open-emails" class="text-sky-800 hover:underline font-semibold">Sent Emails (${(s.recentNotifications || []).length})</button>
+            <button type="button" data-action="open-emails" class="bg-white hover:bg-sky-50 text-sky-900 border border-sky-300 px-2.5 py-0.5 rounded-md font-semibold">Sent Emails (${(s.recentNotifications || []).length})</button>
           </div>
         </div>
       `);
@@ -4331,7 +4532,7 @@
         </button>
       </div>
       <div class="overflow-x-auto bg-white rounded-lg border border-indigo-100">
-        <table aria-label="Your upcoming assigned coverages" class="w-full text-left text-xs">
+        <table aria-label="Your upcoming assigned coverages" class="stack-cards w-full text-left text-xs">
           <thead class="bg-indigo-50/60 text-indigo-900 uppercase font-semibold text-[11px] border-b border-indigo-100">
             <tr>
               <th scope="col" class="px-3.5 py-2.5">Date</th>
@@ -4345,19 +4546,19 @@
           <tbody class="divide-y divide-indigo-100/80">
             ${upcomingMine.map(c => `
               <tr>
-                <td class="px-3.5 py-2.5 align-middle font-medium whitespace-nowrap">${c.dateStr === s.today ? `<span class="text-indigo-700 font-bold">Today (${esc(fmtDate(c.dateStr))})</span>` : esc(fmtDate(c.dateStr))}</td>
-                <td class="px-3.5 py-2.5 align-middle font-bold text-slate-800">${esc(c.periodLabel)}</td>
-                <td class="px-3.5 py-2.5 align-middle font-medium text-slate-800">${esc(c.absentTeacher)}</td>
-                <td class="px-3.5 py-2.5 align-middle text-slate-600">
+                <td data-label="Date" class="px-3.5 py-2.5 align-middle font-medium whitespace-nowrap">${c.dateStr === s.today ? `<span class="text-indigo-700 font-bold">Today (${esc(fmtDate(c.dateStr))})</span>` : esc(fmtDate(c.dateStr))}</td>
+                <td data-label="Period" class="px-3.5 py-2.5 align-middle font-bold text-slate-800">${esc(c.periodLabel)}</td>
+                <td data-label="Covering For" class="px-3.5 py-2.5 align-middle font-medium text-slate-800">${esc(c.absentTeacher)}</td>
+                <td data-label="Course &amp; Room" data-stack="full" class="px-3.5 py-2.5 align-middle text-slate-600">
                   <div>${esc(c.location)}</div>
                   ${c.coverageNote ? `<div class="mt-1 flex items-start gap-1 px-2 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-950 text-[11px] coverage-private-note"><span class="font-bold text-[9px] uppercase bg-indigo-200/80 px-1 rounded shrink-0">🔒 Note</span><span>${esc(c.coverageNote)}</span></div>` : ''}
                 </td>
-                <td class="px-3.5 py-2.5 align-middle">
+                <td data-label="Status" class="px-3.5 py-2.5 align-middle">
                   ${c.pendingRelease
                     ? chip('STATUS_RELEASE_REQUESTED', '⏳ Release Requested', `Reason: "${c.releaseReason}"`)
                     : chip('STATUS_COVERED', "✓ You're Covering", 'Your coverage assignment is confirmed')}
                 </td>
-                <td class="px-3.5 py-2.5 align-middle text-right whitespace-nowrap">
+                <td data-label="Action" data-col="action" class="px-3.5 py-2.5 align-middle text-right whitespace-nowrap">
                   ${c.pendingRelease
                     ? `<div class="inline-flex flex-wrap items-center gap-2"><span class="text-[11px] text-amber-700 font-medium">Awaiting Admin</span>${previewing ? '<button disabled title="Disabled while previewing another teacher\'s view" class="text-slate-400 cursor-not-allowed opacity-60 font-semibold">Cancel Request</button>' : `<button data-action="cancel-release-request" data-offer="${esc(c.offerId)}" aria-label="Cancel release request for ${esc(c.periodLabel)} (${esc(c.absentTeacher)})" class="text-red-600 hover:underline font-semibold">Cancel Request</button>`}</div>`
                     : previewing
@@ -4444,13 +4645,10 @@
       'Request Coverage Release (Admin Approval Required)',
       `You are currently scheduled to cover <b>${esc(slot.absentTeacher)}&#39;s ${esc(slot.periodLabel)}</b> (${esc(slot.location)}) on ${esc(fmtDate(slot.dateStr))}.<br/><br/>Please enter the reason you need to be released so an administrator can review and re-assign the class:`,
       'e.g. Emergency IEP parent meeting, medical appointment, schedule conflict…',
-      'Submit Release Request'
+      'Submit Release Request',
+      { required: true, requiredMessage: 'Please enter a reason to request a coverage release.' }
     );
-    if (reason === null) return;
-    if (!reason) {
-      showBanner('Please enter a reason to request a coverage release.', 'warn');
-      return;
-    }
+    if (!reason) return;
     withBusy(async () => {
       handleResult(await run('requestSlotRelease', offerId, reason));
     });
@@ -4619,7 +4817,7 @@
         </div>`,
       buttons: [
         { label: 'Cancel', value: false },
-        { label: '🔕 Silence Advisory', value: true, cls: 'bg-indigo-600 text-white hover:bg-indigo-500' }
+        { label: '🔕 Silence Advisory', value: true, cls: 'btn-modal-primary bg-indigo-600 text-white hover:bg-indigo-500' }
       ]
     });
     if (!ok) return;
@@ -4661,7 +4859,7 @@
         </div>`,
       buttons: [
         { label: 'Cancel', value: false },
-        { label: 'Save Details', value: true, cls: 'bg-indigo-600 text-white hover:bg-indigo-500' }
+        { label: 'Save Details', value: true, cls: 'btn-modal-primary bg-indigo-600 text-white hover:bg-indigo-500' }
       ]
     });
     if (!ok) return;
@@ -4783,9 +4981,9 @@
           </div>
           <div id="extSignInCodeBox" class="p-2.5 rounded-lg border border-slate-200 bg-slate-50/80 space-y-1.5">
             <label for="extSignInCodeInput" class="block font-bold text-slate-700">Step 2: 6-Digit Verification Code <span class="font-normal text-slate-500">(from Admin in person or Email)</span></label>
-            <div class="flex items-center gap-2">
-              <input id="extSignInCodeInput" type="text" maxlength="6" inputmode="numeric" placeholder="6-digit code (e.g. 482910)" class="flex-1 h-9 px-3 border border-slate-300 rounded-lg text-sm font-mono tracking-widest bg-white text-slate-800" />
-              <button type="button" id="extVerifyCodeBtn" data-action="verify-ext-signin-code" class="h-9 px-4 rounded-lg bg-indigo-600 text-white font-bold hover:bg-indigo-500 shrink-0 shadow-2xs">Verify &amp; Sign In</button>
+            <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+              <input id="extSignInCodeInput" type="text" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code (e.g. 482910)" class="flex-1 min-w-[140px] h-9 px-3 border border-slate-300 rounded-lg text-sm font-mono tracking-widest bg-white text-slate-800" />
+              <button type="button" id="extVerifyCodeBtn" data-action="verify-ext-signin-code" class="w-full sm:w-auto h-9 px-4 rounded-lg bg-indigo-600 text-white font-bold hover:bg-indigo-500 shrink-0 shadow-2xs">Verify &amp; Sign In</button>
             </div>
             <div id="extSignInStatusMsg" class="text-[11px] text-slate-600 leading-snug">${allowSelfEmail ? 'Already have a code from an admin? Enter your email + code above and click "Verify & Sign In" (no email needed). Otherwise click "Email Me a Code" (1 per 15m).' : 'Ask a portal administrator to generate a 6-digit in-person code for your email in ⚙️ Settings → Access, Sign-In & Guests.'}</div>
           </div>
@@ -4794,7 +4992,7 @@
       buttons: [{ label: 'Close', value: false }]
     });
     if (clientId) ensureGoogleGsiLoaded_(clientId, nonce);
-    setTimeout(() => { if ($('extSignInEmailInput')) $('extSignInEmailInput').focus(); }, 30);
+    if (!window.isTouchUi || !window.isTouchUi()) setTimeout(() => { if ($('extSignInEmailInput')) $('extSignInEmailInput').focus(); }, 30);
   }
   window.openExternalSignInModal = openExternalSignInModal;
 
@@ -4848,7 +5046,7 @@
   }
 
   registerActions({
-    'quick-silence-reason': btn => { const input = $('silenceReasonInput'); if (input) { input.value = btn.dataset.reason || ''; input.focus(); } },
+    'quick-silence-reason': btn => { const input = $('silenceReasonInput'); if (input) { input.value = btn.dataset.reason || ''; if (!window.isTouchUi || !window.isTouchUi()) input.focus(); } },
     'open-external-signin': () => openExternalSignInModal()
   }, { busySafe: true });
 
@@ -4915,7 +5113,7 @@
     if ($('assignRecommendations')) $('assignRecommendations').classList.add('hidden');
     $('assignSearch').value = '';
     $('assignModal').classList.remove('hidden');
-    $('assignSearch').focus();
+    if (!window.isTouchUi || !window.isTouchUi()) $('assignSearch').focus();
 
     await withBusy(async () => {
       try {
@@ -4941,7 +5139,7 @@
   function closeAssignModal() {
     $('assignModal').classList.add('hidden');
     assignSelectedCandidate = null;
-    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') lastFocusedEl.focus();
+    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function' && !(window.isTouchUi && window.isTouchUi() && /^(INPUT|TEXTAREA|SELECT)$/.test(lastFocusedEl.tagName))) lastFocusedEl.focus({ preventScroll: true });
   }
 
   function showAssignStep1(reRender) {
@@ -5061,7 +5259,7 @@
       const topRecs = (assignTopRecommended || []).filter(c => String(c.email || '').toLowerCase() !== curCovEmail);
       if (!q && topRecs.length > 0) {
         recBox.innerHTML = `
-          <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-indigo-900">
+          <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] font-bold uppercase tracking-wider text-indigo-900">
             <span>🤖 Top Recommended Candidates (Contextual Bandit RL)</span>
             <span class="text-[10px] font-normal text-indigo-700">Balances load &amp; preserves breaks</span>
           </div>
@@ -5207,7 +5405,7 @@
         : (needsOverride ? '⚠️ Override & Confirm Assignment' : '✓ Confirm Assignment');
       confirmBtn.innerHTML = `<span>${esc(label)}</span>`;
       confirmBtn.className = `px-4 py-2 text-white rounded-lg font-semibold shadow-2xs inline-flex items-center gap-1.5 ${
-        ev.hardBlock ? 'bg-red-600 hover:bg-red-500' : (needsOverride ? 'bg-amber-700 hover:bg-amber-600' : 'bg-indigo-600 hover:bg-indigo-500')
+        ev.hardBlock ? 'btn-modal-danger bg-red-600 hover:bg-red-500' : (needsOverride ? 'btn-modal-warn bg-amber-700 hover:bg-amber-600' : 'btn-modal-primary bg-indigo-600 hover:bg-indigo-500')
       }`;
     }
 
@@ -5323,7 +5521,7 @@
         openSlots.map(s => ({
           label: `${s.absentTeacher} (${s.location})`,
           value: s.offerId,
-          cls: 'bg-indigo-600 text-white hover:bg-indigo-500'
+          cls: 'btn-modal-primary bg-indigo-600 text-white hover:bg-indigo-500'
         }))
       );
       const chosenOfferId = await openModal({
@@ -5516,7 +5714,7 @@
       </div>
 
       <div class="overflow-x-auto border border-slate-200 rounded-xl">
-        <table aria-label="Proposed auto-schedule assignments" class="w-full text-left text-xs">
+        <table aria-label="Proposed auto-schedule assignments" class="stack-cards w-full text-left text-xs">
           <thead class="bg-slate-100 text-slate-600 uppercase font-bold text-[10px] border-b border-slate-200">
             <tr>
               <th scope="col" class="px-3 py-2.5 w-8 text-center">Apply</th>
@@ -5533,30 +5731,30 @@
               it._pool = pool;
               if (!rec && !pool.length) {
                 return `<tr id="autoPlanRow_${idx}" class="bg-amber-50/40">
-                  <td class="px-3 py-2.5 text-center"><input type="checkbox" disabled aria-label="No candidates available for ${esc(it.periodLabel)} (${esc(it.absentTeacher)})" class="rounded border-slate-300" /></td>
-                  <td class="px-3 py-2.5 font-bold text-slate-800">${esc(it.periodLabel)}</td>
-                  <td class="px-3 py-2.5"><div class="font-semibold text-slate-800" data-tooltip="${esc(staffRoleTooltip(it.absentTeacher))}">${esc(it.absentTeacher)}</div><div class="text-[11px] text-slate-500">${esc(it.location)}</div></td>
-                  <td colspan="2" class="px-3 py-2.5 text-amber-800 font-medium">No conflict-free staff available during ${esc(it.periodLabel)} — use manual Assign… for double-book override.</td>
+                  <td data-label="Apply" class="px-3 py-2.5 text-center"><input type="checkbox" disabled aria-label="No candidates available for ${esc(it.periodLabel)} (${esc(it.absentTeacher)})" class="rounded border-slate-300" /></td>
+                  <td data-label="Period" class="px-3 py-2.5 font-bold text-slate-800">${esc(it.periodLabel)}</td>
+                  <td data-label="Absent Teacher" data-stack="full" class="px-3 py-2.5"><div class="font-semibold text-slate-800" data-tooltip="${esc(staffRoleTooltip(it.absentTeacher))}">${esc(it.absentTeacher)}</div><div class="text-[11px] text-slate-500">${esc(it.location)}</div></td>
+                  <td colspan="2" data-label="Status" data-stack="full" class="px-3 py-2.5 text-amber-800 font-medium">No conflict-free staff available during ${esc(it.periodLabel)} — use manual Assign… for double-book override.</td>
                 </tr>`;
               }
               const defaultEmail = rec ? rec.email : (pool[0] ? pool[0].email : '');
               const defaultCand = pool.find(a => a.email === defaultEmail) || rec || null;
               const isChecked = it.selected !== false && !!rec;
               return `<tr id="autoPlanRow_${idx}" class="hover:bg-slate-50 transition-colors">
-                <td class="px-3 py-2.5 text-center align-middle">
+                <td data-label="Apply" class="px-3 py-2.5 text-center align-middle">
                   <input type="checkbox" class="auto-plan-check rounded border-slate-300 text-indigo-600" data-index="${idx}" data-offer="${esc(it.offerId)}" aria-label="Include ${esc(it.periodLabel)} (${esc(it.absentTeacher)}) in auto-schedule plan" ${isChecked ? 'checked' : ''} />
                 </td>
-                <td class="px-3 py-2.5 align-middle font-bold text-slate-800 whitespace-nowrap">${esc(it.periodLabel)}</td>
-                <td class="px-3 py-2.5 align-middle">
+                <td data-label="Period" class="px-3 py-2.5 align-middle font-bold text-slate-800 whitespace-nowrap">${esc(it.periodLabel)}</td>
+                <td data-label="Absent Teacher" data-stack="full" class="px-3 py-2.5 align-middle">
                   <div class="font-semibold text-slate-900" data-tooltip="${esc(staffRoleTooltip(it.absentTeacher))}">${esc(it.absentTeacher)}</div>
                   <div class="text-[11px] text-slate-500">${esc(it.location)}</div>
                 </td>
-                <td class="px-3 py-2.5 align-middle">
-                  <select aria-label="Select candidate for ${esc(it.periodLabel)} (${esc(it.absentTeacher)})" class="auto-plan-select w-full h-8 border border-slate-300 bg-white rounded-lg px-2 text-xs font-medium text-slate-800" data-index="${idx}" data-offer="${esc(it.offerId)}" data-tooltip="${esc(staffRoleTooltip(defaultEmail, defaultCand))}">
+                <td data-label="Candidate" data-stack="full" class="px-3 py-2.5 align-middle">
+                  <select aria-label="Select candidate for ${esc(it.periodLabel)} (${esc(it.absentTeacher)})" class="auto-plan-select w-full h-10 sm:h-8 border border-slate-300 bg-white rounded-lg px-2 text-xs font-medium text-slate-800" data-index="${idx}" data-offer="${esc(it.offerId)}" data-tooltip="${esc(staffRoleTooltip(defaultEmail, defaultCand))}">
                     ${pool.map(a => `<option value="${esc(a.email)}" ${a.email === defaultEmail ? 'selected' : ''}>${esc(a.name)} (${esc(a.department)}) — 🤖 ${a.rlScore}% · ${esc(a.scheduleValue || 'Free')}</option>`).join('')}
                   </select>
                 </td>
-                <td class="px-3 py-2.5 align-middle">
+                <td data-label="RL &amp; Pacing" data-stack="full" class="px-3 py-2.5 align-middle">
                   <div id="autoPlanStatus_${idx}" class="flex flex-wrap items-center gap-1"></div>
                 </td>
               </tr>`;
@@ -5596,7 +5794,7 @@
     const chosenRun = runWithTarget.length ? runWithTarget : maxRun;
     return {
       streakLen: chosenRun.length,
-      rangeLabel: chosenRun.length ? `P${chosenRun[0]}–P${chosenRun[chosenRun.length - 1]}` : ''
+      rangeLabel: chosenRun.length ? `${periodShort(chosenRun[0])}–${periodShort(chosenRun[chosenRun.length - 1])}` : ''
     };
   }
 
@@ -5922,8 +6120,8 @@
 
     if (!email) {
       box.innerHTML = absencePlaceholderText(dateStr);
-      postBtn.disabled = true;
       ABSENCE = null;
+      updatePostAbsenceBtn();
       return;
     }
 
@@ -5986,8 +6184,8 @@
     $('absenceTeacher').value = '';
     if ($('absenceCoverageNote')) $('absenceCoverageNote').value = '';
     $('absencePeriods').innerHTML = absencePlaceholderText();
-    $('postAbsenceBtn').disabled = true;
     ABSENCE = null;
+    updatePostAbsenceBtn();
     if (!silent) showBanner('Absence reporting form reset.', 'info');
   }
 
@@ -6025,7 +6223,7 @@
         <span class="text-xs font-semibold uppercase text-slate-600">Select periods needing coverage on ${esc(fmtDate(data.dateStr))}:</span>
         ${wkDay ? `<span class="chip bg-amber-100 text-amber-900 text-[10px] font-semibold">📅 Weekend (${esc(wkDay)})</span>` : ''}
       </div>
-      <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+      <div class="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-5 gap-2">
         ${data.periods.map(p => {
           const disabled = p.alreadyPosted;
           const checked = p.defaultSelected;
@@ -6053,7 +6251,8 @@
 
   function updatePostAbsenceBtn() {
     const checks = document.querySelectorAll('.absence-check:checked');
-    $('postAbsenceBtn').disabled = checks.length === 0;
+    $('postAbsenceBtn').disabled = !ABSENCE || checks.length === 0;
+    document.querySelectorAll('[data-action="absence-select"]').forEach(btn => { btn.disabled = !ABSENCE; });
   }
 
   async function postTeacherAbsence() {
@@ -6193,7 +6392,7 @@
       populateLabBuilderFromPeriod(p);
       syncPeriodPreviews();
       const focusTarget = LAB_BUILDER_MODE === 'ab' ? $('labBuilderCourseA') : $('labBuilderCourse');
-      if (focusTarget) focusTarget.focus();
+      if (focusTarget && (!window.isTouchUi || !window.isTouchUi())) focusTarget.focus();
     },
     'set-lab-builder-mode': btn => setLabBuilderMode(btn.dataset.mode),
     'apply-lab-rule': () => {
@@ -6207,14 +6406,14 @@
         ruleStr = `${($('labBuilderTrigger') && $('labBuilderTrigger').value) || 'THU'}: ${course} / ${($('labBuilderFallback') && $('labBuilderFallback').value.trim()) || 'PREP'}`;
       }
       const targetInput = $('editPeriod' + p);
-      if (targetInput) { targetInput.value = ruleStr; targetInput.focus(); }
+      if (targetInput) { targetInput.value = ruleStr; if (!window.isTouchUi || !window.isTouchUi()) targetInput.focus(); }
       syncPeriodPreviews();
       showBanner(`Applied rule to Period ${p}: ${ruleStr}`, 'success');
     },
     'clear-lab-rule': () => {
       const p = ($('labBuilderPeriod') && $('labBuilderPeriod').value) || '1';
       const targetInput = $('editPeriod' + p);
-      if (targetInput) { targetInput.value = 'PREP'; targetInput.focus(); }
+      if (targetInput) { targetInput.value = 'PREP'; if (!window.isTouchUi || !window.isTouchUi()) targetInput.focus(); }
       syncPeriodPreviews();
       populateLabBuilderFromPeriod(p);
       showBanner(`Cleared rule on Period ${p} (set to PREP)`, 'info');
@@ -6574,14 +6773,14 @@
     const activeNumbered = Array.from({ length: maxP }, (_, i) => String(i + 1));
     const colSpan = (canManage ? 1 : 0) + 2 + (bCycle.includeHomeroom ? 1 : 0) + maxP;
     $('schedMatrixBody').innerHTML = filtered.length ? filtered.map(t => `<tr class="group hover:bg-slate-50/80 transition-colors">
-      <td class="px-3.5 py-2.5 align-middle font-medium sticky left-0 bg-white group-hover:bg-slate-50 z-10 border-r border-slate-200 sticky-col-shadow">
-        <div class="flex flex-wrap items-center gap-1.5">
-          <span class="text-slate-900 font-semibold" data-tooltip="${esc(staffRoleTooltip(t.email || t.name, t))}">${esc(t.name)}</span>
+      <td class="px-3.5 py-2.5 align-middle font-medium sticky left-0 bg-white group-hover:bg-slate-50 z-10 border-r border-slate-200 sticky-col-shadow overflow-hidden">
+        <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+          <span class="text-slate-900 font-semibold truncate max-w-full" data-tooltip="${esc(staffRoleTooltip(t.email || t.name, t))}">${esc(t.name)}</span>
           ${(t.role === 'SUB' || t.subSchedule) ? `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 text-[9px] font-bold uppercase" data-tooltip="${esc('Substitute — In building: ' + (t.subSchedule ? t.subSchedule.daysLabel : 'Mon–Fri') + (t.subSchedule && t.subSchedule.note ? ' (' + t.subSchedule.note + ')' : ''))}">Sub · ${esc(t.subSchedule ? t.subSchedule.daysLabel : 'Mon–Fri')}</span>` : ''}
           ${t.role === 'ADMIN' ? '<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[9px] font-bold uppercase">Admin</span>' : ''}
           ${t.exemption && t.exemption.state === 'ACTIVE' ? `<span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[9px] font-bold uppercase" data-tooltip="${esc(t.exemption.label + (t.exemption.reason ? ': ' + t.exemption.reason : ''))}">Exempt</span>` : ''}
         </div>
-        <div class="text-[10px] text-slate-500 font-mono">${esc(typeof formatDisplayEmail === 'function' ? formatDisplayEmail(t.email) : t.email)}</div>
+        <div class="text-[10px] text-slate-500 font-mono truncate">${esc(typeof formatDisplayEmail === 'function' ? formatDisplayEmail(t.email) : t.email)}</div>
       </td>
       <td class="px-3 py-2.5 align-middle text-slate-600 font-medium border-r border-slate-100">${esc(t.department)}</td>
       ${bCycle.includeHomeroom ? `<td class="px-2.5 py-2.5 align-middle text-center border-r border-slate-100 ${t.homeroom ? 'bg-slate-50/90 font-semibold text-slate-800' : 'text-slate-300'}">${t.homeroom ? esc(t.homeroom) : '—'}</td>` : ''}
@@ -6820,13 +7019,15 @@
     if ($('deleteTeacherBtn')) $('deleteTeacherBtn').classList.toggle('hidden', !teacher);
     LAST_FOCUSED_PERIOD_INPUT = $('editPeriod1');
     $('teacherModal').classList.remove('hidden');
-    ((teacher || asSub) ? $('editTeacherName') : $('editTeacherEmail')).focus();
+    if (!window.isTouchUi || !window.isTouchUi()) ((teacher || asSub) ? $('editTeacherName') : $('editTeacherEmail')).focus();
     if (typeof window.syncPeriodPreviews === 'function') window.syncPeriodPreviews();
   }
 
   function closeTeacherModal() {
     $('teacherModal').classList.add('hidden');
-    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') lastFocusedEl.focus();
+    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function' && !(window.isTouchUi && window.isTouchUi() && /^(INPUT|TEXTAREA|SELECT)$/.test(lastFocusedEl.tagName))) {
+      lastFocusedEl.focus({ preventScroll: true });
+    }
   }
 
   async function saveTeacherRow() {
@@ -6925,12 +7126,12 @@
     if ($('importMergeMode')) $('importMergeMode').value = 'MERGE_UPDATE';
     ['importStep2', 'importBackBtn', 'applyImportScheduleBtn'].forEach(id => $(id) && $(id).classList.add('hidden'));
     ['importStep1', 'importScheduleModal'].forEach(id => $(id) && $(id).classList.remove('hidden'));
-    $('importCsvTextarea').focus();
+    if (!window.isTouchUi || !window.isTouchUi()) $('importCsvTextarea').focus();
   }
 
   function closeImportScheduleModal() {
     $('importScheduleModal').classList.add('hidden');
-    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') lastFocusedEl.focus();
+    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function' && !(window.isTouchUi && window.isTouchUi() && /^(INPUT|TEXTAREA|SELECT)$/.test(lastFocusedEl.tagName))) lastFocusedEl.focus({ preventScroll: true });
   }
 
   function loadSampleImportDiff() {
@@ -7073,8 +7274,8 @@
       if (typeof window.syncPeriodPreviews === 'function') window.syncPeriodPreviews();
       showBanner(`Set periods 1–${maxP} to PREP (Lunch P5).`, 'info');
     },
-    'pick-teacher-dept': btn => { if ($('editTeacherDept')) { $('editTeacherDept').value = btn.dataset.dept || ''; $('editTeacherDept').focus(); } },
-    'quick-fill-period': btn => { if (LAST_FOCUSED_PERIOD_INPUT) { LAST_FOCUSED_PERIOD_INPUT.value = btn.dataset.val || ''; LAST_FOCUSED_PERIOD_INPUT.focus(); if (typeof window.syncPeriodPreviews === 'function') window.syncPeriodPreviews(); } },
+    'pick-teacher-dept': btn => { if ($('editTeacherDept')) { $('editTeacherDept').value = btn.dataset.dept || ''; if (!window.isTouchUi || !window.isTouchUi()) $('editTeacherDept').focus(); } },
+    'quick-fill-period': btn => { if (LAST_FOCUSED_PERIOD_INPUT) { LAST_FOCUSED_PERIOD_INPUT.value = btn.dataset.val || ''; if (!window.isTouchUi || !window.isTouchUi()) LAST_FOCUSED_PERIOD_INPUT.focus(); if (typeof window.syncPeriodPreviews === 'function') window.syncPeriodPreviews(); } },
     'save-teacher-row': () => saveTeacherRow(),
     'delete-teacher-row': () => deleteTeacherRow(),
     'export-schedule-csv': () => exportMasterScheduleCsv(),
@@ -7170,11 +7371,11 @@
 
     $('deptTableBody').innerHTML = a.departments.map(d => `
       <tr class="hover:bg-slate-50">
-        <td class="py-1.5 font-medium">${esc(d.department)}</td>
-        <td class="py-1.5 text-right text-slate-600">${d.teacherCount}</td>
-        <td class="py-1.5 text-right font-bold text-slate-800">${d.total}</td>
-        <td class="py-1.5 text-right text-slate-600">${d.avgPerTeacher}</td>
-        <td class="py-1.5 text-right text-slate-500">${d.last30}</td>
+        <td data-label="Department" class="py-1.5 font-medium">${esc(d.department)}</td>
+        <td data-label="Staff" class="py-1.5 text-right text-slate-600">${d.teacherCount}</td>
+        <td data-label="Total" class="py-1.5 text-right font-bold text-slate-800">${d.total}</td>
+        <td data-label="Avg / Staff" class="py-1.5 text-right text-slate-600">${d.avgPerTeacher}</td>
+        <td data-label="Last 30d" class="py-1.5 text-right text-slate-500">${d.last30}</td>
       </tr>
     `).join('');
 
@@ -7185,12 +7386,12 @@
       const pct = Math.round((p.needs / maxPeriod) * 100);
       const fillPct = p.needs ? Math.round((p.filled / p.needs) * 100) : 0;
       return `
-        <div class="flex items-center gap-2 text-xs">
+        <div class="flex items-center gap-2 text-xs" data-tooltip="${esc(p.label)}: ${p.needs} total needs (${p.filled} filled, ${fillPct}%) vs peak ${maxPeriod} needs">
           <span class="w-16 font-medium text-slate-600 truncate">${esc(p.label)}</span>
           <div class="flex-1 bg-slate-100 rounded-full h-3 overflow-hidden">
             <div class="bg-indigo-600 h-3 rounded-full" style="width:${pct}%"></div>
           </div>
-          <span class="w-20 text-right text-slate-500 text-[11px]">${p.filled}/${p.needs} (${fillPct}%)</span>
+          <span class="w-24 text-right text-slate-500 text-[11px] whitespace-nowrap">${p.filled}/${p.needs} (${fillPct}%)</span>
         </div>
       `;
     }).join('');
@@ -7241,27 +7442,20 @@
 
     $('statsTableBody').innerHTML = list.length ? list.map(t => `
       <tr class="hover:bg-slate-50">
-        <td class="px-4 py-3">
+        <td data-label="Teacher" data-stack="full" class="px-4 py-3">
           <div class="font-medium text-slate-800 inline-block" data-tooltip="${esc(staffRoleTooltip(t.email || t.name, t))}">${esc(t.name)}</div>
           <div class="text-xs text-slate-400 font-mono">${esc(typeof formatDisplayEmail === 'function' ? formatDisplayEmail(t.email) : t.email)}</div>
         </td>
-        <td class="px-4 py-3 text-slate-600">${esc(t.department)}</td>
-        <td class="px-4 py-3 text-right font-bold text-slate-800">${t.total}</td>
-        <td class="px-4 py-3 text-right text-slate-600">${t.last30}</td>
-        <td class="px-4 py-3 text-slate-600">${t.mostFrequentPeriod ? `${esc(t.mostFrequentPeriodLabel)} <span class="text-xs text-slate-400">(${t.mostFrequentPeriodCount}x)</span>` : '<span class="text-slate-400">—</span>'}</td>
-        <td class="px-4 py-3">${t.lastCoverageDate ? esc(fmtDate(t.lastCoverageDate)) + ` <span class="text-xs text-slate-400">${esc(t.lastCoverageDate)}</span>` : '<span class="text-slate-400">—</span>'}</td>
+        <td data-label="Department" class="px-4 py-3 text-slate-600">${esc(t.department)}</td>
+        <td data-label="YTD Total" class="px-4 py-3 text-right font-bold text-slate-800">${t.total}</td>
+        <td data-label="Last 30d" class="px-4 py-3 text-right text-slate-600">${t.last30}</td>
+        <td data-label="Top Period" class="px-4 py-3 text-slate-600">${t.mostFrequentPeriod ? `${esc(t.mostFrequentPeriodLabel)} <span class="text-xs text-slate-400">(${t.mostFrequentPeriodCount}x)</span>` : '<span class="text-slate-400">—</span>'}</td>
+        <td data-label="Last Covered" class="px-4 py-3">${t.lastCoverageDate ? esc(fmtDate(t.lastCoverageDate)) + ` <span class="text-xs text-slate-400">${esc(t.lastCoverageDate)}</span>` : '<span class="text-slate-400">—</span>'}</td>
       </tr>`).join('')
       : '<tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">No matching teachers.</td></tr>';
   }
 
-  function handleSortStats(sortKey) {
-    if (!sortKey) return;
-    if (statsSort.key === sortKey) {
-      statsSort.dir = statsSort.dir === 'asc' ? 'desc' : 'asc';
-    } else {
-      statsSort.key = sortKey;
-      statsSort.dir = (sortKey === 'name' || sortKey === 'department') ? 'asc' : 'desc';
-    }
+  function syncSortUiIndicators() {
     document.querySelectorAll('[data-action="sort-stats"]').forEach(b => {
       const th = b.closest('th');
       const icon = b.querySelector('[aria-hidden="true"]');
@@ -7273,6 +7467,23 @@
         if (icon) icon.textContent = '↕';
       }
     });
+    const mob = $('statsMobileSort');
+    const val = `${statsSort.key}:${statsSort.dir}`;
+    if (mob && Array.from(mob.options).some(o => o.value === val)) mob.value = val;
+  }
+
+  function handleSortStats(sortKey, explicitDir) {
+    if (!sortKey) return;
+    if (explicitDir) {
+      statsSort.key = sortKey;
+      statsSort.dir = explicitDir;
+    } else if (statsSort.key === sortKey) {
+      statsSort.dir = statsSort.dir === 'asc' ? 'desc' : 'asc';
+    } else {
+      statsSort.key = sortKey;
+      statsSort.dir = (sortKey === 'name' || sortKey === 'department') ? 'asc' : 'desc';
+    }
+    syncSortUiIndicators();
     renderAnalyticsTeachers();
   }
 
@@ -7282,7 +7493,11 @@
 
   registerChangeHandlers({
     statsDept: () => renderAnalyticsTeachers(),
-    statsHideZero: () => renderAnalyticsTeachers()
+    statsHideZero: () => renderAnalyticsTeachers(),
+    statsMobileSort: target => {
+      const parts = String(target.value || '').split(':');
+      if (parts[0]) handleSortStats(parts[0], parts[1] || 'desc');
+    }
   });
 
   registerInputHandlers({
@@ -7342,8 +7557,8 @@
       const active = btn.dataset.filter === ledgerFilter;
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       btn.className = active
-        ? 'ledger-filter-btn px-2.5 py-1 rounded-md font-semibold bg-white text-indigo-700 shadow-sm'
-        : 'ledger-filter-btn px-2.5 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900';
+        ? 'ledger-filter-btn px-2.5 py-1.5 sm:py-1 rounded-md font-semibold bg-white text-indigo-700 shadow-sm whitespace-nowrap shrink-0'
+        : 'ledger-filter-btn px-2.5 py-1.5 sm:py-1 rounded-md font-medium text-slate-600 hover:text-slate-900 whitespace-nowrap shrink-0';
     });
     renderLedger();
   }
@@ -7365,14 +7580,14 @@
     $('ledgerBody').innerHTML = filtered.length ? filtered.map(ev => {
       const meta = LEDGER_ACTION_META[ev.action] || { cls: 'bg-blue-100 text-blue-800 border-blue-200', cat: 'COVERAGE' };
       return `<tr class="hover:bg-slate-50">
-        <td class="px-4 py-2.5 text-slate-500">${esc(ev.timestamp)}</td>
-        <td class="px-4 py-2.5 font-sans">${esc(ev.dateStr)}</td>
-        <td class="px-4 py-2.5 font-sans font-semibold">${esc(ev.periodLabel)}</td>
-        <td class="px-4 py-2.5 font-sans font-medium text-slate-800"><span data-tooltip="${esc(staffRoleTooltip(ev.absentTeacher))}">${esc(ev.absentTeacher)}</span></td>
-        <td class="px-4 py-2.5 font-sans text-slate-600">${esc(ev.location)}</td>
-        <td class="px-4 py-2.5 font-sans"><span class="px-2 py-0.5 rounded border text-[10px] font-bold tracking-wide whitespace-nowrap inline-block ${meta.cls}">${esc(meta.label || ev.action)}</span></td>
-        <td class="px-4 py-2.5 font-sans"><span class="font-medium" data-tooltip="${esc(staffRoleTooltip(ev.actorEmail || ev.actorName))}">${esc(ev.actorName)}</span> <span class="text-slate-500">(${esc(ev.actorEmail)})</span></td>
-        <td class="px-4 py-2.5 text-slate-500 truncate max-w-[140px]" title="${esc(ev.offerId)}">${esc(ev.offerId)}</td>
+        <td data-label="Timestamp" class="px-4 py-2.5 text-slate-500">${esc(ev.timestamp)}</td>
+        <td data-label="Date" class="px-4 py-2.5 font-sans">${esc(ev.dateStr)}</td>
+        <td data-label="Period" class="px-4 py-2.5 font-sans font-semibold">${esc(ev.periodLabel)}</td>
+        <td data-label="Target" class="px-4 py-2.5 font-sans font-medium text-slate-800"><span data-tooltip="${esc(staffRoleTooltip(ev.absentTeacher))}">${esc(ev.absentTeacher)}</span></td>
+        <td data-label="Details" data-stack="full" class="px-4 py-2.5 font-sans text-slate-600">${esc(ev.location)}</td>
+        <td data-label="Action" class="px-4 py-2.5 font-sans"><span class="px-2 py-0.5 rounded border text-[10px] font-bold tracking-wide whitespace-nowrap inline-block ${meta.cls}">${esc(meta.label || ev.action)}</span></td>
+        <td data-label="Actor" data-stack="full" class="px-4 py-2.5 font-sans"><span class="font-medium" data-tooltip="${esc(staffRoleTooltip(ev.actorEmail || ev.actorName))}">${esc(ev.actorName)}</span> <span class="text-slate-500 text-xs font-mono break-all">(${esc(ev.actorEmail)})</span></td>
+        <td data-label="Offer ID" class="px-4 py-2.5 text-slate-500 truncate sm:max-w-[140px]" title="${esc(ev.offerId)}">${esc(ev.offerId)}</td>
       </tr>`;
     }).join('') : '<tr><td colspan="8" class="px-4 py-6 text-center text-slate-500 font-sans">No matching events in this category.</td></tr>';
   }
@@ -7978,7 +8193,7 @@
     if (!kpiEl) {
       kpiEl = document.createElement('div');
       kpiEl.id = 'printMasterKpiBar';
-      kpiEl.className = 'grid grid-cols-4 gap-3 mb-5';
+      kpiEl.className = 'grid grid-cols-2 sm:grid-cols-4 print:grid-cols-4 gap-3 mb-5';
       const tableEl = masterSheet.querySelector('table');
       if (tableEl && tableEl.parentNode === masterSheet) {
         masterSheet.insertBefore(kpiEl, tableEl);
@@ -7989,8 +8204,25 @@
     return kpiEl;
   }
 
+  function openPrintPreview_(mode, titleText) {
+    document.body.setAttribute('data-print-mode', mode);
+    document.body.setAttribute('data-print-preview', '1');
+    if ($('printPreviewTitle')) $('printPreviewTitle').textContent = titleText || 'Print Preview';
+    togglePrintMenu(true);
+    if (typeof window.scrollTo === 'function') window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function closePrintPreview() {
+    document.body.removeAttribute('data-print-preview');
+    document.body.removeAttribute('data-print-mode');
+  }
+
+  function triggerBrowserPrint() {
+    setTimeout(() => window.print(), 20);
+  }
+
   // Print Handlers
-  function printMasterSheet() {
+  function printMasterSheet(previewOnly) {
     const s = STATE;
     if (!s) return;
     const viewDate = selectedDate || s.today;
@@ -8083,11 +8315,15 @@
       `;
     }).join('') : '<tr><td colspan="6" class="p-4 text-center">No coverage recorded for this date.</td></tr>';
 
-    document.body.setAttribute('data-print-mode', 'master');
-    window.print();
+    if (previewOnly) {
+      openPrintPreview_('master', `Daily Coverage Master Sheet · ${fmtFullPrintDate(viewDate)}`);
+    } else {
+      document.body.setAttribute('data-print-mode', 'master');
+      window.print();
+    }
   }
 
-  function printSubSlips() {
+  function printSubSlips(previewOnly) {
     const s = STATE;
     if (!s) return;
     const viewDate = selectedDate || s.today;
@@ -8130,7 +8366,7 @@
 
       return `
         <div class="print-slip-card border-2 border-dashed border-slate-400 p-4 rounded-lg bg-white mb-5">
-          <div class="flex justify-between items-start border-b-2 border-slate-800 pb-2 mb-3">
+          <div class="flex flex-wrap justify-between items-start gap-2 border-b-2 border-slate-800 pb-2 mb-3">
             <div>
               <div class="text-[10px] font-bold uppercase tracking-widest text-slate-500">${esc(schoolName)} · Official Sub Slip #${esc(idx + 1)}</div>
               <h2 class="font-black text-base text-slate-900 uppercase tracking-wide">Class Coverage Assignment &amp; Verification</h2>
@@ -8141,11 +8377,11 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-2 gap-3 text-xs mb-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-3 text-xs mb-3">
             <div class="border border-slate-300 rounded p-2">
               <span class="text-slate-500 uppercase font-bold text-[10px] block">Covering Teacher &amp; Dept:</span>
               <div class="text-sm font-bold text-slate-900">${esc(sl.coveringName)}</div>
-              <div class="text-[11px] text-slate-600">${esc(ctx.department || 'Staff')} (${esc(sl.coveringEmail || 'Verified')})</div>
+              <div class="text-[11px] text-slate-600 break-words">${esc(ctx.department || 'Staff')} (${esc(sl.coveringEmail || 'Verified')})</div>
             </div>
             <div class="border border-slate-300 rounded p-2">
               <span class="text-slate-500 uppercase font-bold text-[10px] block">Absent Teacher &amp; Room / Course:</span>
@@ -8157,7 +8393,7 @@
 
           <div class="border border-slate-300 rounded p-2 mb-3 bg-slate-50 text-[11px]">
             <div class="font-bold uppercase text-[10px] text-slate-600 mb-1">Covering Teacher Schedule Transition Context (from Master_Schedule):</div>
-            <div class="grid grid-cols-3 gap-2">
+            <div class="grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-2">
               <div><span class="font-semibold text-slate-500">Previous:</span> <span class="font-medium text-slate-900">${esc(ctx.prevPeriod)}</span></div>
               <div><span class="font-semibold text-slate-500">This Period (${esc(periodShort(sl.period))}):</span> <span class="font-medium text-slate-900">${esc(ctx.currentSchedule)}</span></div>
               <div><span class="font-semibold text-slate-500">Next:</span> <span class="font-medium text-slate-900">${esc(ctx.nextPeriod)}</span></div>
@@ -8169,12 +8405,12 @@
             <div class="h-8 border-b border-dotted border-slate-300"></div>
           </div>
 
-          <div class="pt-2 border-t border-slate-300 flex justify-between items-end text-[10px] text-slate-600">
-            <div>
-              <div class="font-mono">Fencing Token: ${esc(sl.offerId)}</div>
+          <div class="pt-2 border-t border-slate-300 flex flex-wrap justify-between items-end gap-2 text-[10px] text-slate-600">
+            <div class="min-w-0">
+              <div class="font-mono break-all">Fencing Token: ${esc(sl.offerId)}</div>
               <div>Date: ${esc(sl.dateStr)} · Return signed slip to Main Office for payroll credit.</div>
             </div>
-            <div class="text-right space-x-4">
+            <div class="text-right flex flex-wrap gap-x-4 gap-y-1">
               <span>Covering Teacher Signature: _______________________</span>
               <span>Time: __________</span>
             </div>
@@ -8183,8 +8419,12 @@
       `;
     }).join('');
 
-    document.body.setAttribute('data-print-mode', 'slips');
-    window.print();
+    if (previewOnly) {
+      openPrintPreview_('slips', `Teacher Sub Slips (${covered.length}) · ${fmtFullPrintDate(viewDate)}`);
+    } else {
+      document.body.setAttribute('data-print-mode', 'slips');
+      window.print();
+    }
   }
 
   /**
@@ -8247,19 +8487,27 @@
   }
 
   // ------------------------------------------------------------------ UI event registrations
-  registerActions({
-    'print-master': () => printMasterSheet(),
-    'print-slips': () => printSubSlips(),
-    'export-csv': () => exportCoverageCsv()
-  });
+  registerActions({ 'export-csv': () => exportCoverageCsv() });
   // The document click dispatcher (ClientInit.html) auto-closes the print menu for every other action.
-  registerActions({ 'toggle-print-menu': () => togglePrintMenu(false) }, { busySafe: true, noBusyDim: true });
+  registerActions({
+    'print-master': () => printMasterSheet(true),
+    'print-slips': () => printSubSlips(true),
+    'toggle-print-menu': () => togglePrintMenu(false),
+    'close-print-preview': () => closePrintPreview(),
+    'trigger-browser-print': () => triggerBrowserPrint()
+  }, { busySafe: true, noBusyDim: true });
 
   registerEscapeHandler(() => {
-    if ($('printDropdown').classList.contains('hidden')) return false;
-    togglePrintMenu(true);
-    $('printMenuBtn').focus();
-    return true;
+    if ($('printDropdown') && !$('printDropdown').classList.contains('hidden')) {
+      togglePrintMenu(true);
+      if ($('printMenuBtn')) $('printMenuBtn').focus();
+      return true;
+    }
+    if (document.body.getAttribute('data-print-preview') === '1') {
+      closePrintPreview();
+      return true;
+    }
+    return false;
   }, 80);
 </script>
 
@@ -8378,7 +8626,7 @@
     if (nonRosterBox) {
       if (nonRoster.length) {
         nonRosterBox.classList.remove('hidden');
-        nonRosterBox.innerHTML = `<div class="flex flex-wrap items-center gap-2 text-xs"><span class="font-bold text-slate-700">External / Non-Roster Admins (${nonRoster.length}):</span>${nonRoster.map(a => `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-950"><span class="font-semibold">${esc(a.name || a.email)}</span><span class="font-mono text-[11px] text-indigo-700">(${esc(a.email)})</span>${(a.adminSources || a.sources || []).map(src => `<span class="px-1.5 py-0.2 rounded bg-white text-slate-600 text-[10px] border border-slate-200">${esc(src)}</span>`).join('')}${(a.canRevokeAdmin || a.removable) ? `<button type="button" data-action="perm-revoke-admin" data-email="${esc(a.email)}" class="ml-1 text-red-600 hover:underline font-bold text-[11px]">Revoke</button>` : `<span class="ml-1 text-[10px] text-slate-400" ${a.revokeBlockedReason ? `data-tooltip="${esc(a.revokeBlockedReason)}"` : ''}>🔒</span>`}</span>`).join('')}</div>`;
+        nonRosterBox.innerHTML = `<div class="flex flex-wrap items-center gap-2 text-xs min-w-0"><span class="font-bold text-slate-700">External / Non-Roster Admins (${nonRoster.length}):</span>${nonRoster.map(a => `<span class="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-950 max-w-full min-w-0"><span class="font-semibold">${esc(a.name || a.email)}</span><span class="font-mono text-[11px] text-indigo-700 break-all">(${esc(a.email)})</span>${(a.adminSources || a.sources || []).map(src => `<span class="px-1.5 py-0.2 rounded bg-white text-slate-600 text-[10px] border border-slate-200 shrink-0">${esc(src)}</span>`).join('')}${(a.canRevokeAdmin || a.removable) ? `<button type="button" data-action="perm-revoke-admin" data-email="${esc(a.email)}" class="ml-1 text-red-600 hover:underline font-bold text-[11px] shrink-0">Revoke</button>` : `<span class="ml-1 text-[10px] text-slate-400 shrink-0" ${a.revokeBlockedReason ? `data-tooltip="${esc(a.revokeBlockedReason)}"` : ''}>🔒</span>`}</span>`).join('')}</div>`;
       } else {
         nonRosterBox.classList.add('hidden'); nonRosterBox.innerHTML = '';
       }
@@ -8460,7 +8708,7 @@
             <div class="flex items-start justify-between gap-2">
               <div>
                 <div class="font-bold text-slate-900 text-sm flex items-center gap-1.5"><span data-tooltip="${esc(staffRoleTooltip(row.email || row.name, row))}">${esc(row.name)}</span>${row.isCurrentUser ? '<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">You</span>' : ''}</div>
-                <div class="font-mono text-xs text-slate-500">${esc(typeof formatDisplayEmail === 'function' ? formatDisplayEmail(row.email) : row.email)} · ${esc(row.department)}</div>
+                <div class="font-mono text-xs text-slate-500 break-words">${esc(typeof formatDisplayEmail === 'function' ? formatDisplayEmail(row.email) : row.email)} · ${esc(row.department)}</div>
               </div>
               ${roleBadge(row)}
             </div>
@@ -8556,8 +8804,8 @@
       applyExemptPreset('7d');
     }
     syncExemptDayButtons();
-    drawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    (email ? reasonEl : sel).focus();
+    drawer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!window.isTouchUi || !window.isTouchUi()) (email ? reasonEl : sel).focus();
   }
 
   function closeExemptDrawer() {
@@ -8664,7 +8912,7 @@
       applyExemptPreset(weeks === 4 ? '28d' : '7d');
       syncExemptDayButtons();
     },
-    'exempt-quick-reason': btn => { if ($('exemptReasonInput')) { $('exemptReasonInput').value = btn.dataset.reason || ''; $('exemptReasonInput').focus(); } },
+    'exempt-quick-reason': btn => { if ($('exemptReasonInput')) { $('exemptReasonInput').value = btn.dataset.reason || ''; if (!window.isTouchUi || !window.isTouchUi()) $('exemptReasonInput').focus(); } },
     'perm-filter': btn => { PERM_FILTER = btn.dataset.filter || 'all'; renderPermissionsWorkspace(); },
     'perm-grant-admin': btn => grantPortalAdminFromPermissions(btn.dataset.email),
     'perm-revoke-admin': btn => revokePortalAdminFromPermissions(btn.dataset.email),
@@ -8703,14 +8951,14 @@
     ACTIVE_SETTINGS_SUBTAB = subtab || 'email';
     ['email', 'access', 'chips', 'outbox', 'health'].forEach(name => {
       const panel = $('settingsSubpanel_' + name);
-      if (panel) panel.classList.toggle('hidden', name !== ACTIVE_SETTINGS_SUBTAB && !(name === 'outbox' && ACTIVE_SETTINGS_SUBTAB === 'email'));
+      if (panel) panel.classList.toggle('hidden', name !== ACTIVE_SETTINGS_SUBTAB);
       const btn = $('settingsSubtabBtn_' + name);
       if (btn) {
         const isActive = name === ACTIVE_SETTINGS_SUBTAB;
         btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
         btn.setAttribute('tabindex', isActive ? '0' : '-1');
         btn.classList.toggle('bg-indigo-600', isActive); btn.classList.toggle('text-white', isActive); btn.classList.toggle('shadow-2xs', isActive);
-        btn.classList.toggle('text-slate-600', !isActive); btn.classList.toggle('hover:bg-slate-100', !isActive);
+        btn.classList.toggle('text-slate-600', !isActive); btn.classList.toggle('hover:bg-slate-100', !isActive); if (isActive && btn.scrollIntoView) btn.scrollIntoView({ block: 'nearest', inline: 'center' });
       }
     });
   }
@@ -9197,10 +9445,27 @@
    * then boots the tooltip portal and the first board refresh on DOMContentLoaded.
    */
 
+  window.isTouchUi = function() {
+    return Boolean((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || (window.__lastTouchTs && (Date.now() - window.__lastTouchTs) < 10000));
+  };
+
+  function isTextEntryEl_(el) {
+    if (!el || !el.tagName) return false;
+    if (el.tagName === 'TEXTAREA') return !el.readOnly && !el.disabled;
+    if (el.tagName === 'INPUT') {
+      const t = String(el.type || 'text').toLowerCase();
+      return !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'range', 'color', 'hidden'].includes(t) && !el.readOnly && !el.disabled;
+    }
+    return Boolean(el.isContentEditable);
+  }
+
   // Event Delegation: one document-level click listener dispatching via ACTION_HANDLERS.
   document.addEventListener('click', e => {
     const targetEl = (e.target && typeof e.target.closest === 'function') ? e.target : (e.target && e.target.parentElement ? e.target.parentElement : null);
     const btn = targetEl ? targetEl.closest('[data-action]') : null;
+    if (window.isTouchUi() && isTextEntryEl_(document.activeElement) && (!targetEl || !targetEl.closest('input, textarea, select, label, [contenteditable]'))) {
+      document.activeElement.blur();
+    }
     if (!btn) {
       if ($('printDropdown') && !$('printDropdown').classList.contains('hidden') && (!targetEl || !targetEl.closest('#printMenuBtn'))) {
         togglePrintMenu(true);
@@ -9250,6 +9515,12 @@
           return;
         }
       }
+    }
+    if (e.key === 'Enter' && !e.isComposing && e.target && e.target.tagName === 'INPUT' && String(e.target.type || '').toLowerCase() === 'search') {
+      e.preventDefault();
+      e.target.blur();
+      if (typeof window.syncVirtualKeyboard_ === 'function') window.syncVirtualKeyboard_();
+      return;
     }
 
     const tabBtn = e.target.closest('[role="tab"]');
@@ -9368,6 +9639,135 @@
     });
   }
 
+  function syncModalBodyLock() {
+    const open = isAnyModalOpen();
+    document.body.classList.toggle('modal-open', open);
+    if (open && typeof window.__hidePortalTooltip === 'function') window.__hidePortalTooltip();
+  }
+
+  function observeModalBodyLock() {
+    const ids = ['modal', 'assignModal', 'autoScheduleModal', 'teacherModal', 'importScheduleModal', 'healthModal', 'emailModal'];
+    if (typeof MutationObserver === 'function') {
+      ids.forEach(id => {
+        const el = $(id);
+        if (!el || el._modalLockObserved) return;
+        el._modalLockObserved = true;
+        new MutationObserver(syncModalBodyLock).observe(el, { attributes: true, attributeFilter: ['class'] });
+      });
+    }
+    syncModalBodyLock();
+  }
+
+  function initTouchTooltips_() {
+    if (window.__touchTooltipsReady) return;
+    window.__touchTooltipsReady = true;
+    const hide = () => { if (typeof window.__hidePortalTooltip === 'function') window.__hidePortalTooltip(); };
+    document.addEventListener('pointerdown', e => {
+      if (e.pointerType && e.pointerType !== 'mouse') {
+        window.__lastTouchTs = Date.now();
+        if (!e.target.closest('#portalTooltip,[data-tooltip]') || e.target.closest('button,a,[data-action]')) hide();
+      }
+    }, { passive: true });
+    document.addEventListener('touchstart', e => {
+      window.__lastTouchTs = Date.now();
+      if (!e.target.closest('#portalTooltip,[data-tooltip]') || e.target.closest('button,a,[data-action]')) hide();
+    }, { passive: true });
+    document.addEventListener('touchmove', hide, { passive: true });
+    window.addEventListener('scroll', hide, { passive: true, capture: true });
+  }
+
+  function initVirtualKeyboard_() {
+    if (window.__virtualKeyboardReady) return;
+    window.__virtualKeyboardReady = true;
+    let maxIdleHeight = window.innerHeight || 0;
+    let wasKbOpen = false;
+    let kbFocusTimer = null;
+    let kbTouchStartY = 0;
+
+    function keepFocusedInputVisible_() {
+      const el = document.activeElement;
+      if (!isTextEntryEl_(el)) return;
+      const vv = window.visualViewport;
+      const vvTop = vv ? Math.max(0, vv.offsetTop) : 0;
+      const vvHeight = vv ? vv.height : (window.innerHeight || 0);
+      const elRect = el.getBoundingClientRect();
+      const scroller = el.closest && el.closest('.modal-scroll');
+      if (scroller) {
+        const scRect = scroller.getBoundingClientRect();
+        if (elRect.bottom > scRect.bottom - 12 || elRect.top < scRect.top + 8) {
+          scroller.scrollTop += (elRect.top - scRect.top) - Math.max(12, Math.round((scRect.height - elRect.height) * 0.25));
+        }
+      } else if (elRect.bottom > vvTop + vvHeight - 20 || elRect.top < vvTop + 12) {
+        if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+    }
+
+    function syncVirtualKeyboard_() {
+      const vv = window.visualViewport;
+      const ih = window.innerHeight || document.documentElement.clientHeight || 0;
+      const vvh = vv ? vv.height : ih;
+      const vvt = vv ? Math.max(0, vv.offsetTop) : 0;
+      const scale = vv ? (vv.scale || 1) : 1;
+      const activeText = isTextEntryEl_(document.activeElement);
+      if (!activeText && scale <= 1.05 && ih > maxIdleHeight) maxIdleHeight = ih;
+      const kbInset = scale <= 1.05 ? Math.max(0, Math.round(ih - vvh - vvt)) : 0;
+      const shrunkVisual = scale <= 1.05 && (ih - vvh) > 110;
+      const shrunkLayout = activeText && window.isTouchUi() && (maxIdleHeight - vvh) > 110;
+      const kbOpen = Boolean(activeText && (shrunkVisual || shrunkLayout));
+      const rootStyle = document.documentElement.style;
+      rootStyle.setProperty('--vv-height', `${Math.round(vvh)}px`);
+      rootStyle.setProperty('--vv-top', `${Math.round(vvt)}px`);
+      rootStyle.setProperty('--kb-inset', `${kbOpen ? kbInset : 0}px`);
+      document.documentElement.classList.toggle('kb-open', kbOpen);
+      if (kbOpen && typeof requestAnimationFrame === 'function') requestAnimationFrame(keepFocusedInputVisible_);
+      if (wasKbOpen && !kbOpen && isAnyModalOpen() && vvt > 0) window.scrollTo(window.scrollX, window.scrollY);
+      wasKbOpen = kbOpen;
+    }
+
+    window.syncVirtualKeyboard_ = syncVirtualKeyboard_;
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncVirtualKeyboard_);
+      window.visualViewport.addEventListener('scroll', syncVirtualKeyboard_);
+    }
+    window.addEventListener('resize', syncVirtualKeyboard_);
+    window.addEventListener('orientationchange', () => {
+      maxIdleHeight = 0;
+      setTimeout(syncVirtualKeyboard_, 150);
+    });
+    document.addEventListener('focusin', e => {
+      if (isTextEntryEl_(e.target)) {
+        clearTimeout(kbFocusTimer);
+        syncVirtualKeyboard_();
+        kbFocusTimer = setTimeout(syncVirtualKeyboard_, 280);
+      }
+    });
+    document.addEventListener('focusout', () => {
+      clearTimeout(kbFocusTimer);
+      kbFocusTimer = setTimeout(syncVirtualKeyboard_, 80);
+    });
+    document.addEventListener('touchstart', e => {
+      if (e.touches && e.touches[0]) kbTouchStartY = e.touches[0].clientY;
+    }, { passive: true });
+    document.addEventListener('touchmove', e => {
+      const ae = document.activeElement;
+      if (!ae || ae.tagName !== 'INPUT' || String(ae.type || '').toLowerCase() !== 'search') return;
+      const t = (e.target && typeof e.target.closest === 'function') ? e.target : null;
+      if (t && t.closest('input, textarea')) return;
+      const y = (e.touches && e.touches[0]) ? e.touches[0].clientY : kbTouchStartY;
+      if (Math.abs(y - kbTouchStartY) > 14) ae.blur();
+    }, { passive: true });
+    syncVirtualKeyboard_();
+  }
+
+  registerActions({
+    'toggle-mobile-admin-panels': btn => {
+      const panels = $('adminPanels');
+      if (!panels) return;
+      const collapsed = panels.classList.toggle('mobile-collapsed');
+      if (btn) btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    }
+  }, { busySafe: true, noBusyDim: true });
+
   async function silentRefreshBoard() {
     if (busy || SILENT_REFRESH_IN_FLIGHT || isAnyModalOpen()) return;
     SILENT_REFRESH_IN_FLIGHT = true;
@@ -9432,18 +9832,18 @@
       const modRe = /<!--\s*ADMIN_MODULE_START\s*-->([\s\S]*?)<!--\s*ADMIN_MODULE_END\s*-->/g;
       let modMatch;
       while ((modMatch = modRe.exec(adminHtml))) {
-        const scriptRe = /<script>([\s\S]*?)<\/script>/g;
-        let sMatch;
-        while ((sMatch = scriptRe.exec(modMatch[1]))) {
+        const modDoc = new DOMParser().parseFromString(modMatch[1], 'text/html');
+        Array.from((modDoc && modDoc.querySelectorAll('script')) || []).forEach(srcEl => {
           const sEl = document.createElement('script');
-          sEl.textContent = sMatch[1];
+          sEl.textContent = srcEl.textContent || '';
           document.body.appendChild(sEl);
-        }
+        });
       }
       if (typeof applyThemeMode === 'function' && typeof getSavedThemeMode === 'function') applyThemeMode(getSavedThemeMode(), false);
       if (typeof renderScheduleLegendAndQuickFill === 'function') renderScheduleLegendAndQuickFill();
       if (typeof window.syncBellCycleUi === 'function') window.syncBellCycleUi();
       if (typeof window.syncHeaderEmailBadge === 'function') window.syncHeaderEmailBadge();
+      observeModalBodyLock();
       window.__adminUiHydrateFailed = false;
       return true;
     } catch (_e) {
@@ -9477,6 +9877,9 @@
   // Init
   window.addEventListener('DOMContentLoaded', () => {
     initTooltipPortal();
+    initTouchTooltips_();
+    initVirtualKeyboard_();
+    observeModalBodyLock();
     refreshBoard();
     setInterval(() => checkRemoteBoardRevision(false), AUTO_REFRESH_INTERVAL_MS);
     document.addEventListener('visibilitychange', () => {

@@ -207,7 +207,11 @@ def run_journey_a(browser, base_url):
 
         p4_row_claimed.locator('button[data-action="request-release"]').click()
         page.locator("#modalPromptInput").wait_for(state="visible", timeout=5000)
+        page.locator("#modalFooter button").nth(1).click()
+        assert not page.locator("#modal").evaluate("el => el.classList.contains('hidden')"), "Empty release reason must keep modal open"
+        assert page.locator("#modalPromptInput").get_attribute("aria-invalid") == "true"
         page.fill("#modalPromptInput", "IEP meeting conflict during Period 4")
+        assert page.locator("#modalPromptInput").get_attribute("aria-invalid") == "false"
         page.locator("#modalFooter button").nth(1).click()
         page.locator("#modal.hidden").wait_for(state="attached", timeout=5000)
         p4_row_claimed.get_by_text("Pending Admin").wait_for(state="visible", timeout=5000)
@@ -285,6 +289,8 @@ def run_journey_a(browser, base_url):
 
         page.fill("#settingsTestEmailInput", "adoe@school.edu")
         page.click('[data-action="settings-send-test"]')
+        page.locator("#settingsQueueBadge").get_by_text("1 Queued").wait_for(state="visible", timeout=5000)
+        page.click("#settingsSubtabBtn_outbox")
         page.locator("#settingsOutboxQueueBadge").get_by_text("1 Queued").wait_for(state="visible", timeout=5000)
 
         page.click("#settingsFlushQueueBtn")
@@ -416,6 +422,237 @@ def run_journey_b(browser, demo_file_url):
         context.close()
 
 
+def run_journey_mobile(browser, demo_file_url):
+    context = browser.new_context(viewport={"width": 375, "height": 812}, has_touch=True, is_mobile=True)
+    page = context.new_page()
+    pageerrors = []
+    page.on("pageerror", lambda err: pageerrors.append(str(err)))
+
+    def assert_no_overflow(label):
+        metrics = page.evaluate("() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth })")
+        assert metrics["sw"] <= metrics["iw"] + 1, f"[Mobile {label}] horizontal overflow: {metrics['sw']} > {metrics['iw']}"
+
+    try:
+        page.goto(demo_file_url, wait_until="load", timeout=25000)
+        page.wait_for_selector("#boardTitle", state="visible", timeout=20000)
+        page.wait_for_function(
+            """() => typeof STATE !== 'undefined' && !!STATE && Array.isArray(STATE.slots) && STATE.slots.length > 0
+                && document.querySelectorAll('#boardBody tr.board-slot-row').length > 0
+                && getComputedStyle(document.getElementById('assignModal')).display === 'none'""",
+            timeout=20000,
+        )
+        assert_no_overflow("admin-board-initial")
+
+        panels_state = page.evaluate("""() => {
+            const p = document.getElementById('adminPanels');
+            const grid = document.getElementById('adminIntakeGrid');
+            const t = document.getElementById('boardTitle');
+            const firstRow = document.querySelector('#boardBody tr.board-slot-row');
+            return {
+                hasCollapsedClass: !!(p && p.classList.contains('mobile-collapsed')),
+                intakeDisplay: grid ? getComputedStyle(grid).display : null,
+                boardTitleTop: t ? t.getBoundingClientRect().top : 9999,
+                rowDisplay: firstRow ? getComputedStyle(firstRow).display : null,
+                rowWidth: firstRow ? firstRow.getBoundingClientRect().width : 9999,
+            };
+        }""")
+        assert panels_state["hasCollapsedClass"], "Admin panels should start mobile-collapsed"
+        assert panels_state["intakeDisplay"] == "none", f"Expected collapsed #adminIntakeGrid display none, got {panels_state['intakeDisplay']}"
+        assert panels_state["boardTitleTop"] < 812, f"Board title pushed below mobile fold: y={panels_state['boardTitleTop']}"
+        assert panels_state["rowDisplay"] == "flex", f"Expected stacked card flex row on mobile, got {panels_state['rowDisplay']}"
+        assert panels_state["rowWidth"] <= 375.5, f"Mobile board card wider than viewport: {panels_state['rowWidth']}"
+
+        toggle_btn = page.locator('[data-action="toggle-mobile-admin-panels"]')
+        toggle_btn.click()
+        page.wait_for_function("() => !document.getElementById('adminPanels').classList.contains('mobile-collapsed')", timeout=5000)
+        assert toggle_btn.get_attribute("aria-expanded") == "true"
+        assert page.evaluate("() => getComputedStyle(document.getElementById('adminIntakeGrid')).display") != "none", "#adminIntakeGrid should expand when toggled"
+        assert page.locator('[data-action="absence-select"]').first.is_disabled(), "Absence quick-select buttons should start disabled"
+        expanded_top = page.evaluate("() => document.getElementById('boardTitle').getBoundingClientRect().top")
+        assert expanded_top - panels_state["boardTitleTop"] > 350, (
+            f"Expected collapsing admin panels to save > 350px, delta={expanded_top - panels_state['boardTitleTop']}"
+        )
+        assert_no_overflow("admin-panels-expanded")
+        toggle_btn.click()
+        page.wait_for_function("() => document.getElementById('adminPanels').classList.contains('mobile-collapsed')", timeout=5000)
+
+        assign_btn = page.locator('#boardBody button[data-action="assign"], #boardBody button[data-action="modify-slot"]').first
+        assign_btn.click()
+        page.wait_for_function("() => !document.getElementById('assignModal').classList.contains('hidden')", timeout=5000)
+        assert page.evaluate("() => document.body.classList.contains('modal-open')"), "body.modal-open must be set when modal opens"
+        close_btn = page.locator('#assignModal [data-action="assign-close"]').first
+        close_box = close_btn.bounding_box()
+        assert close_box and close_box["width"] >= 43.5 and close_box["height"] >= 43.5, f"Assign modal close button < 44px: {close_box}"
+        assert_no_overflow("assign-modal")
+        assert page.evaluate("() => document.activeElement && document.activeElement.id") != "assignSearch", "Touch open must not auto-focus search input"
+
+        page.locator("#assignSearch").tap()
+        page.set_viewport_size({"width": 375, "height": 430})
+        page.wait_for_function("() => document.documentElement.classList.contains('kb-open')", timeout=5000)
+        kb_rect = page.evaluate("""() => {
+            const sheet = document.querySelector('#assignModal .modal-sheet').getBoundingClientRect();
+            const f1 = document.getElementById('assignFooterStep1');
+            return {
+                top: sheet.top,
+                bottom: sheet.bottom,
+                footerDisplay: f1 ? getComputedStyle(f1).display : null,
+            };
+        }""")
+        assert kb_rect["top"] >= -0.5 and kb_rect["bottom"] <= 430.5, f"Assign modal occluded by keyboard: {kb_rect}"
+        assert kb_rect["footerDisplay"] == "none", f"Expected compact Assign footer hidden on kb-open, got {kb_rect['footerDisplay']}"
+        page.keyboard.press("Enter")
+        assert page.evaluate("() => document.activeElement && document.activeElement.id") != "assignSearch", "Enter on search should blur on mobile"
+        page.set_viewport_size({"width": 375, "height": 812})
+        page.wait_for_function("() => !document.documentElement.classList.contains('kb-open')", timeout=5000)
+
+        close_btn.click()
+        page.wait_for_function("() => document.getElementById('assignModal').classList.contains('hidden')", timeout=5000)
+        assert not page.evaluate("() => document.body.classList.contains('modal-open')"), "body.modal-open must clear when modal closes"
+
+        print_btn = page.locator("#printMenuBtn")
+        if print_btn.count() > 0:
+            print_btn.click()
+            page.wait_for_function("() => !document.getElementById('printDropdown').classList.contains('hidden')", timeout=5000)
+            dd_box = page.evaluate("""() => {
+                const r = document.getElementById('printDropdown').getBoundingClientRect();
+                const b = document.getElementById('printMenuBtn').getBoundingClientRect();
+                return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, gap: r.top - b.bottom };
+            }""")
+            assert dd_box and dd_box["width"] > 0 and dd_box["left"] >= -0.5 and dd_box["right"] <= 375.5 and dd_box["bottom"] <= 812.5, f"printDropdown out of viewport: {dd_box}"
+            assert -2 <= dd_box["gap"] <= 24, f"printDropdown should be anchored near #printMenuBtn, gap={dd_box['gap']}"
+            assert_no_overflow("print-dropdown")
+            page.locator('#printDropdown [data-action="print-master"]').click()
+            page.wait_for_function("() => document.body.getAttribute('data-print-preview') === '1'", timeout=5000)
+            assert page.locator("#printPreviewBar").is_visible(), "Print preview toolbar should be visible"
+            assert_no_overflow("print-preview-master")
+            page.locator('[data-action="close-print-preview"]').click()
+            page.wait_for_function("() => !document.body.getAttribute('data-print-preview')", timeout=5000)
+
+        for tab_id in ["schedule", "analytics", "ledger", "permissions", "settings"]:
+            btn = page.locator(f'.tab-btn[data-tab="{tab_id}"]')
+            btn.click()
+            if tab_id == "analytics":
+                page.wait_for_function("() => document.querySelectorAll('#statsTableBody tr').length > 0", timeout=10000)
+                page.select_option("#statsMobileSort", "name:asc")
+                page.wait_for_function("() => /^Alice Doe$/i.test((document.querySelector('#statsTableBody tr td > div')?.textContent || '').trim())", timeout=5000)
+            elif tab_id == "permissions":
+                page.wait_for_function("() => document.querySelectorAll('#permissionsRoot > div').length > 0", timeout=10000)
+                assert_no_overflow(f"tab-{tab_id}")
+                page.locator(r'#permissionsRoot > div.md\:hidden button[data-action="perm-open-exempt"]').first.click()
+                page.wait_for_function("() => !document.getElementById('exemptDrawerCard').classList.contains('hidden')", timeout=5000)
+                page.wait_for_function("() => { const t = document.getElementById('exemptDrawerCard').getBoundingClientRect().top; return t >= -5 && t <= 280; }", timeout=5000)
+                page.locator('#exemptDrawerCard button[data-action="perm-close-exempt-drawer"]').first.click()
+                continue
+            elif tab_id == "settings":
+                page.wait_for_function("() => document.getElementById('settingsSubpanel_email') !== null", timeout=10000)
+                assert page.locator("#settingsSubpanel_outbox").evaluate("el => el.classList.contains('hidden')"), "Outbox panel must stay hidden when email subtab is active"
+            else:
+                page.wait_for_timeout(150)
+            assert_no_overflow(f"tab-{tab_id}")
+        for sub in ["access", "chips", "outbox", "health"]:
+            sub_btn = page.locator(f'#settingsSubtabBtn_{sub}')
+            if sub_btn.count() > 0 and sub_btn.is_visible():
+                sub_btn.click()
+                if sub == "outbox":
+                    assert not page.locator("#settingsSubpanel_outbox").evaluate("el => el.classList.contains('hidden')")
+                    assert page.locator("#settingsSubpanel_email").evaluate("el => el.classList.contains('hidden')")
+                page.wait_for_timeout(100)
+                assert_no_overflow(f"settings-{sub}")
+
+        page.locator('.tab-btn[data-tab="board"]').click()
+        page.wait_for_selector("#tabViewBoard:not(.hidden)", timeout=10000)
+        for mode in ("light", "dark"):
+            page.evaluate("(m) => applyThemeMode(m, false)", mode)
+            page.wait_for_timeout(50)
+            approve_btn = page.locator('#tabViewBoard [data-action="approve-release"]:visible').first
+            assert approve_btn.count() > 0, f"Expected visible approve-release button in {mode} mode"
+            approve_btn.click()
+            page.wait_for_selector("#modal:not(.hidden)", timeout=10000)
+            contrast_report = page.evaluate("""() => {
+                const parseColor = (str) => {
+                    if (!str || str === 'transparent') return [0, 0, 0, 0];
+                    const m = str.match(/rgba?\\(([^)]+)\\)/);
+                    if (!m) return [0, 0, 0, 0];
+                    const p = m[1].split(',').map(x => parseFloat(x.trim()));
+                    return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1];
+                };
+                const blend = (fg, bg) => {
+                    const a = fg[3];
+                    return [fg[0] * a + bg[0] * (1 - a), fg[1] * a + bg[1] * (1 - a), fg[2] * a + bg[2] * (1 - a), 1];
+                };
+                const bodyBg = (() => {
+                    const b = parseColor(getComputedStyle(document.body).backgroundColor);
+                    return b[3] >= 0.99 ? b : [255, 255, 255, 1];
+                })();
+                const effBg = (el) => {
+                    const layers = [];
+                    for (let cur = el; cur; cur = cur.parentElement) {
+                        const c = parseColor(getComputedStyle(cur).backgroundColor);
+                        if (c[3] > 0) layers.push(c);
+                        if (c[3] >= 0.99) break;
+                    }
+                    let acc = bodyBg;
+                    for (let i = layers.length - 1; i >= 0; i--) acc = blend(layers[i], acc);
+                    return acc;
+                };
+                const lum = ([r, g, b]) => {
+                    const lin = [r, g, b].map(v => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); });
+                    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+                };
+                const ratio = (c1, c2) => {
+                    const l1 = lum(c1), l2 = lum(c2);
+                    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+                };
+                const inspect = (el, containerEl) => {
+                    const cs = getComputedStyle(el);
+                    const bg = effBg(el);
+                    const fg = blend(parseColor(cs.color), bg);
+                    const contBg = effBg(containerEl || el.parentElement);
+                    const bw = parseFloat(cs.borderTopWidth) || 0;
+                    const borderContrast = (bw >= 1 && cs.borderTopStyle !== 'none')
+                        ? ratio(blend(parseColor(cs.borderTopColor), contBg), contBg) : 0;
+                    return {
+                        label: el.textContent.trim(),
+                        action: el.dataset.action || '',
+                        textContrast: Number(ratio(fg, bg).toFixed(2)),
+                        boundaryContrast: Number(Math.max(ratio(bg, contBg), borderContrast).toFixed(2))
+                    };
+                };
+                const isVis = el => !el.disabled && el.offsetParent !== null && el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== 'hidden';
+                const footer = document.getElementById('modalFooter');
+                const modalBtns = [...footer.querySelectorAll('button')].filter(isVis).map(b => inspect(b, footer));
+                const boardSel = '[data-action="approve-release"],[data-action="deny-release"],[data-action="claim"],[data-action="cancel"],[data-action="release"]';
+                const boardBtns = [...document.querySelectorAll('#tabViewBoard ' + boardSel)].filter(isVis).map(b => inspect(b, b.parentElement));
+                return { modal: modalBtns, board: boardBtns };
+            }""")
+            assert len(contrast_report["modal"]) >= 2, f"Expected >=2 modal buttons in {mode} mode, got {contrast_report['modal']}"
+            assert len(contrast_report["board"]) >= 1, f"Expected >=1 board action buttons in {mode} mode, got {contrast_report['board']}"
+            for b in contrast_report["modal"]:
+                assert b["textContrast"] >= 4.5, f"[{mode}] Modal button '{b['label']}' text contrast {b['textContrast']} < 4.5"
+                assert b["boundaryContrast"] >= 3.0, f"[{mode}] Modal button '{b['label']}' boundary contrast {b['boundaryContrast']} < 3.0"
+            for b in contrast_report["board"]:
+                assert b["textContrast"] >= 4.5, f"[{mode}] Board button '{b['label']}' ({b['action']}) text contrast {b['textContrast']} < 4.5"
+            page.locator('#modalFooter button[data-index="0"]').click()
+            page.wait_for_function("() => document.getElementById('modal').classList.contains('hidden')", timeout=5000)
+        page.evaluate("() => applyThemeMode('system', false)")
+        page.wait_for_timeout(50)
+        teacher_val = page.evaluate("""() => {
+            const sel = document.getElementById('demoUserSelect');
+            if (!sel) return null;
+            const opt = [...sel.options].find(o => o.value === 'jrivera@school.edu')
+                || [...sel.options].find(o => o.value && o.value !== sel.value && !/admin|substitute|guest/i.test(o.text));
+            return opt ? opt.value : null;
+        }""")
+        assert teacher_val, "Expected a teacher persona option in #demoUserSelect"
+        page.select_option("#demoUserSelect", teacher_val)
+        page.wait_for_function("() => { const p = document.getElementById('adminPanels'); return !p || p.classList.contains('hidden'); }", timeout=15000)
+        assert_no_overflow("teacher-board")
+
+        assert not pageerrors, f"Journey Mobile had uncaught pageerrors: {pageerrors}"
+    finally:
+        context.close()
+
+
 def main():
     port = get_free_port()
     base_url = f"http://127.0.0.1:{port}/"
@@ -442,9 +679,10 @@ def main():
             try:
                 run_journey_a(browser, base_url)
                 run_journey_b(browser, demo_file_url)
+                run_journey_mobile(browser, demo_file_url)
             finally:
                 browser.close()
-        print(f"e2e-browser: PASSED (Journey A @ {base_url} + Journey B @ demo.html, 0 pageerrors)")
+        print(f"e2e-browser: PASSED (Journey A @ {base_url} + Journey B + Mobile @ demo.html, 0 pageerrors)")
     finally:
         stop_process(proc)
 

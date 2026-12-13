@@ -144,7 +144,7 @@
       </div>
 
       <div class="overflow-x-auto border border-slate-200 rounded-xl">
-        <table aria-label="Proposed auto-schedule assignments" class="w-full text-left text-xs">
+        <table aria-label="Proposed auto-schedule assignments" class="stack-cards w-full text-left text-xs">
           <thead class="bg-slate-100 text-slate-600 uppercase font-bold text-[10px] border-b border-slate-200">
             <tr>
               <th scope="col" class="px-3 py-2.5 w-8 text-center">Apply</th>
@@ -161,30 +161,30 @@
               it._pool = pool;
               if (!rec && !pool.length) {
                 return `<tr id="autoPlanRow_${idx}" class="bg-amber-50/40">
-                  <td class="px-3 py-2.5 text-center"><input type="checkbox" disabled aria-label="No candidates available for ${esc(it.periodLabel)} (${esc(it.absentTeacher)})" class="rounded border-slate-300" /></td>
-                  <td class="px-3 py-2.5 font-bold text-slate-800">${esc(it.periodLabel)}</td>
-                  <td class="px-3 py-2.5"><div class="font-semibold text-slate-800" data-tooltip="${esc(staffRoleTooltip(it.absentTeacher))}">${esc(it.absentTeacher)}</div><div class="text-[11px] text-slate-500">${esc(it.location)}</div></td>
-                  <td colspan="2" class="px-3 py-2.5 text-amber-800 font-medium">No conflict-free staff available during ${esc(it.periodLabel)} — use manual Assign… for double-book override.</td>
+                  <td data-label="Apply" class="px-3 py-2.5 text-center"><input type="checkbox" disabled aria-label="No candidates available for ${esc(it.periodLabel)} (${esc(it.absentTeacher)})" class="rounded border-slate-300" /></td>
+                  <td data-label="Period" class="px-3 py-2.5 font-bold text-slate-800">${esc(it.periodLabel)}</td>
+                  <td data-label="Absent Teacher" data-stack="full" class="px-3 py-2.5"><div class="font-semibold text-slate-800" data-tooltip="${esc(staffRoleTooltip(it.absentTeacher))}">${esc(it.absentTeacher)}</div><div class="text-[11px] text-slate-500">${esc(it.location)}</div></td>
+                  <td colspan="2" data-label="Status" data-stack="full" class="px-3 py-2.5 text-amber-800 font-medium">No conflict-free staff available during ${esc(it.periodLabel)} — use manual Assign… for double-book override.</td>
                 </tr>`;
               }
               const defaultEmail = rec ? rec.email : (pool[0] ? pool[0].email : '');
               const defaultCand = pool.find(a => a.email === defaultEmail) || rec || null;
               const isChecked = it.selected !== false && !!rec;
               return `<tr id="autoPlanRow_${idx}" class="hover:bg-slate-50 transition-colors">
-                <td class="px-3 py-2.5 text-center align-middle">
+                <td data-label="Apply" class="px-3 py-2.5 text-center align-middle">
                   <input type="checkbox" class="auto-plan-check rounded border-slate-300 text-indigo-600" data-index="${idx}" data-offer="${esc(it.offerId)}" aria-label="Include ${esc(it.periodLabel)} (${esc(it.absentTeacher)}) in auto-schedule plan" ${isChecked ? 'checked' : ''} />
                 </td>
-                <td class="px-3 py-2.5 align-middle font-bold text-slate-800 whitespace-nowrap">${esc(it.periodLabel)}</td>
-                <td class="px-3 py-2.5 align-middle">
+                <td data-label="Period" class="px-3 py-2.5 align-middle font-bold text-slate-800 whitespace-nowrap">${esc(it.periodLabel)}</td>
+                <td data-label="Absent Teacher" data-stack="full" class="px-3 py-2.5 align-middle">
                   <div class="font-semibold text-slate-900" data-tooltip="${esc(staffRoleTooltip(it.absentTeacher))}">${esc(it.absentTeacher)}</div>
                   <div class="text-[11px] text-slate-500">${esc(it.location)}</div>
                 </td>
-                <td class="px-3 py-2.5 align-middle">
-                  <select aria-label="Select candidate for ${esc(it.periodLabel)} (${esc(it.absentTeacher)})" class="auto-plan-select w-full h-8 border border-slate-300 bg-white rounded-lg px-2 text-xs font-medium text-slate-800" data-index="${idx}" data-offer="${esc(it.offerId)}" data-tooltip="${esc(staffRoleTooltip(defaultEmail, defaultCand))}">
+                <td data-label="Candidate" data-stack="full" class="px-3 py-2.5 align-middle">
+                  <select aria-label="Select candidate for ${esc(it.periodLabel)} (${esc(it.absentTeacher)})" class="auto-plan-select w-full h-10 sm:h-8 border border-slate-300 bg-white rounded-lg px-2 text-xs font-medium text-slate-800" data-index="${idx}" data-offer="${esc(it.offerId)}" data-tooltip="${esc(staffRoleTooltip(defaultEmail, defaultCand))}">
                     ${pool.map(a => `<option value="${esc(a.email)}" ${a.email === defaultEmail ? 'selected' : ''}>${esc(a.name)} (${esc(a.department)}) — 🤖 ${a.rlScore}% · ${esc(a.scheduleValue || 'Free')}</option>`).join('')}
                   </select>
                 </td>
-                <td class="px-3 py-2.5 align-middle">
+                <td data-label="RL &amp; Pacing" data-stack="full" class="px-3 py-2.5 align-middle">
                   <div id="autoPlanStatus_${idx}" class="flex flex-wrap items-center gap-1"></div>
                 </td>
               </tr>`;
@@ -224,7 +224,7 @@
     const chosenRun = runWithTarget.length ? runWithTarget : maxRun;
     return {
       streakLen: chosenRun.length,
-      rangeLabel: chosenRun.length ? `P${chosenRun[0]}–P${chosenRun[chosenRun.length - 1]}` : ''
+      rangeLabel: chosenRun.length ? `${periodShort(chosenRun[0])}–${periodShort(chosenRun[chosenRun.length - 1])}` : ''
     };
   }
 

@@ -45,8 +45,8 @@ function transformIndex(name, source) {
   out = replaceOnce(out, '<title>School Coverage Portal</title>',
     '<title>School Coverage Portal — Live Interactive Demo</title>', '<title>');
   out = replaceOnce(out,
-    '<body class="bg-slate-50 text-slate-900 min-h-screen p-4 sm:p-6">\n  <div class="max-w-7xl mx-auto space-y-6">',
-    '<body class="bg-slate-50 text-slate-900 min-h-screen">\n\n' + PERSONA_BAR_HTML + '\n\n  <div class="max-w-7xl mx-auto space-y-5 p-4 sm:p-6">',
+    '<body class="bg-slate-50 text-slate-900 min-h-screen p-2.5 sm:p-6">\n  <div class="max-w-7xl mx-auto space-y-3.5 sm:space-y-6">',
+    '<body class="bg-slate-50 text-slate-900 min-h-screen">\n\n' + PERSONA_BAR_HTML + '\n\n  <div class="max-w-7xl mx-auto space-y-3.5 sm:space-y-5 p-2.5 sm:p-6">',
     '<body> + layout container');
   out = replaceOnce(out, "  <?!= include_('RbacClient'); ?>", ENGINE_SCRIPT + "\n  <?!= include_('RbacClient'); ?>",
     "include_('RbacClient') (engine insertion point)");

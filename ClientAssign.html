@@ -40,7 +40,7 @@
     if ($('assignRecommendations')) $('assignRecommendations').classList.add('hidden');
     $('assignSearch').value = '';
     $('assignModal').classList.remove('hidden');
-    $('assignSearch').focus();
+    if (!window.isTouchUi || !window.isTouchUi()) $('assignSearch').focus();
 
     await withBusy(async () => {
       try {
@@ -66,7 +66,7 @@
   function closeAssignModal() {
     $('assignModal').classList.add('hidden');
     assignSelectedCandidate = null;
-    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') lastFocusedEl.focus();
+    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function' && !(window.isTouchUi && window.isTouchUi() && /^(INPUT|TEXTAREA|SELECT)$/.test(lastFocusedEl.tagName))) lastFocusedEl.focus({ preventScroll: true });
   }
 
   function showAssignStep1(reRender) {
@@ -186,7 +186,7 @@
       const topRecs = (assignTopRecommended || []).filter(c => String(c.email || '').toLowerCase() !== curCovEmail);
       if (!q && topRecs.length > 0) {
         recBox.innerHTML = `
-          <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-indigo-900">
+          <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] font-bold uppercase tracking-wider text-indigo-900">
             <span>🤖 Top Recommended Candidates (Contextual Bandit RL)</span>
             <span class="text-[10px] font-normal text-indigo-700">Balances load &amp; preserves breaks</span>
           </div>
@@ -332,7 +332,7 @@
         : (needsOverride ? '⚠️ Override & Confirm Assignment' : '✓ Confirm Assignment');
       confirmBtn.innerHTML = `<span>${esc(label)}</span>`;
       confirmBtn.className = `px-4 py-2 text-white rounded-lg font-semibold shadow-2xs inline-flex items-center gap-1.5 ${
-        ev.hardBlock ? 'bg-red-600 hover:bg-red-500' : (needsOverride ? 'bg-amber-700 hover:bg-amber-600' : 'bg-indigo-600 hover:bg-indigo-500')
+        ev.hardBlock ? 'btn-modal-danger bg-red-600 hover:bg-red-500' : (needsOverride ? 'btn-modal-warn bg-amber-700 hover:bg-amber-600' : 'btn-modal-primary bg-indigo-600 hover:bg-indigo-500')
       }`;
     }
 
@@ -448,7 +448,7 @@
         openSlots.map(s => ({
           label: `${s.absentTeacher} (${s.location})`,
           value: s.offerId,
-          cls: 'bg-indigo-600 text-white hover:bg-indigo-500'
+          cls: 'btn-modal-primary bg-indigo-600 text-white hover:bg-indigo-500'
         }))
       );
       const chosenOfferId = await openModal({

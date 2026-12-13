@@ -10,14 +10,14 @@
     ACTIVE_SETTINGS_SUBTAB = subtab || 'email';
     ['email', 'access', 'chips', 'outbox', 'health'].forEach(name => {
       const panel = $('settingsSubpanel_' + name);
-      if (panel) panel.classList.toggle('hidden', name !== ACTIVE_SETTINGS_SUBTAB && !(name === 'outbox' && ACTIVE_SETTINGS_SUBTAB === 'email'));
+      if (panel) panel.classList.toggle('hidden', name !== ACTIVE_SETTINGS_SUBTAB);
       const btn = $('settingsSubtabBtn_' + name);
       if (btn) {
         const isActive = name === ACTIVE_SETTINGS_SUBTAB;
         btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
         btn.setAttribute('tabindex', isActive ? '0' : '-1');
         btn.classList.toggle('bg-indigo-600', isActive); btn.classList.toggle('text-white', isActive); btn.classList.toggle('shadow-2xs', isActive);
-        btn.classList.toggle('text-slate-600', !isActive); btn.classList.toggle('hover:bg-slate-100', !isActive);
+        btn.classList.toggle('text-slate-600', !isActive); btn.classList.toggle('hover:bg-slate-100', !isActive); if (isActive && btn.scrollIntoView) btn.scrollIntoView({ block: 'nearest', inline: 'center' });
       }
     });
   }

@@ -141,8 +141,8 @@
 
     if (!email) {
       box.innerHTML = absencePlaceholderText(dateStr);
-      postBtn.disabled = true;
       ABSENCE = null;
+      updatePostAbsenceBtn();
       return;
     }
 
@@ -205,8 +205,8 @@
     $('absenceTeacher').value = '';
     if ($('absenceCoverageNote')) $('absenceCoverageNote').value = '';
     $('absencePeriods').innerHTML = absencePlaceholderText();
-    $('postAbsenceBtn').disabled = true;
     ABSENCE = null;
+    updatePostAbsenceBtn();
     if (!silent) showBanner('Absence reporting form reset.', 'info');
   }
 
@@ -244,7 +244,7 @@
         <span class="text-xs font-semibold uppercase text-slate-600">Select periods needing coverage on ${esc(fmtDate(data.dateStr))}:</span>
         ${wkDay ? `<span class="chip bg-amber-100 text-amber-900 text-[10px] font-semibold">📅 Weekend (${esc(wkDay)})</span>` : ''}
       </div>
-      <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+      <div class="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-5 gap-2">
         ${data.periods.map(p => {
           const disabled = p.alreadyPosted;
           const checked = p.defaultSelected;
@@ -272,7 +272,8 @@
 
   function updatePostAbsenceBtn() {
     const checks = document.querySelectorAll('.absence-check:checked');
-    $('postAbsenceBtn').disabled = checks.length === 0;
+    $('postAbsenceBtn').disabled = !ABSENCE || checks.length === 0;
+    document.querySelectorAll('[data-action="absence-select"]').forEach(btn => { btn.disabled = !ABSENCE; });
   }
 
   async function postTeacherAbsence() {
@@ -412,7 +413,7 @@
       populateLabBuilderFromPeriod(p);
       syncPeriodPreviews();
       const focusTarget = LAB_BUILDER_MODE === 'ab' ? $('labBuilderCourseA') : $('labBuilderCourse');
-      if (focusTarget) focusTarget.focus();
+      if (focusTarget && (!window.isTouchUi || !window.isTouchUi())) focusTarget.focus();
     },
     'set-lab-builder-mode': btn => setLabBuilderMode(btn.dataset.mode),
     'apply-lab-rule': () => {
@@ -426,14 +427,14 @@
         ruleStr = `${($('labBuilderTrigger') && $('labBuilderTrigger').value) || 'THU'}: ${course} / ${($('labBuilderFallback') && $('labBuilderFallback').value.trim()) || 'PREP'}`;
       }
       const targetInput = $('editPeriod' + p);
-      if (targetInput) { targetInput.value = ruleStr; targetInput.focus(); }
+      if (targetInput) { targetInput.value = ruleStr; if (!window.isTouchUi || !window.isTouchUi()) targetInput.focus(); }
       syncPeriodPreviews();
       showBanner(`Applied rule to Period ${p}: ${ruleStr}`, 'success');
     },
     'clear-lab-rule': () => {
       const p = ($('labBuilderPeriod') && $('labBuilderPeriod').value) || '1';
       const targetInput = $('editPeriod' + p);
-      if (targetInput) { targetInput.value = 'PREP'; targetInput.focus(); }
+      if (targetInput) { targetInput.value = 'PREP'; if (!window.isTouchUi || !window.isTouchUi()) targetInput.focus(); }
       syncPeriodPreviews();
       populateLabBuilderFromPeriod(p);
       showBanner(`Cleared rule on Period ${p} (set to PREP)`, 'info');

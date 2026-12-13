@@ -1,6 +1,6 @@
 <!-- Global RL Auto-Schedule Preview & Confirmation Modal -->
-<div id="autoScheduleModal" role="dialog" aria-modal="true" aria-labelledby="autoScheduleModalTitle" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-  <div class="bg-white rounded-2xl shadow-xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+<div id="autoScheduleModal" role="dialog" aria-modal="true" aria-labelledby="autoScheduleModalTitle" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+  <div class="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl max-w-4xl w-full max-h-[92vh] modal-sheet flex flex-col overflow-hidden">
     <div class="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between gap-3">
       <div>
         <h2 id="autoScheduleModalTitle" class="font-bold text-slate-900 flex flex-wrap items-center gap-2">
@@ -9,17 +9,17 @@
         </h2>
         <p id="autoScheduleSubtitle" class="text-xs text-slate-500 mt-0.5">Simulates full-day load and consecutive teaching streaks across all open periods to prevent burnout and preserve breaks.</p>
       </div>
-      <button type="button" data-action="auto-schedule-close" aria-label="Close auto-schedule modal" class="text-slate-500 hover:text-slate-800 text-lg leading-none p-1">✕</button>
+      <button type="button" data-action="auto-schedule-close" aria-label="Close auto-schedule modal" class="modal-close-btn text-slate-500 hover:text-slate-800 text-lg leading-none p-1 shrink-0">✕</button>
     </div>
     <!-- Live On-The-Fly Cross-Slot Conflict & Workload Summary Banner -->
     <div id="autoScheduleLiveBanner" role="status" aria-live="polite" class="hidden px-4 sm:px-5 py-2.5 border-b text-xs"></div>
-    <div id="autoScheduleBody" class="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
+    <div id="autoScheduleBody" class="p-4 sm:p-5 overflow-y-auto modal-scroll space-y-4 text-xs">
       <div class="text-center py-8 text-slate-500"><span class="spinner mr-2" aria-hidden="true"></span>Computing optimal multi-slot coverage plan...</div>
     </div>
-    <div class="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3 text-xs">
+    <div class="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3 text-xs safe-pb">
       <span id="autoScheduleSummaryNote" class="text-slate-600 font-medium">Review proposed matches or swap any candidate before applying.</span>
       <div class="flex flex-wrap items-center gap-2">
-        <button type="button" data-action="auto-schedule-close" class="px-3 py-1.5 border border-slate-300 rounded-lg bg-white hover:bg-slate-100 font-medium text-slate-700">Cancel</button>
+        <button type="button" data-action="auto-schedule-close" class="btn-modal-secondary px-3 py-1.5 border border-slate-300 rounded-lg bg-white hover:bg-slate-100 font-medium text-slate-800">Cancel</button>
         <button type="button" id="confirmAutoScheduleBtn" data-action="confirm-auto-schedule" class="px-4 py-1.5 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-500 shadow-2xs">Confirm &amp; Assign Selected</button>
       </div>
     </div>

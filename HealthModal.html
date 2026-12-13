@@ -1,6 +1,6 @@
 <!-- System Health, Maintenance & Admin Access Modal -->
-<div id="healthModal" role="dialog" aria-modal="true" aria-labelledby="healthModalTitle" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-  <div class="bg-white rounded-2xl shadow-xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+<div id="healthModal" role="dialog" aria-modal="true" aria-labelledby="healthModalTitle" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+  <div class="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl max-w-2xl w-full max-h-[90vh] modal-sheet flex flex-col overflow-hidden">
     <div class="p-5 border-b border-slate-200 flex items-center justify-between">
       <div>
         <h2 id="healthModalTitle" class="font-bold text-slate-800 flex items-center gap-2">
@@ -8,12 +8,12 @@
         </h2>
         <p class="text-xs text-slate-500 mt-0.5">Workbook verification, Administrator RBAC management, and nightly archive controls.</p>
       </div>
-      <button data-action="health-close" aria-label="Close system health modal" class="text-slate-500 hover:text-slate-800 text-lg leading-none">✕</button>
+      <button data-action="health-close" aria-label="Close system health modal" class="modal-close-btn text-slate-500 hover:text-slate-800 text-lg leading-none shrink-0">✕</button>
     </div>
-    <div id="healthContent" class="p-5 overflow-y-auto space-y-4 text-xs">
+    <div id="healthContent" class="p-4 sm:p-5 overflow-y-auto modal-scroll space-y-4 text-xs">
       <div class="text-center py-6 text-slate-500"><span class="spinner mr-2" aria-hidden="true"></span>Running diagnostic checks...</div>
     </div>
-    <div class="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+    <div class="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 safe-pb">
       <div class="flex flex-wrap gap-2">
         <button data-action="health-repair" class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-indigo-500">
           Re-inject Formulas &amp; Bootstrap
@@ -22,7 +22,7 @@
           Run Archive Now
         </button>
       </div>
-      <button data-action="health-close" class="px-3 py-1.5 border border-slate-300 rounded-lg text-xs hover:bg-white">Close</button>
+      <button data-action="health-close" class="btn-modal-secondary px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white text-slate-800 hover:bg-slate-100">Close</button>
     </div>
   </div>
 </div>

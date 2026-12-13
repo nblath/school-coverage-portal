@@ -9,10 +9,15 @@
   <div id="mySummary" class="hidden bg-white p-5 rounded-xl shadow-xs border border-slate-200"></div>
 
   <!-- ADMIN_ONLY_START -->
-  <!-- Admin panels -->
-  <div id="adminPanels" data-permission="report_absence" class="hidden grid grid-cols-1 lg:grid-cols-5 gap-5">
+  <!-- Admin panels (collapsible on mobile so Today's Coverage Board stays above the fold) -->
+  <div id="adminPanels" data-permission="report_absence" class="hidden mobile-collapsed space-y-3">
+    <button type="button" id="toggleMobileAdminPanelsBtn" data-action="toggle-mobile-admin-panels" aria-expanded="false" aria-controls="adminIntakeGrid" class="lg:hidden w-full min-h-[44px] bg-white border border-indigo-200 text-indigo-800 px-3.5 py-2.5 rounded-xl text-xs font-bold shadow-2xs flex items-center justify-between gap-2 hover:bg-indigo-50/70 transition-colors">
+      <span class="inline-flex items-center gap-2"><span aria-hidden="true">➕</span><span>Report Absence / Quick-Add Need</span></span>
+      <span id="mobileAdminPanelsChevron" aria-hidden="true" class="text-indigo-500 text-sm transition-transform">▾</span>
+    </button>
+    <div id="adminIntakeGrid" class="admin-intake-grid grid grid-cols-1 lg:grid-cols-5 gap-4 sm:gap-5">
     <!-- Full-day absence -->
-    <div class="lg:col-span-3 bg-white p-5 rounded-xl shadow-xs border border-slate-200 flex flex-col justify-between">
+    <div class="lg:col-span-3 bg-white p-3.5 sm:p-5 rounded-xl shadow-xs border border-slate-200 flex flex-col justify-between">
       <div>
         <div class="flex items-center justify-between mb-3.5 pb-2.5 border-b border-slate-100">
           <div>
@@ -50,16 +55,16 @@
         <button data-action="post-absence" id="postAbsenceBtn" disabled class="h-9 bg-indigo-600 text-white rounded-lg px-4 text-xs sm:text-sm font-semibold hover:bg-indigo-500 shadow-2xs transition-colors">
           Post Selected Periods
         </button>
-        <button type="button" id="absenceSelectAmBtn" data-action="absence-select" data-mode="am" data-tooltip="Select only morning classes up to the configured Half-Day cutoff" class="px-2 py-1 rounded bg-amber-50 text-amber-900 border border-amber-200 text-xs font-semibold hover:bg-amber-100">🌅 AM Half (HR–P4)</button>
-        <button type="button" id="absenceSelectPmBtn" data-action="absence-select" data-mode="pm" data-tooltip="Select only afternoon classes after the configured Half-Day cutoff" class="px-2 py-1 rounded bg-indigo-50 text-indigo-900 border border-indigo-200 text-xs font-semibold hover:bg-indigo-100">🌇 PM Half (P5–P9)</button>
-        <button data-action="absence-select" data-mode="classes" class="text-xs text-slate-600 hover:text-slate-900 font-medium hover:underline">Select classes only</button>
-        <button data-action="absence-select" data-mode="none" class="text-xs text-slate-600 hover:text-slate-900 font-medium hover:underline">Clear selection</button>
-        <button data-action="cancel-absence" class="text-xs text-red-600 hover:underline font-medium ml-auto">Cancel</button>
+        <button type="button" id="absenceSelectAmBtn" data-action="absence-select" data-mode="am" disabled data-tooltip="Select only morning classes up to the configured Half-Day cutoff" class="px-2 py-1 rounded bg-amber-50 text-amber-900 border border-amber-200 text-xs font-semibold hover:bg-amber-100">🌅 AM Half (HR–P4)</button>
+        <button type="button" id="absenceSelectPmBtn" data-action="absence-select" data-mode="pm" disabled data-tooltip="Select only afternoon classes after the configured Half-Day cutoff" class="px-2 py-1 rounded bg-indigo-50 text-indigo-900 border border-indigo-200 text-xs font-semibold hover:bg-indigo-100">🌇 PM Half (P5–P9)</button>
+        <button type="button" data-action="absence-select" data-mode="classes" disabled class="text-xs text-slate-600 hover:text-slate-900 font-medium hover:underline">Select classes only</button>
+        <button type="button" data-action="absence-select" data-mode="none" disabled class="text-xs text-slate-600 hover:text-slate-900 font-medium hover:underline">Clear selection</button>
+        <button type="button" data-action="cancel-absence" class="text-xs text-red-600 hover:underline font-medium ml-auto">Cancel</button>
       </div>
     </div>
 
     <!-- Quick add -->
-    <div class="lg:col-span-2 bg-white p-5 rounded-xl shadow-xs border border-slate-200 flex flex-col justify-between">
+    <div class="lg:col-span-2 bg-white p-3.5 sm:p-5 rounded-xl shadow-xs border border-slate-200 flex flex-col justify-between">
       <div>
         <div class="mb-3.5 pb-2.5 border-b border-slate-100">
           <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700">Quick-Add Single Period</h2>
@@ -105,13 +110,14 @@
         </button>
       </div>
     </div>
+    </div>
   </div>
   <!-- ADMIN_ONLY_END -->
 
   <!-- Active Coverage Board -->
   <div class="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
-    <div class="px-4 sm:px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-      <div>
+    <div class="px-3.5 sm:px-5 py-3.5 sm:py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+      <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-2">
           <h2 id="boardTitle" class="font-bold text-slate-900 text-base">Today's Coverage Needs</h2>
           <span id="boardWeekendBadge" class="hidden chip bg-amber-100 text-amber-900 text-xs font-semibold">📅 Weekend Date</span>
@@ -119,42 +125,43 @@
         </div>
         <p id="boardCounts" class="text-xs text-slate-500 mt-0.5"></p>
       </div>
-      <div class="flex flex-wrap items-center gap-2.5">
+      <div class="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto min-w-0">
         <!-- ADMIN_ONLY_START -->
-        <button type="button" id="autoScheduleAllBtn" data-permission="assign_coverage" data-action="auto-schedule-all" data-tooltip="Run the multi-slot RL solver to find an optimal, balanced coverage plan across all open periods for this date." class="hidden h-8 bg-indigo-600 text-white px-3 rounded-lg text-xs font-semibold hover:bg-indigo-500 shadow-2xs inline-flex items-center gap-1.5 transition-colors">
+        <button type="button" id="autoScheduleAllBtn" data-permission="assign_coverage" data-action="auto-schedule-all" data-tooltip="Run the multi-slot RL solver to find an optimal, balanced coverage plan across all open periods for this date." class="hidden w-full sm:w-auto justify-center min-h-[40px] sm:min-h-0 sm:h-8 bg-indigo-600 text-white px-3 rounded-lg text-xs font-semibold hover:bg-indigo-500 shadow-2xs inline-flex items-center gap-1.5 transition-colors">
           <span aria-hidden="true">🤖</span> <span>Find Coverage for All</span>
         </button>
         <!-- ADMIN_ONLY_END -->
-        <div id="dateChips" role="group" aria-label="Filter by active date" class="flex flex-wrap gap-1.5"></div>
+        <div id="dateChips" role="group" aria-label="Filter by active date" class="flex flex-wrap gap-1.5 max-w-full"></div>
         <!-- Unified Date Navigator with Prev / Today / Next -->
-        <div class="inline-flex items-center h-8 rounded-lg border border-slate-300 bg-white shadow-2xs overflow-hidden text-xs max-w-full">
-          <button type="button" data-action="shift-date" data-delta="-1" aria-label="Previous school day" data-tooltip="Previous school day (skips weekends)" class="h-full px-2 sm:px-2.5 text-slate-700 hover:bg-slate-100 border-r border-slate-200 font-semibold transition-colors whitespace-nowrap shrink-0">◀ Prev</button>
+        <div class="flex sm:inline-flex items-center w-full sm:w-auto h-10 sm:h-8 rounded-lg border border-slate-300 bg-white shadow-2xs overflow-hidden text-xs max-w-full">
+          <button type="button" data-action="shift-date" data-delta="-1" aria-label="Previous school day" data-tooltip="Previous school day (skips weekends)" class="h-full px-2.5 text-slate-700 hover:bg-slate-100 border-r border-slate-200 font-semibold transition-colors whitespace-nowrap shrink-0"><span aria-hidden="true">◀</span><span class="hidden sm:inline"> Prev</span></button>
           <label for="boardDate" class="sr-only">Selected Board Date</label>
-          <input id="boardDate" type="date" aria-label="Selected board date" class="date-seg h-full px-1.5 sm:px-2 text-xs text-slate-800 font-medium min-w-0" />
-          <button type="button" data-action="shift-date" data-delta="0" aria-label="Jump to Today" data-tooltip="Jump to Today" class="h-full px-2 sm:px-2.5 text-indigo-700 hover:bg-indigo-50 border-l border-r border-slate-200 font-semibold transition-colors whitespace-nowrap shrink-0">Today</button>
-          <button type="button" data-action="shift-date" data-delta="1" aria-label="Next school day" data-tooltip="Next school day (skips weekends)" class="h-full px-2 sm:px-2.5 text-slate-700 hover:bg-slate-100 font-semibold transition-colors whitespace-nowrap shrink-0">Next ▶</button>
+          <input id="boardDate" type="date" aria-label="Selected board date" class="date-seg flex-1 sm:flex-initial h-full px-2 text-xs text-slate-800 font-medium min-w-0" />
+          <button type="button" data-action="shift-date" data-delta="0" aria-label="Jump to Today" data-tooltip="Jump to Today" class="h-full px-2.5 text-indigo-700 hover:bg-indigo-50 border-l border-r border-slate-200 font-semibold transition-colors whitespace-nowrap shrink-0">Today</button>
+          <button type="button" data-action="shift-date" data-delta="1" aria-label="Next school day" data-tooltip="Next school day (skips weekends)" class="h-full px-2.5 text-slate-700 hover:bg-slate-100 font-semibold transition-colors whitespace-nowrap shrink-0"><span class="hidden sm:inline">Next </span><span aria-hidden="true">▶</span></button>
         </div>
       </div>
     </div>
 
     <!-- ADMIN_ONLY_START -->
     <!-- Admin Bulk Actions Bar -->
-    <div id="bulkActionBar" data-permission="assign_coverage" class="hidden px-5 py-2.5 bg-indigo-50/80 border-b border-indigo-200/80 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+    <div id="bulkActionBar" data-permission="assign_coverage" class="hidden px-3.5 sm:px-5 py-2.5 bg-indigo-50/80 border-b border-indigo-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
       <div class="flex flex-wrap items-center gap-2">
         <span id="bulkSelectedCount" class="font-bold text-indigo-950">0 selected</span>
         <span class="text-slate-300">|</span>
+        <button type="button" data-action="bulk-select-filter" data-filter="all" class="text-indigo-700 hover:underline font-semibold">Select All</button>
         <button type="button" data-action="bulk-select-filter" data-filter="open" class="text-indigo-700 hover:underline font-semibold">Select Open</button>
         <button type="button" data-action="bulk-select-filter" data-filter="covered" class="text-indigo-700 hover:underline font-semibold">Select Covered</button>
         <button type="button" data-action="bulk-select-filter" data-filter="none" class="text-slate-600 hover:underline font-medium">Clear</button>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <button type="button" id="bulkAutoScheduleBtn" data-action="bulk-auto-schedule" class="h-7 bg-indigo-600 text-white px-2.5 rounded-md font-semibold hover:bg-indigo-500 shadow-2xs inline-flex items-center gap-1">
+      <div id="bulkActionButtons" class="hidden flex flex-wrap items-center gap-2 w-full sm:w-auto">
+        <button type="button" id="bulkAutoScheduleBtn" data-action="bulk-auto-schedule" class="h-8 sm:h-7 bg-indigo-600 text-white px-2.5 rounded-md font-semibold hover:bg-indigo-500 shadow-2xs inline-flex items-center gap-1">
           <span aria-hidden="true">🤖</span> Auto-Schedule Selected
         </button>
-        <button type="button" id="bulkReleaseBtn" data-action="bulk-release" class="h-7 bg-white border border-amber-300 text-amber-900 px-2.5 rounded-md font-semibold hover:bg-amber-50">
+        <button type="button" id="bulkReleaseBtn" data-action="bulk-release" class="h-8 sm:h-7 bg-white border border-amber-300 text-amber-900 px-2.5 rounded-md font-semibold hover:bg-amber-50">
           Release Selected Covered
         </button>
-        <button type="button" id="bulkCancelBtn" data-action="bulk-cancel" class="h-7 bg-white border border-red-300 text-red-700 px-2.5 rounded-md font-semibold hover:bg-red-50">
+        <button type="button" id="bulkCancelBtn" data-action="bulk-cancel" class="h-8 sm:h-7 bg-white border border-red-300 text-red-700 px-2.5 rounded-md font-semibold hover:bg-red-50">
           Remove Selected Needs
         </button>
       </div>
@@ -162,7 +169,7 @@
     <!-- ADMIN_ONLY_END -->
 
     <div class="overflow-x-auto">
-      <table class="w-full text-left text-sm" aria-labelledby="boardTitle">
+      <table class="w-full text-left text-sm board-cards" aria-labelledby="boardTitle">
         <thead class="bg-slate-50/90 text-slate-600 text-[11px] font-semibold uppercase tracking-wider border-b border-slate-200">
           <tr>
             <!-- ADMIN_ONLY_START -->
@@ -183,16 +190,28 @@
         </tbody>
       </table>
     </div>
-    <div class="px-5 py-3 border-t border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
-      <span id="footerNote">Hover or focus any status badge to inspect schedule &amp; conflict details.</span>
-      <span class="text-slate-400">Use ◀ Prev / Today / Next ▶ to navigate across dates.</span>
+    <div class="px-3.5 sm:px-5 py-3 border-t border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+      <span id="footerNote">Tap, hover, or focus any status badge to inspect schedule &amp; conflict details.</span>
+      <span class="text-slate-400">Use ◀ / Today / ▶ to navigate across dates.</span>
+    </div>
+  </div>
+
+  <!-- On-Screen Print Preview Controls -->
+  <div id="printPreviewBar" role="region" aria-label="Print Preview Controls" class="no-print hidden bg-slate-900 text-white px-3.5 sm:px-5 py-3 rounded-xl shadow-md flex flex-wrap items-center justify-between gap-2.5">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="px-2 py-0.5 rounded bg-indigo-500/30 border border-indigo-400/40 text-[10px] font-bold uppercase tracking-wider shrink-0">Print Preview</span>
+      <span id="printPreviewTitle" class="text-xs sm:text-sm font-bold truncate">Daily Coverage Master Sheet</span>
+    </div>
+    <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+      <button type="button" data-action="close-print-preview" class="h-9 px-3 rounded-lg border border-slate-600 bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold">← Back to Portal</button>
+      <button type="button" data-action="trigger-browser-print" class="h-9 px-3.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-2xs">🖨️ Send to Printer / PDF</button>
     </div>
   </div>
 
   <!-- Hidden Printable Daily Master Sheet -->
-  <div id="printableMasterSheet" class="print-only hidden p-8">
+  <div id="printableMasterSheet" class="print-only hidden p-4 sm:p-8 bg-white rounded-xl border border-slate-200 shadow-xs overflow-x-auto">
     <div class="border-b-2 border-slate-900 pb-4 mb-6">
-      <div class="flex justify-between items-end">
+      <div class="flex flex-wrap justify-between items-end gap-3">
         <div>
           <div id="printMasterSchoolName" class="text-xs font-bold uppercase tracking-widest text-slate-500">School Coverage Portal</div>
           <h2 class="text-2xl font-black uppercase tracking-wider text-slate-900">Daily Coverage Master Sheet</h2>
@@ -217,14 +236,14 @@
       </thead>
       <tbody id="printTableBody"></tbody>
     </table>
-    <div class="mt-8 pt-4 border-t border-slate-300 flex justify-between text-xs text-slate-500">
+    <div class="mt-8 pt-4 border-t border-slate-300 flex flex-wrap justify-between gap-2 text-xs text-slate-500">
       <span id="printMasterFooterSchool">School Coverage Portal · Event-Sourced &amp; Verified</span>
       <span>Administrative Copy</span>
     </div>
   </div>
 
   <!-- Hidden Printable Teacher Sub Slips -->
-  <div id="printableSubSlips" class="print-only hidden p-4">
+  <div id="printableSubSlips" class="print-only hidden p-3 sm:p-4">
     <div id="slipsContainer" class="space-y-6"></div>
   </div>
 </div>

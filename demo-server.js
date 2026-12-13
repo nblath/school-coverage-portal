@@ -305,14 +305,14 @@ if (slotTom) {
 // ----------------------------------------------------------------------------
 const clientBridge = `
 <!-- DEMO ROLE SWITCHER BAR -->
-<div class="bg-indigo-950 text-white px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-3 shadow-md border-b border-indigo-900">
-  <div class="flex items-center gap-2.5">
-    <span class="font-bold tracking-wider uppercase bg-indigo-800 text-indigo-100 px-2.5 py-0.5 rounded text-[10px]">Local Demo Mode</span>
-    <span class="text-indigo-200">Oakridge STEM Academy (@school.edu) — Simulated Google Workspace</span>
+<div class="bg-indigo-950 text-white px-3 sm:px-4 py-2 text-xs flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2 sm:gap-3 shadow-md border-b border-indigo-900">
+  <div class="flex items-center gap-2 min-w-0">
+    <span class="font-bold tracking-wider uppercase bg-indigo-800 text-indigo-100 px-2 py-0.5 rounded text-[10px] shrink-0">Local Demo Mode</span>
+    <span class="text-indigo-200 truncate">Oakridge STEM (@school.edu) — Workspace Sim</span>
   </div>
-  <div class="flex items-center gap-2.5">
-    <label for="demoUserSelect" class="text-indigo-200 font-medium">Switch signed-in user (all 25 staff):</label>
-    <select id="demoUserSelect" onchange="switchUser(this.value)" class="h-8 bg-indigo-900 text-white rounded-lg px-2.5 text-xs border border-indigo-700">
+  <div class="flex items-center gap-2 w-full sm:w-auto min-w-0">
+    <label for="demoUserSelect" class="hidden sm:inline text-indigo-200 font-medium whitespace-nowrap">Switch signed-in user (all 25 staff):</label>
+    <select id="demoUserSelect" aria-label="Switch signed-in demo user" onchange="switchUser(this.value)" class="h-9 sm:h-8 flex-1 sm:flex-initial min-w-0 w-full sm:w-auto sm:max-w-xs bg-indigo-900 text-white rounded-lg px-2.5 text-xs border border-indigo-700 truncate">
       <option value="admin@school.edu">Admin (admin@school.edu) — Full Access</option>
     </select>
   </div>

@@ -84,13 +84,15 @@
     if ($('deleteTeacherBtn')) $('deleteTeacherBtn').classList.toggle('hidden', !teacher);
     LAST_FOCUSED_PERIOD_INPUT = $('editPeriod1');
     $('teacherModal').classList.remove('hidden');
-    ((teacher || asSub) ? $('editTeacherName') : $('editTeacherEmail')).focus();
+    if (!window.isTouchUi || !window.isTouchUi()) ((teacher || asSub) ? $('editTeacherName') : $('editTeacherEmail')).focus();
     if (typeof window.syncPeriodPreviews === 'function') window.syncPeriodPreviews();
   }
 
   function closeTeacherModal() {
     $('teacherModal').classList.add('hidden');
-    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') lastFocusedEl.focus();
+    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function' && !(window.isTouchUi && window.isTouchUi() && /^(INPUT|TEXTAREA|SELECT)$/.test(lastFocusedEl.tagName))) {
+      lastFocusedEl.focus({ preventScroll: true });
+    }
   }
 
   async function saveTeacherRow() {
@@ -189,12 +191,12 @@
     if ($('importMergeMode')) $('importMergeMode').value = 'MERGE_UPDATE';
     ['importStep2', 'importBackBtn', 'applyImportScheduleBtn'].forEach(id => $(id) && $(id).classList.add('hidden'));
     ['importStep1', 'importScheduleModal'].forEach(id => $(id) && $(id).classList.remove('hidden'));
-    $('importCsvTextarea').focus();
+    if (!window.isTouchUi || !window.isTouchUi()) $('importCsvTextarea').focus();
   }
 
   function closeImportScheduleModal() {
     $('importScheduleModal').classList.add('hidden');
-    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') lastFocusedEl.focus();
+    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function' && !(window.isTouchUi && window.isTouchUi() && /^(INPUT|TEXTAREA|SELECT)$/.test(lastFocusedEl.tagName))) lastFocusedEl.focus({ preventScroll: true });
   }
 
   function loadSampleImportDiff() {
@@ -337,8 +339,8 @@
       if (typeof window.syncPeriodPreviews === 'function') window.syncPeriodPreviews();
       showBanner(`Set periods 1–${maxP} to PREP (Lunch P5).`, 'info');
     },
-    'pick-teacher-dept': btn => { if ($('editTeacherDept')) { $('editTeacherDept').value = btn.dataset.dept || ''; $('editTeacherDept').focus(); } },
-    'quick-fill-period': btn => { if (LAST_FOCUSED_PERIOD_INPUT) { LAST_FOCUSED_PERIOD_INPUT.value = btn.dataset.val || ''; LAST_FOCUSED_PERIOD_INPUT.focus(); if (typeof window.syncPeriodPreviews === 'function') window.syncPeriodPreviews(); } },
+    'pick-teacher-dept': btn => { if ($('editTeacherDept')) { $('editTeacherDept').value = btn.dataset.dept || ''; if (!window.isTouchUi || !window.isTouchUi()) $('editTeacherDept').focus(); } },
+    'quick-fill-period': btn => { if (LAST_FOCUSED_PERIOD_INPUT) { LAST_FOCUSED_PERIOD_INPUT.value = btn.dataset.val || ''; if (!window.isTouchUi || !window.isTouchUi()) LAST_FOCUSED_PERIOD_INPUT.focus(); if (typeof window.syncPeriodPreviews === 'function') window.syncPeriodPreviews(); } },
     'save-teacher-row': () => saveTeacherRow(),
     'delete-teacher-row': () => deleteTeacherRow(),
     'export-schedule-csv': () => exportMasterScheduleCsv(),

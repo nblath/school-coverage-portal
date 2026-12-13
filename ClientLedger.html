@@ -48,8 +48,8 @@
       const active = btn.dataset.filter === ledgerFilter;
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       btn.className = active
-        ? 'ledger-filter-btn px-2.5 py-1 rounded-md font-semibold bg-white text-indigo-700 shadow-sm'
-        : 'ledger-filter-btn px-2.5 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900';
+        ? 'ledger-filter-btn px-2.5 py-1.5 sm:py-1 rounded-md font-semibold bg-white text-indigo-700 shadow-sm whitespace-nowrap shrink-0'
+        : 'ledger-filter-btn px-2.5 py-1.5 sm:py-1 rounded-md font-medium text-slate-600 hover:text-slate-900 whitespace-nowrap shrink-0';
     });
     renderLedger();
   }
@@ -71,14 +71,14 @@
     $('ledgerBody').innerHTML = filtered.length ? filtered.map(ev => {
       const meta = LEDGER_ACTION_META[ev.action] || { cls: 'bg-blue-100 text-blue-800 border-blue-200', cat: 'COVERAGE' };
       return `<tr class="hover:bg-slate-50">
-        <td class="px-4 py-2.5 text-slate-500">${esc(ev.timestamp)}</td>
-        <td class="px-4 py-2.5 font-sans">${esc(ev.dateStr)}</td>
-        <td class="px-4 py-2.5 font-sans font-semibold">${esc(ev.periodLabel)}</td>
-        <td class="px-4 py-2.5 font-sans font-medium text-slate-800"><span data-tooltip="${esc(staffRoleTooltip(ev.absentTeacher))}">${esc(ev.absentTeacher)}</span></td>
-        <td class="px-4 py-2.5 font-sans text-slate-600">${esc(ev.location)}</td>
-        <td class="px-4 py-2.5 font-sans"><span class="px-2 py-0.5 rounded border text-[10px] font-bold tracking-wide whitespace-nowrap inline-block ${meta.cls}">${esc(meta.label || ev.action)}</span></td>
-        <td class="px-4 py-2.5 font-sans"><span class="font-medium" data-tooltip="${esc(staffRoleTooltip(ev.actorEmail || ev.actorName))}">${esc(ev.actorName)}</span> <span class="text-slate-500">(${esc(ev.actorEmail)})</span></td>
-        <td class="px-4 py-2.5 text-slate-500 truncate max-w-[140px]" title="${esc(ev.offerId)}">${esc(ev.offerId)}</td>
+        <td data-label="Timestamp" class="px-4 py-2.5 text-slate-500">${esc(ev.timestamp)}</td>
+        <td data-label="Date" class="px-4 py-2.5 font-sans">${esc(ev.dateStr)}</td>
+        <td data-label="Period" class="px-4 py-2.5 font-sans font-semibold">${esc(ev.periodLabel)}</td>
+        <td data-label="Target" class="px-4 py-2.5 font-sans font-medium text-slate-800"><span data-tooltip="${esc(staffRoleTooltip(ev.absentTeacher))}">${esc(ev.absentTeacher)}</span></td>
+        <td data-label="Details" data-stack="full" class="px-4 py-2.5 font-sans text-slate-600">${esc(ev.location)}</td>
+        <td data-label="Action" class="px-4 py-2.5 font-sans"><span class="px-2 py-0.5 rounded border text-[10px] font-bold tracking-wide whitespace-nowrap inline-block ${meta.cls}">${esc(meta.label || ev.action)}</span></td>
+        <td data-label="Actor" data-stack="full" class="px-4 py-2.5 font-sans"><span class="font-medium" data-tooltip="${esc(staffRoleTooltip(ev.actorEmail || ev.actorName))}">${esc(ev.actorName)}</span> <span class="text-slate-500 text-xs font-mono break-all">(${esc(ev.actorEmail)})</span></td>
+        <td data-label="Offer ID" class="px-4 py-2.5 text-slate-500 truncate sm:max-w-[140px]" title="${esc(ev.offerId)}">${esc(ev.offerId)}</td>
       </tr>`;
     }).join('') : '<tr><td colspan="8" class="px-4 py-6 text-center text-slate-500 font-sans">No matching events in this category.</td></tr>';
   }

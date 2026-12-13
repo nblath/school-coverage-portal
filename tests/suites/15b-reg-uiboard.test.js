@@ -197,3 +197,31 @@ test('[BUG-74] ClientAbsence does not register duplicate teacher modal actions o
     assert.strictEqual(rt.eval(`BUSY_SAFE_ACTIONS.has("${a}")`), false, `ClientAbsence must not mark ${a} busySafe`);
   });
 });
+
+test('[DEMO-UX] handleRequestRelease validates non-empty reason inline without closing modal', () => {
+  const rt = createUiRuntime({
+    rpcs: { requestSlotRelease: () => ({ ok: true, message: 'Requested', data: baseState() }) }
+  });
+  rt.call('applyState', baseState({
+    slots: [{ offerId: 'O_REL', dateStr: '2026-10-15', period: '4', periodLabel: 'Period 4', absentTeacher: 'Alice Doe', location: 'Bio - Rm 101', isOpen: false, coveringEmail: 'teacher@school.edu', coveringName: 'Teacher User', isMine: true }]
+  }));
+  rt.call('handleRequestRelease', 'O_REL');
+  const submitBtn = rt.doc.getElementById('modalFooter').querySelectorAll('button')[1];
+  rt.click(submitBtn);
+  assert.strictEqual(rt.doc.getElementById('modal').classList.contains('hidden'), false, 'Modal stays open on blank submit');
+  const inp = rt.doc.getElementById('modalPromptInput');
+  assert.strictEqual(inp.getAttribute('aria-invalid'), 'true');
+  assert.strictEqual(rt.doc.getElementById('modalPromptError').classList.contains('hidden'), false);
+  assert.strictEqual(rt.rpcCalls.filter(c => c.fn === 'requestSlotRelease').length, 0);
+
+  inp.value = 'Parent conference';
+  rt.doc.dispatch('input', { target: inp });
+  assert.strictEqual(inp.getAttribute('aria-invalid'), 'false');
+  assert.strictEqual(rt.doc.getElementById('modalPromptError').classList.contains('hidden'), true);
+
+  rt.click(submitBtn);
+  assert.strictEqual(rt.doc.getElementById('modal').classList.contains('hidden'), true, 'Modal closes once reason provided');
+  const relCall = rt.rpcCalls.find(c => c.fn === 'requestSlotRelease');
+  assert.ok(relCall && relCall.args[1] === 'Parent conference');
+});
+
