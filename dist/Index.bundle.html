@@ -170,37 +170,21 @@
   #statusBanner { bottom: max(1rem, env(safe-area-inset-bottom, 0px)); }
   .overflow-x-auto { -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
 
-  @property --fade-start { syntax: "<length>"; inherits: false; initial-value: 0px; }
-  @property --fade-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
   .tab-scroller {
     display: flex; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch;
-    scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding-inline: 1.5rem;
+    scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding-inline: 1rem;
   }
   .tab-scroller::-webkit-scrollbar { display: none; }
   .tab-scroller > * { flex-shrink: 0; scroll-snap-align: start; }
-  @supports (animation-timeline: scroll(self inline)) {
-    .tab-scroller {
-      --fade-size: 2rem;
-      mask:
-        linear-gradient(#000, #000) no-clip subtract,
-        linear-gradient(to right, #000, transparent) 0 0 / var(--fade-start) 100% no-repeat no-clip,
-        linear-gradient(to right, transparent, #000) 100% 0 / var(--fade-end) 100% no-repeat no-clip;
-      animation: scp-fade-start linear both, scp-fade-end linear both;
-      animation-timeline: scroll(self inline);
-      animation-range: 0 var(--fade-size), calc(100% - var(--fade-size)) 100%;
-    }
-    @keyframes scp-fade-start { to { --fade-start: var(--fade-size); } }
-    @keyframes scp-fade-end { from { --fade-end: var(--fade-size); } }
-  }
 
   @media (max-width: 1023px) {
     #adminPanels.mobile-collapsed > .admin-intake-grid { display: none; }
     #adminPanels:not(.mobile-collapsed) #mobileAdminPanelsChevron { transform: rotate(180deg); }
   }
 
-  @media (pointer: coarse) {
+  @media (max-width: 640px), (pointer: coarse) {
     .tab-btn, .settings-subtab-btn, .modal-close-btn { min-height: 44px; }
-    .modal-close-btn { min-width: 44px; }
+    .modal-close-btn { min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
     #boardBody td[data-col="action"] button,
     table.stack-cards td[data-col="action"] button {
       min-height: 40px; padding: 0.45rem 0.8rem; font-size: 0.8125rem;

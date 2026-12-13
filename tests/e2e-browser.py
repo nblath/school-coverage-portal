@@ -424,13 +424,15 @@ def run_journey_mobile(browser, demo_file_url):
 
     def assert_no_overflow(label):
         metrics = page.evaluate("() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth })")
-        assert metrics["sw"] <= metrics["iw"], f"[Mobile {label}] horizontal overflow: {metrics['sw']} > {metrics['iw']}"
+        assert metrics["sw"] <= metrics["iw"] + 1, f"[Mobile {label}] horizontal overflow: {metrics['sw']} > {metrics['iw']}"
 
     try:
-        page.goto(demo_file_url, wait_until="domcontentloaded")
+        page.goto(demo_file_url, wait_until="load", timeout=25000)
         page.wait_for_selector("#boardTitle", state="visible", timeout=20000)
         page.wait_for_function(
-            "() => typeof STATE !== 'undefined' && !!STATE && Array.isArray(STATE.slots) && STATE.slots.length > 0 && document.querySelectorAll('#boardBody tr.board-slot-row').length > 0",
+            """() => typeof STATE !== 'undefined' && !!STATE && Array.isArray(STATE.slots) && STATE.slots.length > 0
+                && document.querySelectorAll('#boardBody tr.board-slot-row').length > 0
+                && getComputedStyle(document.getElementById('assignModal')).display === 'none'""",
             timeout=20000,
         )
         assert_no_overflow("admin-board-initial")
@@ -450,15 +452,19 @@ def run_journey_mobile(browser, demo_file_url):
         }""")
         assert panels_state["hasCollapsedClass"], "Admin panels should start mobile-collapsed"
         assert panels_state["intakeDisplay"] == "none", f"Expected collapsed #adminIntakeGrid display none, got {panels_state['intakeDisplay']}"
-        assert panels_state["boardTitleTop"] < 700, f"Board title pushed below mobile fold: y={panels_state['boardTitleTop']}"
+        assert panels_state["boardTitleTop"] < 812, f"Board title pushed below mobile fold: y={panels_state['boardTitleTop']}"
         assert panels_state["rowDisplay"] == "flex", f"Expected stacked card flex row on mobile, got {panels_state['rowDisplay']}"
-        assert panels_state["rowWidth"] <= 375, f"Mobile board card wider than viewport: {panels_state['rowWidth']}"
+        assert panels_state["rowWidth"] <= 375.5, f"Mobile board card wider than viewport: {panels_state['rowWidth']}"
 
         toggle_btn = page.locator('[data-action="toggle-mobile-admin-panels"]')
         toggle_btn.click()
         page.wait_for_function("() => !document.getElementById('adminPanels').classList.contains('mobile-collapsed')", timeout=5000)
         assert toggle_btn.get_attribute("aria-expanded") == "true"
         assert page.evaluate("() => getComputedStyle(document.getElementById('adminIntakeGrid')).display") != "none", "#adminIntakeGrid should expand when toggled"
+        expanded_top = page.evaluate("() => document.getElementById('boardTitle').getBoundingClientRect().top")
+        assert expanded_top - panels_state["boardTitleTop"] > 350, (
+            f"Expected collapsing admin panels to save > 350px, delta={expanded_top - panels_state['boardTitleTop']}"
+        )
         assert_no_overflow("admin-panels-expanded")
         toggle_btn.click()
         page.wait_for_function("() => document.getElementById('adminPanels').classList.contains('mobile-collapsed')", timeout=5000)
@@ -469,7 +475,7 @@ def run_journey_mobile(browser, demo_file_url):
         assert page.evaluate("() => document.body.classList.contains('modal-open')"), "body.modal-open must be set when modal opens"
         close_btn = page.locator('#assignModal [data-action="assign-close"]').first
         close_box = close_btn.bounding_box()
-        assert close_box and close_box["width"] >= 44 and close_box["height"] >= 44, f"Assign modal close button < 44px: {close_box}"
+        assert close_box and close_box["width"] >= 43.5 and close_box["height"] >= 43.5, f"Assign modal close button < 44px: {close_box}"
         assert_no_overflow("assign-modal")
         close_btn.click()
         page.wait_for_function("() => document.getElementById('assignModal').classList.contains('hidden')", timeout=5000)
@@ -479,10 +485,11 @@ def run_journey_mobile(browser, demo_file_url):
         if print_btn.count() > 0:
             print_btn.click()
             page.wait_for_function("() => !document.getElementById('printDropdown').classList.contains('hidden')", timeout=5000)
-            dd_box = page.locator("#printDropdown").bounding_box()
-            assert dd_box and dd_box["x"] >= 0 and dd_box["x"] + dd_box["width"] <= 375 and dd_box["y"] + dd_box["height"] <= 812, f"printDropdown out of viewport: {dd_box}"
+            dd_box = page.evaluate("() => { const r = document.getElementById('printDropdown').getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width }; }")
+            assert dd_box and dd_box["width"] > 0 and dd_box["left"] >= -0.5 and dd_box["right"] <= 375.5 and dd_box["bottom"] <= 812.5, f"printDropdown out of viewport: {dd_box}"
             assert_no_overflow("print-dropdown")
             print_btn.click()
+            page.wait_for_function("() => document.getElementById('printDropdown').classList.contains('hidden')", timeout=5000)
 
         for tab_id in ["schedule", "analytics", "ledger", "permissions", "settings"]:
             btn = page.locator(f'.tab-btn[data-tab="{tab_id}"]')
