@@ -9832,13 +9832,12 @@
       const modRe = /<!--\s*ADMIN_MODULE_START\s*-->([\s\S]*?)<!--\s*ADMIN_MODULE_END\s*-->/g;
       let modMatch;
       while ((modMatch = modRe.exec(adminHtml))) {
-        const scriptRe = /<script>([\s\S]*?)<\/script>/g;
-        let sMatch;
-        while ((sMatch = scriptRe.exec(modMatch[1]))) {
+        const modDoc = new DOMParser().parseFromString(modMatch[1], 'text/html');
+        Array.from((modDoc && modDoc.querySelectorAll('script')) || []).forEach(srcEl => {
           const sEl = document.createElement('script');
-          sEl.textContent = sMatch[1];
+          sEl.textContent = srcEl.textContent || '';
           document.body.appendChild(sEl);
-        }
+        });
       }
       if (typeof applyThemeMode === 'function' && typeof getSavedThemeMode === 'function') applyThemeMode(getSavedThemeMode(), false);
       if (typeof renderScheduleLegendAndQuickFill === 'function') renderScheduleLegendAndQuickFill();
