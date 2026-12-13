@@ -186,7 +186,7 @@
       const topRecs = (assignTopRecommended || []).filter(c => String(c.email || '').toLowerCase() !== curCovEmail);
       if (!q && topRecs.length > 0) {
         recBox.innerHTML = `
-          <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-indigo-900">
+          <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] font-bold uppercase tracking-wider text-indigo-900">
             <span>🤖 Top Recommended Candidates (Contextual Bandit RL)</span>
             <span class="text-[10px] font-normal text-indigo-700">Balances load &amp; preserves breaks</span>
           </div>

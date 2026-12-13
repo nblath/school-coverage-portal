@@ -280,7 +280,7 @@
       btn.classList.toggle('border-transparent', !isCurrent);
       btn.classList.toggle('text-slate-500', !isCurrent);
       btn.setAttribute('aria-selected', isCurrent ? 'true' : 'false');
-      btn.setAttribute('tabindex', isCurrent ? '0' : '-1');
+      btn.setAttribute('tabindex', isCurrent ? '0' : '-1'); if (isCurrent && btn.scrollIntoView) btn.scrollIntoView({ block: 'nearest', inline: 'center' });
     });
 
     [['board', 'tabViewBoard'], ['schedule', 'tabViewSchedule'], ['analytics', 'tabViewAnalytics'], ['ledger', 'tabViewLedger'], ['permissions', 'tabViewPermissions'], ['settings', 'tabViewSettings']].forEach(([id, elId]) => {
@@ -359,8 +359,9 @@
       tipEl.classList.remove('visible');
       tipEl.setAttribute('aria-hidden', 'true');
     }
-
+    window.__hidePortalTooltip = hideTooltip;
     document.addEventListener('mouseover', e => {
+      if ((window.__lastTouchTs && (Date.now() - window.__lastTouchTs) < 600) || (window.matchMedia && window.matchMedia('(hover: none)').matches)) return;
       const t = e.target.closest('[data-tooltip]');
       if (t) {
         activeTarget = t;
@@ -378,7 +379,7 @@
 
     document.addEventListener('focusin', e => {
       const t = e.target.closest('[data-tooltip]');
-      if (t) {
+      if (t && (!t.matches || t.matches(':focus-visible'))) {
         activeTarget = t;
         positionTooltip(t);
       }

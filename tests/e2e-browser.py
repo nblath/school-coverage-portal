@@ -416,6 +416,104 @@ def run_journey_b(browser, demo_file_url):
         context.close()
 
 
+def run_journey_mobile(browser, demo_file_url):
+    context = browser.new_context(viewport={"width": 375, "height": 812}, has_touch=True, is_mobile=True)
+    page = context.new_page()
+    pageerrors = []
+    page.on("pageerror", lambda err: pageerrors.append(str(err)))
+
+    def assert_no_overflow(label):
+        metrics = page.evaluate("() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth })")
+        assert metrics["sw"] <= metrics["iw"], f"[Mobile {label}] horizontal overflow: {metrics['sw']} > {metrics['iw']}"
+
+    try:
+        page.goto(demo_file_url, wait_until="domcontentloaded")
+        page.wait_for_selector("#boardTitle", state="visible", timeout=20000)
+        page.wait_for_function(
+            "() => typeof STATE !== 'undefined' && !!STATE && Array.isArray(STATE.slots) && STATE.slots.length > 0 && document.querySelectorAll('#boardBody tr.board-slot-row').length > 0",
+            timeout=20000,
+        )
+        assert_no_overflow("admin-board-initial")
+
+        panels_state = page.evaluate("""() => {
+            const p = document.getElementById('adminPanels');
+            const grid = document.getElementById('adminIntakeGrid');
+            const t = document.getElementById('boardTitle');
+            const firstRow = document.querySelector('#boardBody tr.board-slot-row');
+            return {
+                hasCollapsedClass: !!(p && p.classList.contains('mobile-collapsed')),
+                intakeDisplay: grid ? getComputedStyle(grid).display : null,
+                boardTitleTop: t ? t.getBoundingClientRect().top : 9999,
+                rowDisplay: firstRow ? getComputedStyle(firstRow).display : null,
+                rowWidth: firstRow ? firstRow.getBoundingClientRect().width : 9999,
+            };
+        }""")
+        assert panels_state["hasCollapsedClass"], "Admin panels should start mobile-collapsed"
+        assert panels_state["intakeDisplay"] == "none", f"Expected collapsed #adminIntakeGrid display none, got {panels_state['intakeDisplay']}"
+        assert panels_state["boardTitleTop"] < 700, f"Board title pushed below mobile fold: y={panels_state['boardTitleTop']}"
+        assert panels_state["rowDisplay"] == "flex", f"Expected stacked card flex row on mobile, got {panels_state['rowDisplay']}"
+        assert panels_state["rowWidth"] <= 375, f"Mobile board card wider than viewport: {panels_state['rowWidth']}"
+
+        toggle_btn = page.locator('[data-action="toggle-mobile-admin-panels"]')
+        toggle_btn.click()
+        page.wait_for_function("() => !document.getElementById('adminPanels').classList.contains('mobile-collapsed')", timeout=5000)
+        assert toggle_btn.get_attribute("aria-expanded") == "true"
+        assert page.evaluate("() => getComputedStyle(document.getElementById('adminIntakeGrid')).display") != "none", "#adminIntakeGrid should expand when toggled"
+        assert_no_overflow("admin-panels-expanded")
+        toggle_btn.click()
+        page.wait_for_function("() => document.getElementById('adminPanels').classList.contains('mobile-collapsed')", timeout=5000)
+
+        assign_btn = page.locator('#boardBody button[data-action="assign"], #boardBody button[data-action="modify-slot"]').first
+        assign_btn.click()
+        page.wait_for_function("() => !document.getElementById('assignModal').classList.contains('hidden')", timeout=5000)
+        assert page.evaluate("() => document.body.classList.contains('modal-open')"), "body.modal-open must be set when modal opens"
+        close_btn = page.locator('#assignModal [data-action="assign-close"]').first
+        close_box = close_btn.bounding_box()
+        assert close_box and close_box["width"] >= 44 and close_box["height"] >= 44, f"Assign modal close button < 44px: {close_box}"
+        assert_no_overflow("assign-modal")
+        close_btn.click()
+        page.wait_for_function("() => document.getElementById('assignModal').classList.contains('hidden')", timeout=5000)
+        assert not page.evaluate("() => document.body.classList.contains('modal-open')"), "body.modal-open must clear when modal closes"
+
+        print_btn = page.locator("#printMenuBtn")
+        if print_btn.count() > 0:
+            print_btn.click()
+            page.wait_for_function("() => !document.getElementById('printDropdown').classList.contains('hidden')", timeout=5000)
+            dd_box = page.locator("#printDropdown").bounding_box()
+            assert dd_box and dd_box["x"] >= 0 and dd_box["x"] + dd_box["width"] <= 375 and dd_box["y"] + dd_box["height"] <= 812, f"printDropdown out of viewport: {dd_box}"
+            assert_no_overflow("print-dropdown")
+            print_btn.click()
+
+        for tab_id in ["schedule", "analytics", "ledger", "permissions", "settings"]:
+            btn = page.locator(f'.tab-btn[data-tab="{tab_id}"]')
+            btn.click()
+            page.wait_for_timeout(150)
+            assert_no_overflow(f"tab-{tab_id}")
+        for sub in ["access", "chips", "outbox", "health"]:
+            sub_btn = page.locator(f'#settingsSubtabBtn_{sub}')
+            if sub_btn.count() > 0 and sub_btn.is_visible():
+                sub_btn.click()
+                page.wait_for_timeout(100)
+                assert_no_overflow(f"settings-{sub}")
+
+        page.locator('.tab-btn[data-tab="board"]').click()
+        teacher_val = page.evaluate("""() => {
+            const sel = document.getElementById('demoUserSelect');
+            if (!sel) return null;
+            const opt = [...sel.options].find(o => o.value === 'jrivera@school.edu')
+                || [...sel.options].find(o => o.value && o.value !== sel.value && !/admin|substitute|guest/i.test(o.text));
+            return opt ? opt.value : null;
+        }""")
+        assert teacher_val, "Expected a teacher persona option in #demoUserSelect"
+        page.select_option("#demoUserSelect", teacher_val)
+        page.wait_for_function("() => { const p = document.getElementById('adminPanels'); return !p || p.classList.contains('hidden'); }", timeout=15000)
+        assert_no_overflow("teacher-board")
+
+        assert not pageerrors, f"Journey Mobile had uncaught pageerrors: {pageerrors}"
+    finally:
+        context.close()
+
+
 def main():
     port = get_free_port()
     base_url = f"http://127.0.0.1:{port}/"
@@ -442,9 +540,10 @@ def main():
             try:
                 run_journey_a(browser, base_url)
                 run_journey_b(browser, demo_file_url)
+                run_journey_mobile(browser, demo_file_url)
             finally:
                 browser.close()
-        print(f"e2e-browser: PASSED (Journey A @ {base_url} + Journey B @ demo.html, 0 pageerrors)")
+        print(f"e2e-browser: PASSED (Journey A @ {base_url} + Journey B + Mobile @ demo.html, 0 pageerrors)")
     finally:
         stop_process(proc)
 

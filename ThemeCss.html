@@ -407,6 +407,35 @@
     background: #1e293b;
   }
 
+  /* Mobile Stacked Card Surfaces in Dark Mode */
+  @media (max-width: 767px) {
+    html.dark table.board-cards tbody,
+    html.dark table.stack-cards tbody {
+      background-color: #0b1120 !important;
+    }
+    html.dark table.board-cards tbody tr.board-slot-row,
+    html.dark table.stack-cards tbody tr {
+      background-color: #111827;
+      border-top-color: #334155 !important;
+      border-right-color: #334155 !important;
+      border-bottom-color: #334155 !important;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    }
+    html.dark table.board-cards tbody tr.board-slot-row:not([class*="border-l-"]) {
+      border-left-color: #475569;
+    }
+    html.dark table.stack-cards tbody tr {
+      border-color: #334155 !important;
+    }
+    html.dark table.stack-cards tbody tr > td[data-label]::before {
+      color: #94a3b8 !important;
+    }
+    html.dark table.board-cards tbody tr.board-slot-row > td[data-col="action"],
+    html.dark table.stack-cards tbody tr > td[data-col="action"] {
+      border-top-color: #334155 !important;
+    }
+  }
+
   /* Print Override: Always force crisp light/paper theme so dark mode never wastes toner */
   @media print {
     html,

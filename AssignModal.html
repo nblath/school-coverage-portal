@@ -1,6 +1,6 @@
 <!-- Assignment & Swap Modal (Two-Step Candidate Picker + Schedule Verification) -->
-<div id="assignModal" role="dialog" aria-modal="true" aria-labelledby="assignModalTitle" aria-describedby="assignSlotDetail" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-  <div class="bg-white rounded-2xl shadow-xl max-w-3xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+<div id="assignModal" role="dialog" aria-modal="true" aria-labelledby="assignModalTitle" aria-describedby="assignSlotDetail" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+  <div class="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl max-w-3xl w-full max-h-[92vh] modal-sheet flex flex-col overflow-hidden">
     <div class="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between gap-3">
       <div class="min-w-0">
         <h2 id="assignModalTitle" class="font-bold text-slate-800 flex flex-wrap items-center gap-2">
@@ -9,7 +9,7 @@
         </h2>
         <p id="assignSlotDetail" class="text-xs text-slate-500 mt-0.5 truncate"></p>
       </div>
-      <button type="button" data-action="assign-close" aria-label="Close assignment modal" class="text-slate-500 hover:text-slate-800 text-lg leading-none p-1">✕</button>
+      <button type="button" data-action="assign-close" aria-label="Close assignment modal" class="modal-close-btn text-slate-500 hover:text-slate-800 text-lg leading-none p-1 shrink-0">✕</button>
     </div>
 
     <!-- Swap Mode Banner -->
@@ -21,17 +21,17 @@
         <label for="assignSearch" class="sr-only">Search teacher by name or department</label>
         <input id="assignSearch" type="search" aria-label="Search teacher by name or department" placeholder="Search teacher by name, department, or email…" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm" />
       </div>
-      <div class="flex-1 overflow-y-auto divide-y divide-slate-100">
+      <div class="flex-1 overflow-y-auto modal-scroll divide-y divide-slate-100">
         <div id="assignRecommendations" class="hidden bg-indigo-50/70 border-b border-indigo-100 p-3.5 space-y-2"></div>
         <div id="assignList" class="p-3 sm:p-4 divide-y divide-slate-100 space-y-1.5"></div>
       </div>
     </div>
 
     <!-- STEP 2: Review & Confirm Assignment / Swap -->
-    <div id="assignStep2" class="hidden flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 text-xs"></div>
+    <div id="assignStep2" class="hidden flex-1 overflow-y-auto modal-scroll p-4 sm:p-5 space-y-4 text-xs"></div>
 
     <!-- Modal Footer (Step 1 vs Step 2) -->
-    <div class="p-3.5 sm:p-4 border-t border-slate-200 bg-slate-50">
+    <div class="p-3.5 sm:p-4 border-t border-slate-200 bg-slate-50 safe-pb">
       <div id="assignFooterStep1" class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
         <span>Click <b>📅 View Schedule</b> to inspect room transitions, or select a candidate to review.</span>
         <button type="button" data-action="assign-close" class="px-3.5 py-1.5 border border-slate-300 rounded-lg bg-white hover:bg-slate-100 font-medium text-slate-700">Close</button>

@@ -3,19 +3,19 @@
 <!-- =================================================================== -->
 <div id="tabViewAnalytics" role="tabpanel" aria-labelledby="tabBtnAnalytics" data-permission="view_admin_analytics" class="hidden space-y-6">
   <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-    <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+    <div class="px-3.5 sm:px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 id="analyticsTitle" class="font-semibold text-slate-800">YTD Coverage Statistics (Admin View)</h2>
         <p id="analyticsRange" class="text-xs text-slate-500">Objective workload data only — absences are never counted against anyone.</p>
       </div>
       <button data-action="refresh-analytics" class="text-sm text-slate-600 hover:underline">Reload stats</button>
     </div>
-    <div id="analyticsSummary" class="grid grid-cols-2 md:grid-cols-4 gap-4 p-5 border-b border-slate-200"></div>
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 p-5 border-b border-slate-200">
+    <div id="analyticsSummary" class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 p-3.5 sm:p-5 border-b border-slate-200"></div>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 p-3.5 sm:p-5 border-b border-slate-200">
       <div>
         <h3 id="deptLoadHeading" class="text-xs font-semibold uppercase tracking-wider text-slate-600 mb-2">Department Load</h3>
         <div class="overflow-x-auto">
-          <table class="w-full text-left text-sm" aria-labelledby="deptLoadHeading">
+          <table class="stack-cards w-full text-left text-sm" aria-labelledby="deptLoadHeading">
             <thead class="text-slate-600 text-xs uppercase"><tr>
               <th scope="col" class="py-1">Department</th><th scope="col" class="py-1 text-right">Teachers</th><th scope="col" class="py-1 text-right">Coverages YTD</th><th scope="col" class="py-1 text-right">Avg / Teacher</th><th scope="col" class="py-1 text-right">Last 30 Days</th>
             </tr></thead>
@@ -28,7 +28,7 @@
         <div id="periodBars" class="space-y-1.5"></div>
       </div>
     </div>
-    <div class="px-5 py-4 flex flex-wrap items-center gap-3 border-b border-slate-200">
+    <div class="px-3.5 sm:px-5 py-4 flex flex-wrap items-center gap-3 border-b border-slate-200">
       <div class="w-full sm:w-auto">
         <label for="statsSearch" class="sr-only">Search teacher by name or email</label>
         <input id="statsSearch" type="search" aria-label="Search teacher by name or email" placeholder="Search name or email…" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
@@ -45,7 +45,7 @@
       <span id="statsMatchCount" role="status" aria-live="polite" class="text-xs text-slate-500 ml-auto"></span>
     </div>
     <div class="overflow-x-auto">
-      <table class="w-full text-left text-sm" aria-labelledby="analyticsTitle">
+      <table class="stack-cards w-full text-left text-sm" aria-labelledby="analyticsTitle">
         <thead class="bg-slate-50 text-slate-600 text-xs uppercase">
           <tr>
             <th scope="col" class="px-4 py-3" aria-sort="none">

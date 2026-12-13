@@ -3,7 +3,7 @@
 <!-- =================================================================== -->
 <div id="tabViewSchedule" role="tabpanel" aria-labelledby="tabBtnSchedule" class="hidden space-y-5">
   <div class="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
-    <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+    <div class="px-3.5 sm:px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 id="scheduleTitle" class="font-bold text-slate-900 text-base">Master Schedule &amp; Staff Availability</h2>
         <p class="text-xs text-slate-500 mt-0.5">Live bell-schedule matrix for conflict validation, duty monitoring, and prep triage.</p>
@@ -32,11 +32,11 @@
         <!-- ADMIN_ONLY_END -->
 
         <!-- Schedule Sub-view Toggle -->
-        <div role="group" aria-label="Schedule View Mode" class="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-lg text-xs font-semibold border border-slate-200/70">
-          <button data-action="toggle-sched-view" data-view="matrix" id="btnSchedMatrix" aria-pressed="true" class="bg-white text-slate-900 px-3 py-1.5 rounded-md shadow-2xs transition-all">
+        <div role="group" aria-label="Schedule View Mode" class="w-full sm:w-auto grid grid-cols-2 sm:inline-flex items-center gap-1 bg-slate-100 p-1 rounded-lg text-xs font-semibold border border-slate-200/70">
+          <button data-action="toggle-sched-view" data-view="matrix" id="btnSchedMatrix" aria-pressed="true" class="bg-white text-slate-900 px-3 py-2 sm:py-1.5 rounded-md shadow-2xs transition-all text-center">
             Staff Bell Matrix
           </button>
-          <button data-action="toggle-sched-view" data-view="finder" id="btnSchedFinder" aria-pressed="false" class="text-slate-600 hover:text-slate-900 px-3 py-1.5 rounded-md transition-all">
+          <button data-action="toggle-sched-view" data-view="finder" id="btnSchedFinder" aria-pressed="false" class="text-slate-600 hover:text-slate-900 px-3 py-2 sm:py-1.5 rounded-md transition-all text-center">
             Period Availability Finder
           </button>
         </div>
@@ -44,7 +44,7 @@
     </div>
 
     <!-- MATRIX VIEW -->
-    <div id="schedMatrixContainer" class="p-5 space-y-4">
+    <div id="schedMatrixContainer" class="p-3.5 sm:p-5 space-y-4">
       <div class="flex flex-wrap items-center gap-3">
         <div class="w-full sm:w-auto">
           <label for="schedSearch" class="sr-only">Search teacher, room, or course</label>
@@ -80,7 +80,7 @@
         <span id="schedTeacherCount" role="status" aria-live="polite" class="text-xs font-medium text-slate-500 ml-auto"></span>
       </div>
 
-      <div class="overflow-x-auto border border-slate-200 rounded-xl shadow-2xs">
+      <div tabindex="0" role="region" aria-labelledby="scheduleTitle" class="overflow-x-auto border border-slate-200 rounded-xl shadow-2xs">
         <table class="w-full text-left text-xs whitespace-nowrap" aria-labelledby="scheduleTitle">
           <thead class="bg-slate-100/90 text-slate-600 text-[11px] uppercase font-bold tracking-wider border-b border-slate-200">
             <tr>
@@ -109,11 +109,11 @@
     </div>
 
     <!-- AVAILABILITY FINDER VIEW -->
-    <div id="schedFinderContainer" class="hidden p-5 space-y-4">
+    <div id="schedFinderContainer" class="hidden p-3.5 sm:p-5 space-y-4">
       <div class="flex flex-wrap items-center gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-        <div class="flex items-center gap-2">
-          <label for="finderPeriod" class="text-xs font-bold uppercase tracking-wider text-slate-600">Period</label>
-          <select id="finderPeriod" class="h-8 border border-slate-300 bg-white rounded-lg px-3 text-xs font-medium text-slate-800">
+        <div class="flex items-center gap-2 w-full sm:w-auto">
+          <label for="finderPeriod" class="text-xs font-bold uppercase tracking-wider text-slate-600 shrink-0">Period</label>
+          <select id="finderPeriod" class="flex-1 sm:flex-initial h-10 sm:h-8 border border-slate-300 bg-white rounded-lg px-3 text-xs font-medium text-slate-800">
             <option value="HR">Homeroom</option>
             <option value="1">Period 1</option>
             <option value="2">Period 2</option>
@@ -126,21 +126,21 @@
             <option value="9">Period 9</option>
           </select>
         </div>
-        <div class="flex items-center gap-2">
-          <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Date</span>
-          <div class="inline-flex items-center h-8 rounded-lg border border-slate-300 bg-white shadow-2xs overflow-hidden text-xs">
-            <button type="button" data-action="shift-date" data-delta="-1" aria-label="Previous school day" data-tooltip="Previous school day" class="h-full px-2.5 text-slate-700 hover:bg-slate-100 border-r border-slate-200 font-semibold">◀</button>
+        <div class="flex items-center gap-2 w-full sm:w-auto">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-600 shrink-0">Date</span>
+          <div class="flex-1 sm:flex-initial inline-flex items-center h-10 sm:h-8 rounded-lg border border-slate-300 bg-white shadow-2xs overflow-hidden text-xs">
+            <button type="button" data-action="shift-date" data-delta="-1" aria-label="Previous school day" data-tooltip="Previous school day" class="h-full px-2.5 text-slate-700 hover:bg-slate-100 border-r border-slate-200 font-semibold shrink-0">◀</button>
             <label for="finderDate" class="sr-only">Availability Finder Date</label>
-            <input id="finderDate" type="date" aria-label="Availability finder date" class="date-seg h-full px-2 text-xs text-slate-800 font-medium" />
-            <button type="button" data-action="shift-date" data-delta="0" aria-label="Today" data-tooltip="Jump to Today" class="h-full px-2.5 text-indigo-700 hover:bg-indigo-50 border-l border-r border-slate-200 font-semibold">Today</button>
-            <button type="button" data-action="shift-date" data-delta="1" aria-label="Next school day" data-tooltip="Next school day" class="h-full px-2.5 text-slate-700 hover:bg-slate-100 font-semibold">▶</button>
+            <input id="finderDate" type="date" aria-label="Availability finder date" class="date-seg flex-1 min-w-0 sm:flex-initial h-full px-2 text-xs text-slate-800 font-medium" />
+            <button type="button" data-action="shift-date" data-delta="0" aria-label="Today" data-tooltip="Jump to Today" class="h-full px-2.5 text-indigo-700 hover:bg-indigo-50 border-l border-r border-slate-200 font-semibold shrink-0">Today</button>
+            <button type="button" data-action="shift-date" data-delta="1" aria-label="Next school day" data-tooltip="Next school day" class="h-full px-2.5 text-slate-700 hover:bg-slate-100 font-semibold shrink-0">▶</button>
           </div>
         </div>
-        <button data-action="run-finder" class="h-8 bg-indigo-600 text-white px-4 rounded-lg text-xs font-semibold hover:bg-indigo-500 shadow-2xs transition-colors">
+        <button data-action="run-finder" class="w-full sm:w-auto h-10 sm:h-8 bg-indigo-600 text-white px-4 rounded-lg text-xs font-semibold hover:bg-indigo-500 shadow-2xs transition-colors">
           Find Available Staff
         </button>
         <!-- ADMIN_ONLY_START -->
-        <button type="button" data-permission="manage_schedule" data-action="open-add-sub" class="hidden h-8 bg-emerald-600 text-white px-3 rounded-lg text-xs font-semibold hover:bg-emerald-500 shadow-2xs inline-flex items-center gap-1 transition-colors ml-auto">
+        <button type="button" data-permission="manage_schedule" data-action="open-add-sub" class="hidden w-full sm:w-auto justify-center h-10 sm:h-8 bg-emerald-600 text-white px-3 rounded-lg text-xs font-semibold hover:bg-emerald-500 shadow-2xs inline-flex items-center gap-1 transition-colors sm:ml-auto">
           <span>+ Add Substitute to Available List</span>
         </button>
         <!-- ADMIN_ONLY_END -->

@@ -317,7 +317,7 @@
         </button>
       </div>
       <div class="overflow-x-auto bg-white rounded-lg border border-indigo-100">
-        <table aria-label="Your upcoming assigned coverages" class="w-full text-left text-xs">
+        <table aria-label="Your upcoming assigned coverages" class="stack-cards w-full text-left text-xs">
           <thead class="bg-indigo-50/60 text-indigo-900 uppercase font-semibold text-[11px] border-b border-indigo-100">
             <tr>
               <th scope="col" class="px-3.5 py-2.5">Date</th>
@@ -331,19 +331,19 @@
           <tbody class="divide-y divide-indigo-100/80">
             ${upcomingMine.map(c => `
               <tr>
-                <td class="px-3.5 py-2.5 align-middle font-medium whitespace-nowrap">${c.dateStr === s.today ? `<span class="text-indigo-700 font-bold">Today (${esc(fmtDate(c.dateStr))})</span>` : esc(fmtDate(c.dateStr))}</td>
-                <td class="px-3.5 py-2.5 align-middle font-bold text-slate-800">${esc(c.periodLabel)}</td>
-                <td class="px-3.5 py-2.5 align-middle font-medium text-slate-800">${esc(c.absentTeacher)}</td>
-                <td class="px-3.5 py-2.5 align-middle text-slate-600">
+                <td data-label="Date" class="px-3.5 py-2.5 align-middle font-medium whitespace-nowrap">${c.dateStr === s.today ? `<span class="text-indigo-700 font-bold">Today (${esc(fmtDate(c.dateStr))})</span>` : esc(fmtDate(c.dateStr))}</td>
+                <td data-label="Period" class="px-3.5 py-2.5 align-middle font-bold text-slate-800">${esc(c.periodLabel)}</td>
+                <td data-label="Covering For" class="px-3.5 py-2.5 align-middle font-medium text-slate-800">${esc(c.absentTeacher)}</td>
+                <td data-label="Course &amp; Room" data-stack="full" class="px-3.5 py-2.5 align-middle text-slate-600">
                   <div>${esc(c.location)}</div>
                   ${c.coverageNote ? `<div class="mt-1 flex items-start gap-1 px-2 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-950 text-[11px] coverage-private-note"><span class="font-bold text-[9px] uppercase bg-indigo-200/80 px-1 rounded shrink-0">🔒 Note</span><span>${esc(c.coverageNote)}</span></div>` : ''}
                 </td>
-                <td class="px-3.5 py-2.5 align-middle">
+                <td data-label="Status" class="px-3.5 py-2.5 align-middle">
                   ${c.pendingRelease
                     ? chip('STATUS_RELEASE_REQUESTED', '⏳ Release Requested', `Reason: "${c.releaseReason}"`)
                     : chip('STATUS_COVERED', "✓ You're Covering", 'Your coverage assignment is confirmed')}
                 </td>
-                <td class="px-3.5 py-2.5 align-middle text-right whitespace-nowrap">
+                <td data-label="Action" data-col="action" class="px-3.5 py-2.5 align-middle text-right whitespace-nowrap">
                   ${c.pendingRelease
                     ? `<div class="inline-flex flex-wrap items-center gap-2"><span class="text-[11px] text-amber-700 font-medium">Awaiting Admin</span>${previewing ? '<button disabled title="Disabled while previewing another teacher\'s view" class="text-slate-400 cursor-not-allowed opacity-60 font-semibold">Cancel Request</button>' : `<button data-action="cancel-release-request" data-offer="${esc(c.offerId)}" aria-label="Cancel release request for ${esc(c.periodLabel)} (${esc(c.absentTeacher)})" class="text-red-600 hover:underline font-semibold">Cancel Request</button>`}</div>`
                     : previewing

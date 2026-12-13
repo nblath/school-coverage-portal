@@ -2,7 +2,7 @@ name: Deploy Standalone Demo to GitHub Pages
 
 on:
   push:
-    branches: ["main", "master"]
+    branches: ["main", "master", "preview/**"]
   pull_request:
     branches: ["main", "master"]
   workflow_dispatch:
@@ -55,20 +55,48 @@ jobs:
     if: github.event_name != 'pull_request'
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.preview_url.outputs.url || steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Assemble Pages site
+        run: |
+          rm -rf _site
+          mkdir -p _site
+          if [[ "${GITHUB_REF_NAME}" == preview/* ]]; then
+            SLUG="${GITHUB_REF_NAME#preview/}"
+            git archive origin/main docs | tar -x --strip-components=1 -C _site
+            mkdir -p "_site/preview" "_site/preview/${SLUG}"
+            cp docs/index.html "_site/preview/index.html"
+            cp docs/index.html "_site/preview/${SLUG}/index.html"
+          else
+            cp -a docs/. _site/
+          fi
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
-      - name: Upload artifact from docs/
+      - name: Upload artifact from _site/
         uses: actions/upload-pages-artifact@v3
         with:
-          path: "./docs"
+          path: "./_site"
 
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Compute effective preview URL
+        id: preview_url
+        run: |
+          BASE="${{ steps.deployment.outputs.page_url }}"
+          BASE="${BASE%/}/"
+          if [[ "${GITHUB_REF_NAME}" == preview/* ]]; then
+            SLUG="${GITHUB_REF_NAME#preview/}"
+            echo "url=${BASE}preview/${SLUG}/" >> "$GITHUB_OUTPUT"
+          else
+            echo "url=${BASE}" >> "$GITHUB_OUTPUT"
+          fi

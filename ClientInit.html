@@ -178,6 +178,52 @@
     });
   }
 
+  function syncModalBodyLock() {
+    const open = isAnyModalOpen();
+    document.body.classList.toggle('modal-open', open);
+    if (open && typeof window.__hidePortalTooltip === 'function') window.__hidePortalTooltip();
+  }
+
+  function observeModalBodyLock() {
+    const ids = ['modal', 'assignModal', 'autoScheduleModal', 'teacherModal', 'importScheduleModal', 'healthModal', 'emailModal'];
+    if (typeof MutationObserver === 'function') {
+      ids.forEach(id => {
+        const el = $(id);
+        if (!el || el._modalLockObserved) return;
+        el._modalLockObserved = true;
+        new MutationObserver(syncModalBodyLock).observe(el, { attributes: true, attributeFilter: ['class'] });
+      });
+    }
+    syncModalBodyLock();
+  }
+
+  function initTouchTooltips_() {
+    if (window.__touchTooltipsReady) return;
+    window.__touchTooltipsReady = true;
+    const hide = () => { if (typeof window.__hidePortalTooltip === 'function') window.__hidePortalTooltip(); };
+    document.addEventListener('pointerdown', e => {
+      if (e.pointerType && e.pointerType !== 'mouse') {
+        window.__lastTouchTs = Date.now();
+        if (!e.target.closest('#portalTooltip,[data-tooltip]') || e.target.closest('button,a,[data-action]')) hide();
+      }
+    }, { passive: true });
+    document.addEventListener('touchstart', e => {
+      window.__lastTouchTs = Date.now();
+      if (!e.target.closest('#portalTooltip,[data-tooltip]') || e.target.closest('button,a,[data-action]')) hide();
+    }, { passive: true });
+    document.addEventListener('touchmove', hide, { passive: true });
+    window.addEventListener('scroll', hide, { passive: true, capture: true });
+  }
+
+  registerActions({
+    'toggle-mobile-admin-panels': btn => {
+      const panels = $('adminPanels');
+      if (!panels) return;
+      const collapsed = panels.classList.toggle('mobile-collapsed');
+      if (btn) btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    }
+  }, { busySafe: true, noBusyDim: true });
+
   async function silentRefreshBoard() {
     if (busy || SILENT_REFRESH_IN_FLIGHT || isAnyModalOpen()) return;
     SILENT_REFRESH_IN_FLIGHT = true;
@@ -254,6 +300,7 @@
       if (typeof renderScheduleLegendAndQuickFill === 'function') renderScheduleLegendAndQuickFill();
       if (typeof window.syncBellCycleUi === 'function') window.syncBellCycleUi();
       if (typeof window.syncHeaderEmailBadge === 'function') window.syncHeaderEmailBadge();
+      observeModalBodyLock();
       window.__adminUiHydrateFailed = false;
       return true;
     } catch (_e) {
@@ -287,6 +334,8 @@
   // Init
   window.addEventListener('DOMContentLoaded', () => {
     initTooltipPortal();
+    initTouchTooltips_();
+    observeModalBodyLock();
     refreshBoard();
     setInterval(() => checkRemoteBoardRevision(false), AUTO_REFRESH_INTERVAL_MS);
     document.addEventListener('visibilitychange', () => {

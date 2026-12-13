@@ -1,35 +1,35 @@
 <!-- Header -->
-<header class="flex flex-col gap-3 bg-white px-5 py-4 rounded-xl shadow-xs border border-slate-200/90">
+<header class="flex flex-col gap-2.5 sm:gap-3 bg-white px-3 py-3 sm:px-5 sm:py-4 rounded-xl shadow-xs border border-slate-200/90">
   <!-- ADMIN_ONLY_START -->
-  <div id="viewAsBanner" class="hidden -mx-5 -mt-4 px-5 py-2.5 bg-amber-100/95 border-b border-amber-300 rounded-t-xl flex flex-wrap items-center justify-between gap-3 text-xs text-amber-950">
-    <div class="flex items-center gap-2 font-medium">
-      <span class="px-2 py-0.5 rounded bg-amber-300/90 text-amber-950 font-bold uppercase tracking-wider text-[10px]">👁️ Teacher Preview Mode</span>
-      <span>Viewing portal as <strong id="viewAsBannerTarget" class="font-bold">Teacher</strong> — Admin tabs &amp; controls are hidden while previewing.</span>
+  <div id="viewAsBanner" class="hidden -mx-3 -mt-3 sm:-mx-5 sm:-mt-4 px-3 sm:px-5 py-2.5 bg-amber-100/95 border-b border-amber-300 rounded-t-xl flex flex-wrap items-center justify-between gap-2.5 text-xs text-amber-950">
+    <div class="flex items-center gap-2 font-medium min-w-0">
+      <span class="px-2 py-0.5 rounded bg-amber-300/90 text-amber-950 font-bold uppercase tracking-wider text-[10px] shrink-0">👁️ Preview</span>
+      <span class="min-w-0">Viewing as <strong id="viewAsBannerTarget" class="font-bold">Teacher</strong> — Admin tabs hidden.</span>
     </div>
-    <button type="button" data-action="exit-view-as" class="px-3 py-1 rounded-lg bg-amber-900 text-white font-bold hover:bg-amber-800 shadow-2xs transition-colors cursor-pointer shrink-0">
-      ← Return to My Admin View
+    <button type="button" data-action="exit-view-as" class="px-3 py-1.5 rounded-lg bg-amber-900 text-white font-bold hover:bg-amber-800 shadow-2xs transition-colors cursor-pointer shrink-0">
+      ← Return to Admin
     </button>
   </div>
   <!-- ADMIN_ONLY_END -->
-  <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-  <div class="space-y-0.5">
-    <div class="flex items-center gap-2.5 flex-wrap">
-      <div id="headerSchoolMonogram" class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shadow-2xs shrink-0" aria-hidden="true">SC</div>
-      <h1 id="headerPortalTitle" class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">School Coverage Portal</h1>
+  <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
+  <div class="space-y-0.5 min-w-0">
+    <div class="flex items-center gap-2 sm:gap-2.5 flex-wrap">
+      <div id="headerSchoolMonogram" class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-xs sm:text-sm shadow-2xs shrink-0" aria-hidden="true">SC</div>
+      <h1 id="headerPortalTitle" class="text-base sm:text-xl font-bold text-slate-900 tracking-tight leading-tight">School Coverage Portal</h1>
       <!-- ADMIN_ONLY_START -->
       <span id="adminBadge" data-role="admin" class="hidden chip bg-indigo-100 text-indigo-800" style="--ring:#c7d2fe" data-tooltip="Administrator privileges active: you can report absences, assign coverage, approve release requests, and view analytics." tabindex="0">Admin</span>
       <button type="button" id="headerEmailModeBadge" data-permission="system_maintenance" data-action="jump-to-email-settings" data-tab="settings" data-email-mode="DRY_RUN" class="hidden chip bg-amber-100 text-amber-900 hover:bg-amber-200 cursor-pointer transition-colors" style="--ring:#fde68a" data-tooltip="Email Mode: Dry-Run (Simulated) — emails are logged to the Outbox without sending via MailApp. Click to open Email Settings &amp; Outbox Queue.">🧪 Dry-Run Emails <span id="emailCountBadge" data-subtab="outbox" class="hidden bg-indigo-100 text-indigo-800 text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none ml-1" aria-hidden="true">0</span></button>
       <button id="exitViewAsBtn" data-action="exit-view-as" class="hidden chip bg-amber-100 text-amber-900 hover:bg-amber-200 cursor-pointer" style="--ring:#fde68a" data-tooltip="Exit teacher preview and return to your full Administrator view.">👁️ Viewing as Teacher · Exit Preview ✕</button>
       <!-- ADMIN_ONLY_END -->
     </div>
-    <p id="userDisplay" class="text-xs sm:text-sm text-slate-500 sm:pl-10 break-words">Loading user...</p>
+    <p id="userDisplay" class="text-xs sm:text-sm text-slate-500 sm:pl-10 truncate sm:whitespace-normal">Loading user...</p>
   </div>
-  <div class="flex flex-wrap items-center gap-2 sm:gap-2.5">
+  <div class="flex flex-wrap items-center gap-2 sm:gap-2.5 min-w-0">
     <!-- ADMIN_ONLY_START -->
     <!-- Admin "View As Teacher" Switcher -->
-    <div id="adminViewAsBox" class="hidden flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg h-9 px-2 py-0 max-w-full">
+    <div id="adminViewAsBox" class="hidden flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg h-9 px-2 py-0 w-full sm:w-auto max-w-full min-w-0">
       <label for="adminViewAsSelect" class="text-[11px] font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap shrink-0" data-tooltip="Preview the portal as any teacher on the Master_Schedule roster.">👁️ View As:</label>
-      <select id="adminViewAsSelect" aria-label="View portal as teacher" class="h-7 border border-slate-300 bg-white rounded-md px-2 text-xs text-slate-800 font-medium min-w-0 max-w-[11.5rem] sm:max-w-xs truncate">
+      <select id="adminViewAsSelect" aria-label="View portal as teacher" class="h-7 border border-slate-300 bg-white rounded-md px-2 text-xs text-slate-800 font-medium flex-1 min-w-0 max-w-none sm:max-w-xs truncate">
         <option value="">My Admin View</option>
       </select>
     </div>
@@ -37,8 +37,8 @@
 
     <!-- Shown to signed-in non-admin users who are not on Master_Schedule (they cannot claim coverage) -->
     <span id="notOnRosterNote" role="note" class="hidden chip bg-amber-100 text-amber-900" style="--ring:#fde68a" tabindex="0" data-tooltip="Only teachers listed on the Master_Schedule roster can claim coverage. Ask a portal administrator to add your account.">⚠️ Not on the roster — ask an admin to add you</span>
-    <button type="button" id="headerSignInBtn" data-action="open-external-signin" class="hidden h-8 px-3 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-500 shadow-2xs transition-colors">🔑 Sign In</button>
-    <button type="button" id="headerSignOutBtn" data-action="signout-external-session" class="hidden h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition-colors">Sign Out</button>
+    <button type="button" id="headerSignInBtn" data-action="open-external-signin" class="hidden h-9 sm:h-8 px-3 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-500 shadow-2xs transition-colors">🔑 Sign In</button>
+    <button type="button" id="headerSignOutBtn" data-action="signout-external-session" class="hidden h-9 sm:h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition-colors">Sign Out</button>
 
     <!-- Notification Center (bell + dropdown panel) -->
     <div class="relative inline-block">
@@ -46,10 +46,10 @@
         <span aria-hidden="true">🔔</span>
         <span id="notifBellCount" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold leading-[18px] text-center bg-red-600 text-white" aria-hidden="true">0</span>
       </button>
-      <div id="notifCenterPanel" role="dialog" aria-label="Notification Center" class="hidden fixed inset-x-3 top-20 sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-1.5 sm:w-[30rem] max-h-[75vh] overflow-y-auto bg-white rounded-xl shadow-lg border border-slate-200 z-40 text-left">
+      <div id="notifCenterPanel" role="dialog" aria-label="Notification Center" class="hidden fixed inset-x-2.5 top-2.5 sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-1.5 sm:w-[30rem] max-h-[82dvh] sm:max-h-[75vh] overflow-y-auto modal-scroll bg-white rounded-xl shadow-lg border border-slate-200 z-40 text-left">
         <div class="sticky top-0 z-10 bg-white flex items-center justify-between px-4 py-2.5 border-b border-slate-200">
           <h2 class="text-sm font-bold text-slate-900">Notifications</h2>
-          <button type="button" data-action="toggle-notif-center" aria-label="Close notifications" class="h-7 w-7 rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-800">✕</button>
+          <button type="button" data-action="toggle-notif-center" aria-label="Close notifications" class="modal-close-btn h-10 w-10 sm:h-7 sm:w-7 inline-flex items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-800">✕</button>
         </div>
         <div id="notifCenterAlerts" class="p-3 space-y-3 text-xs"></div>
         <div id="notifCenterLog" class="hidden px-3 pb-3 text-xs"></div>
@@ -58,41 +58,42 @@
 
     <!-- Theme Switcher (System / Light / Dark) -->
     <div id="themeSwitcherGroup" role="group" aria-label="Color theme" class="inline-flex items-center h-9 bg-slate-100 border border-slate-200/90 rounded-lg p-0.5 text-xs font-semibold shadow-2xs">
-      <button type="button" data-action="set-theme" data-theme-mode="system" aria-pressed="true" data-tooltip="Follow system light/dark preference automatically" class="theme-mode-btn h-full px-2 rounded-md inline-flex items-center gap-1 transition-all bg-white text-slate-900 shadow-2xs">
-        <span aria-hidden="true">🖥️</span> <span>Auto</span>
+      <button type="button" data-action="set-theme" data-theme-mode="system" aria-pressed="true" aria-label="System theme" data-tooltip="Follow system light/dark preference automatically" class="theme-mode-btn h-full min-w-[36px] sm:min-w-0 justify-center px-2 rounded-md inline-flex items-center gap-1 transition-all bg-white text-slate-900 shadow-2xs">
+        <span aria-hidden="true">🖥️</span> <span class="hidden sm:inline">Auto</span>
       </button>
-      <button type="button" data-action="set-theme" data-theme-mode="light" aria-pressed="false" data-tooltip="Always use Light theme" class="theme-mode-btn h-full px-2 rounded-md inline-flex items-center gap-1 transition-all text-slate-600 hover:text-slate-900">
-        <span aria-hidden="true">☀️</span> <span>Light</span>
+      <button type="button" data-action="set-theme" data-theme-mode="light" aria-pressed="false" aria-label="Light theme" data-tooltip="Always use Light theme" class="theme-mode-btn h-full min-w-[36px] sm:min-w-0 justify-center px-2 rounded-md inline-flex items-center gap-1 transition-all text-slate-600 hover:text-slate-900">
+        <span aria-hidden="true">☀️</span> <span class="hidden sm:inline">Light</span>
       </button>
-      <button type="button" data-action="set-theme" data-theme-mode="dark" aria-pressed="false" data-tooltip="Always use Dark theme" class="theme-mode-btn h-full px-2 rounded-md inline-flex items-center gap-1 transition-all text-slate-600 hover:text-slate-900">
-        <span aria-hidden="true">🌙</span> <span>Dark</span>
+      <button type="button" data-action="set-theme" data-theme-mode="dark" aria-pressed="false" aria-label="Dark theme" data-tooltip="Always use Dark theme" class="theme-mode-btn h-full min-w-[36px] sm:min-w-0 justify-center px-2 rounded-md inline-flex items-center gap-1 transition-all text-slate-600 hover:text-slate-900">
+        <span aria-hidden="true">🌙</span> <span class="hidden sm:inline">Dark</span>
       </button>
     </div>
 
     <!-- Print / Export Dropdown Menu -->
     <div class="relative inline-block text-left">
-      <button data-action="toggle-print-menu" id="printMenuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="printDropdown" class="h-9 border border-slate-300 bg-white text-slate-700 px-3 rounded-lg text-xs sm:text-sm font-medium hover:bg-slate-50 inline-flex items-center gap-1.5 shadow-2xs transition-colors">
-        <span aria-hidden="true">🖨️</span> <span>Print / Export</span> <span aria-hidden="true" class="text-slate-400 text-xs">▾</span>
+      <button data-action="toggle-print-menu" id="printMenuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="printDropdown" class="h-9 border border-slate-300 bg-white text-slate-700 px-2.5 sm:px-3 rounded-lg text-xs sm:text-sm font-medium hover:bg-slate-50 inline-flex items-center gap-1.5 shadow-2xs transition-colors whitespace-nowrap">
+        <span aria-hidden="true">🖨️</span> <span class="hidden sm:inline">Print / Export</span><span class="sm:hidden">Print</span> <span aria-hidden="true" class="text-slate-400 text-xs">▾</span>
       </button>
-      <div id="printDropdown" role="menu" aria-labelledby="printMenuBtn" class="hidden absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-56 bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-30 text-xs">
-        <button role="menuitem" data-action="print-master" class="w-full text-left px-3.5 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700 font-medium">
+      <div id="printDropdown" role="menu" aria-labelledby="printMenuBtn" class="hidden fixed inset-x-3 bottom-3 safe-pb sm:inset-x-auto sm:bottom-auto sm:absolute sm:right-0 sm:mt-1.5 sm:w-56 bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-[45] sm:z-30 text-xs">
+        <button role="menuitem" data-action="print-master" class="w-full text-left px-3.5 py-3 sm:py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700 font-medium">
           <span aria-hidden="true">📋</span> Print Daily Master Sheet
         </button>
-        <button role="menuitem" data-action="print-slips" class="w-full text-left px-3.5 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700 font-medium">
+        <button role="menuitem" data-action="print-slips" class="w-full text-left px-3.5 py-3 sm:py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700 font-medium">
           <span aria-hidden="true">🎟️</span> Print Teacher Sub Slips
         </button>
         <!-- ADMIN_ONLY_START -->
         <div data-permission="export_payroll_csv" class="hidden border-t border-slate-100 my-1" role="separator"></div>
-        <button role="menuitem" data-permission="export_payroll_csv" data-action="export-csv" class="hidden w-full text-left px-3.5 py-2 hover:bg-slate-50 flex items-center gap-2 text-indigo-700 font-medium">
+        <button role="menuitem" data-permission="export_payroll_csv" data-action="export-csv" class="hidden w-full text-left px-3.5 py-3 sm:py-2 hover:bg-slate-50 flex items-center gap-2 text-indigo-700 font-medium">
           <span aria-hidden="true">📊</span> Export to CSV (Payroll)
         </button>
         <!-- ADMIN_ONLY_END -->
       </div>
     </div>
 
-    <button data-action="refresh" class="h-9 bg-slate-900 text-white px-3.5 rounded-lg text-xs sm:text-sm font-medium hover:bg-slate-800 inline-flex items-center gap-2 shadow-2xs transition-colors">
+    <button data-action="refresh" class="h-9 bg-slate-900 text-white px-3 sm:px-3.5 rounded-lg text-xs sm:text-sm font-medium hover:bg-slate-800 inline-flex items-center gap-1.5 sm:gap-2 shadow-2xs transition-colors whitespace-nowrap ml-auto sm:ml-0">
       <span id="refreshSpinner" class="hidden spinner" role="status" aria-hidden="true"></span>
       <span id="refreshStatusSr" class="sr-only" aria-live="polite"></span>
+      <span aria-hidden="true" class="sm:hidden">↻</span>
       <span>Refresh</span>
     </button>
   </div>
